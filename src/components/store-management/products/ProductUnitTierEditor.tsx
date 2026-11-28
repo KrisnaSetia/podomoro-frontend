@@ -1,317 +1,646 @@
-import { ArrowUp, Barcode, Plus, Trash2 } from 'lucide-react';
-import type {
-  ComputedTier,
-  UnitTierDraft,
+import { memo, useState } from 'react';
+import {
+  AlertTriangle,
+  Barcode,
+  Calculator,
+  CheckCircle2,
+  Lock,
+  Plus,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import {
+  extractShortUnitName,
+  type ChildUnitRowDraft,
+  type Section2Draft,
 } from '@/src/components/store-management/products/productFormHelpers';
-import { formatRupiah, generateEan13Barcode } from '@/src/utils/posHelpers';
+import { PACKAGING_PRESETS } from '@/src/data/posData';
+import type { PackagingPreset } from '@/src/types/pos';
+import {
+  formatCostRupiah,
+  generateEan13Barcode,
+} from '@/src/utils/posHelpers';
 
 interface ProductUnitTierEditorProps {
-  editingIsBulk: boolean;
-  useMultiTier: boolean;
-  ladderTopToBottom: ComputedTier[];
-  onToggleMultiTier: (enabled: boolean) => void;
-  onAddLadderRungUpward: () => void;
-  onUpdateTier: (
+  section2: Section2Draft;
+  hasGeneratedUnits: boolean;
+  childRows: ChildUnitRowDraft[];
+  onChangeSection2: (patch: Partial<Section2Draft>) => void;
+  onApplyPreset: (preset: PackagingPreset) => void;
+  onSubmitSection2: () => void;
+  onUpdateChildRow: (
     rowId: string,
-    field: keyof Omit<UnitTierDraft, 'rowId' | 'manualPrice'>,
-    value: string
+    patch: Partial<ChildUnitRowDraft>
   ) => void;
-  onApplyRecommendedPrice: (rowId: string, recommended: number) => void;
-  onRemoveTier: (rowId: string) => void;
+  onAddCustomChildRow: (
+    name: string,
+    qtyPerRef: number,
+    refRowId: string
+  ) => void;
+  onRemoveChildRow: (rowId: string) => void;
 }
 
-export function ProductUnitTierEditor({
-  editingIsBulk,
-  useMultiTier,
-  ladderTopToBottom,
-  onToggleMultiTier,
-  onAddLadderRungUpward,
-  onUpdateTier,
-  onApplyRecommendedPrice,
-  onRemoveTier,
+const PARENT_UNIT_SUGGESTIONS = ['Bal', 'Dus', 'Karung', 'Slop', 'Pak', 'Karton'];
+const CONTAINED_UNIT_SUGGESTIONS = ['kg', 'gram', 'liter', 'ml', 'pcs', 'bks', 'pouch', 'ktk'];
+const CHILD_UNIT_SUGGESTIONS = ['gram', 'kg', 'ml', 'liter', 'pcs', 'bks', 'pouch', 'ktk', 'botol'];
+
+export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
+  section2,
+  hasGeneratedUnits,
+  childRows,
+  onChangeSection2,
+  onApplyPreset,
+  onSubmitSection2,
+  onUpdateChildRow,
+  onAddCustomChildRow,
+  onRemoveChildRow,
 }: ProductUnitTierEditorProps) {
-  return (
-    <div className="rounded-2xl bg-[#F6F5F0] border border-[#DFE5DC] p-4 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-bold text-[#1C342C]">
-            Pengaturan Satuan, Barcode &amp; Harga
-          </p>
-          <p className="text-xs text-[#526B65]">
-            {editingIsBulk
-              ? 'Produk curah timbang menggunakan satuan KG (1 KG = 1.000 gram).'
-              : useMultiTier
-              ? 'Tangga Konversi Tarik ke Atas: isi satuan terkecil di bawah, lalu tarik anak tangga ke atas.'
-              : 'Mode Satuan Tunggal — aktifkan tangga kemasan jika barang dijual eceran & grosir.'}
-          </p>
+  const [showCustomAdder, setShowCustomAdder] = useState(false);
+  const [customName, setCustomName] = useState('Pack');
+  const [customMultiplier, setCustomMultiplier] = useState('5');
+  const [customRefRowId, setCustomRefRowId] = useState('');
+
+  const isPendingCost = (Number(section2.referenceCost) || 0) <= 0;
+  const mandatoryRows = childRows.filter((r) => r.isMandatoryTemplate);
+  const optionalRows = childRows.filter((r) => !r.isMandatoryTemplate);
+  const selectableRefRows = childRows.filter(
+    (r) => !r.isParentUnitRow && r.conversion >= 1
+  );
+
+  const handleConfirmAddCustom = () => {
+    const cleaned = customName.trim();
+    const mult = Math.max(0.01, Number(customMultiplier) || 0);
+    const refId =
+      customRefRowId ||
+      selectableRefRows[selectableRefRows.length - 1]?.rowId ||
+      childRows[0]?.rowId ||
+      '';
+    if (!cleaned || mult <= 0 || !refId) return;
+    onAddCustomChildRow(cleaned, mult, refId);
+    setCustomName('');
+    setCustomMultiplier('10');
+    setShowCustomAdder(false);
+  };
+
+  const renderChildRow = (row: ChildUnitRowDraft) => {
+    const showBarcodeCol = !section2.hasVariants;
+    const isOptional = !row.isMandatoryTemplate;
+    return (
+      <div
+        key={row.rowId}
+        className={`flex flex-col md:flex-row md:items-center gap-2.5 rounded-xl border p-3 ${
+          row.isLockedBase
+            ? 'bg-[#EAF3E7]/55 border-[#A9CD9E]'
+            : 'bg-[#FCFBF8] border-[#DFE5DC]'
+        }`}
+      >
+        <div
+          className={`flex-1 min-w-0 grid grid-cols-1 ${
+            showBarcodeCol ? 'md:grid-cols-12' : 'md:grid-cols-10'
+          } gap-2.5 items-center`}
+        >
+          {/* Satuan */}
+          <div
+            className={
+              isOptional && !showBarcodeCol ? 'md:col-span-3' : 'md:col-span-2'
+            }
+          >
+            <label className="block md:hidden text-[11px] font-semibold text-[#526B65] mb-1">
+              Satuan
+            </label>
+            {row.isLockedBase || row.isMandatoryTemplate ? (
+              <div className="min-h-[40px] px-3 rounded-lg border border-[#D4DDD1] bg-[#EFEFE8] text-xs font-bold text-[#1C342C] flex items-center justify-between gap-1.5">
+                <span className="truncate">{row.name}</span>
+                {row.isLockedBase && (
+                  <Lock className="w-3 h-3 text-[#506F57] shrink-0" />
+                )}
+              </div>
+            ) : (
+              <input
+                type="text"
+                value={row.name}
+                onChange={(e) =>
+                  onUpdateChildRow(row.rowId, {
+                    name: e.target.value,
+                    shortLabel: extractShortUnitName(e.target.value),
+                  })
+                }
+                className="w-full min-h-[40px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C]"
+              />
+            )}
+          </div>
+
+          {/* Dasar Satuan */}
+          <div className="md:col-span-2">
+            <label className="block md:hidden text-[11px] font-semibold text-[#526B65] mb-1">
+              Dasar Satuan
+            </label>
+            <div className="min-h-[40px] px-3 rounded-lg border border-[#DFE5DC] bg-[#F6F5F0] text-xs font-semibold text-[#435B4D] flex items-center tabular-nums truncate">
+              {row.baseReferenceLabel}
+            </div>
+          </div>
+
+          {/* Harga Modal: col-span-3 untuk Wajib, col-span-2 untuk Opsional agar muat tombol hapus */}
+          <div className={isOptional ? 'md:col-span-2' : 'md:col-span-3'}>
+            <label className="block md:hidden text-[11px] font-semibold text-[#526B65] mb-1">
+              Harga Modal
+            </label>
+            <div
+              className={`min-h-[40px] ${
+                isOptional ? 'px-2.5' : 'px-3'
+              } rounded-lg border text-xs font-extrabold flex items-center tabular-nums truncate ${
+                isPendingCost
+                  ? 'border-amber-300 bg-amber-50 text-amber-900'
+                  : 'border-amber-200 bg-amber-50/75 text-amber-900'
+              }`}
+            >
+              <span className="truncate">
+                {isPendingCost ? 'Belum diatur' : formatCostRupiah(row.costPrice)}
+              </span>
+            </div>
+          </div>
+
+          {/* Harga Jual */}
+          <div className="md:col-span-3">
+            <label className="block md:hidden text-[11px] font-semibold text-[#526B65] mb-1">
+              Harga Jual (Rp)
+            </label>
+            <input
+              type="number"
+              min={0}
+              value={row.sellPrice}
+              onChange={(e) =>
+                onUpdateChildRow(row.rowId, { sellPrice: e.target.value })
+              }
+              placeholder="Harga Jual"
+              className="w-full min-h-[40px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C] tabular-nums"
+            />
+          </div>
+
+          {/* Barcode Opsional (hanya jika Varian = Tidak) */}
+          {showBarcodeCol && (
+            <div
+              className={`${
+                isOptional ? 'md:col-span-3' : 'md:col-span-2'
+              } flex items-center gap-1`}
+            >
+              <input
+                type="text"
+                value={row.barcode}
+                onChange={(e) =>
+                  onUpdateChildRow(row.rowId, { barcode: e.target.value })
+                }
+                placeholder="Barcode"
+                className="flex-1 min-w-0 min-h-[40px] px-2 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] font-mono text-[11px] text-[#1C342C]"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateChildRow(row.rowId, { barcode: generateEan13Barcode() })
+                }
+                title="Generate EAN-13"
+                className="w-9 h-9 rounded-lg border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C] flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <Barcode className="w-3.5 h-3.5 text-[#506F57]" />
+              </button>
+            </div>
+          )}
         </div>
 
-        {!editingIsBulk && (
-          <label className="min-h-[44px] px-3.5 rounded-xl border border-[#A9CD9E] bg-[#FCFBF8] hover:bg-[#EAF3E7]/60 inline-flex items-center gap-2.5 cursor-pointer select-none transition-colors">
-            <input
-              type="checkbox"
-              checked={useMultiTier}
-              onChange={(e) => onToggleMultiTier(e.target.checked)}
-              className="w-4 h-4 accent-[#1C342C] rounded cursor-pointer"
-            />
-            <span className="text-xs font-bold text-[#1C342C]">
-              Aktifkan Satuan Bertingkat (Tangga Kemasan)
-            </span>
-          </label>
+        {/* Tombol Hapus di paling kanan (hanya untuk satuan opsional) */}
+        {isOptional && (
+          <div className="flex justify-end md:w-9 shrink-0">
+            <button
+              type="button"
+              onClick={() => onRemoveChildRow(row.rowId)}
+              title="Hapus satuan ini (tidak dijual utuh di Kasir)"
+              aria-label={`Hapus satuan ${row.name}`}
+              className="w-9 h-9 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
         )}
       </div>
+    );
+  };
 
-      {useMultiTier && !editingIsBulk && (
-        <div className="flex items-center justify-between gap-3 pt-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#506F57] inline-flex items-center gap-1.5">
-            <ArrowUp className="w-3.5 h-3.5" />
-            <span>Urutan Tangga: Terbesar di Atas → Terkecil di Bawah</span>
-          </span>
-          <button
-            type="button"
-            onClick={onAddLadderRungUpward}
-            className="min-h-[42px] px-4 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Tambah Anak Tangga ke Atas</span>
-          </button>
+  return (
+    <div className="space-y-5">
+      {/* SECTION 2: PENGATURAN SATUAN & HARGA MODAL */}
+      <section className="rounded-2xl bg-[#F6F5F0] border border-[#DFE5DC] p-4 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="inline-block px-2 py-0.5 rounded-md bg-[#1C342C] text-[#FCFBF8] text-[10px] font-extrabold uppercase tracking-wider mb-1">
+              Section 2
+            </span>
+            <h3 className="text-sm font-bold text-[#1C342C]">
+              Pengaturan Satuan &amp; Harga Modal
+            </h3>
+            <p className="text-xs text-[#526B65]">
+              Pilih preset cepat atau isi kemasan kulakan (Parent Unit), modal, dan satuan terkecil, lalu klik Submit
+            </p>
+          </div>
         </div>
-      )}
 
-      {/* Visual Ladder: Highest Tier (Tangga N) at TOP down to Tangga 1 (Base) at BOTTOM */}
-      <div className="space-y-0">
-        {ladderTopToBottom.map((ct) => {
-          const isBase = ct.index === 0;
-          const rungNumber = ct.index + 1;
-          const priceInputValue = isBase
-            ? ct.tier.sellPrice
-            : ct.tier.manualPrice
-            ? ct.tier.sellPrice
-            : ct.recommendedSellPrice > 0
-            ? String(ct.recommendedSellPrice)
-            : '';
-          const isOverridden =
-            !isBase &&
-            ct.tier.manualPrice &&
-            ct.recommendedSellPrice > 0 &&
-            Number(ct.tier.sellPrice) !== ct.recommendedSellPrice;
+        {/* Preset Cepat */}
+        <div className="space-y-1.5">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#506F57] inline-flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Preset Kemasan Cepat</span>
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {PACKAGING_PRESETS.map((preset) => {
+              const active = section2.presetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => onApplyPreset(preset)}
+                  className={`min-h-[34px] px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
+                      : 'bg-[#FCFBF8] border-[#D4DDD1] text-[#435B4D] hover:bg-[#EAF3E7] hover:border-[#84AF78]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-          return (
-            <div key={ct.tier.rowId}>
-              <div
-                className={`rounded-xl border p-4 space-y-3 ${
-                  isBase
-                    ? 'bg-[#FCFBF8] border-[#506F57] shadow-sm'
-                    : 'bg-[#FCFBF8] border-[#DFE5DC]'
+        {/* Form Fields Section 2 */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+          {/* Qty Acuan + Parent Unit */}
+          <div className="md:col-span-4 space-y-1">
+            <label className="block text-xs font-bold text-[#435B4D]">
+              Parent Unit (Satuan Kulakan)
+            </label>
+            <div className="flex gap-1.5">
+              <input
+                type="number"
+                min={1}
+                value={section2.referenceParentQty}
+                onChange={(e) =>
+                  onChangeSection2({
+                    referenceParentQty: e.target.value,
+                    presetId: '',
+                  })
+                }
+                title="Jumlah parent unit pada nota kulakan (mis. 1 Bal atau 2 Dus)"
+                className="w-20 min-h-[42px] px-2.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-bold text-[#1C342C] tabular-nums"
+              />
+              <input
+                type="text"
+                list="parent-unit-list"
+                value={section2.parentUnitName}
+                onChange={(e) =>
+                  onChangeSection2({
+                    parentUnitName: e.target.value,
+                    presetId: '',
+                  })
+                }
+                placeholder="Bal / Dus / Karung"
+                className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+              />
+              <datalist id="parent-unit-list">
+                {PARENT_UNIT_SUGGESTIONS.map((u) => (
+                  <option key={u} value={u} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          {/* Isi per 1 Parent Unit */}
+          <div className="md:col-span-4 space-y-1">
+            <label className="block text-xs font-bold text-[#435B4D]">
+              Isi per 1 {section2.parentUnitName || 'Parent'}
+            </label>
+            <div className="flex gap-1.5">
+              <input
+                type="number"
+                min={0.01}
+                step="any"
+                value={section2.containedQtyPerParent}
+                onChange={(e) =>
+                  onChangeSection2({
+                    containedQtyPerParent: e.target.value,
+                    presetId: '',
+                  })
+                }
+                placeholder="25"
+                className="w-24 min-h-[42px] px-2.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-bold text-[#1C342C] tabular-nums"
+              />
+              <input
+                type="text"
+                list="contained-unit-list"
+                value={section2.containedUnitLabel}
+                onChange={(e) =>
+                  onChangeSection2({
+                    containedUnitLabel: e.target.value,
+                    presetId: '',
+                  })
+                }
+                placeholder="kg / pcs / liter"
+                className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+              />
+              <datalist id="contained-unit-list">
+                {CONTAINED_UNIT_SUGGESTIONS.map((u) => (
+                  <option key={u} value={u} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          {/* Harga Modal (Opsional) */}
+          <div className="md:col-span-4 space-y-1">
+            <div className="flex items-center justify-between gap-1">
+              <label className="block text-xs font-bold text-[#435B4D]">
+                Harga Modal (Opsional)
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeSection2({
+                    costReferenceMode:
+                      section2.costReferenceMode === 'parent' ? 'base' : 'parent',
+                  })
+                }
+                className="text-[10px] font-bold text-[#506F57] hover:underline cursor-pointer"
+              >
+                {section2.costReferenceMode === 'parent'
+                  ? `Per ${section2.referenceParentQty || 1} ${section2.parentUnitName || 'Parent'}`
+                  : `Per ${section2.smallestChildValue || 1} ${section2.smallestChildUnit || 'Unit'}`}
+              </button>
+            </div>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#526B65]">
+                Rp
+              </span>
+              <input
+                type="number"
+                min={0}
+                value={section2.referenceCost}
+                onChange={(e) =>
+                  onChangeSection2({ referenceCost: e.target.value })
+                }
+                placeholder="Kosongkan jika belum ada"
+                className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-bold text-[#1C342C] tabular-nums"
+              />
+            </div>
+          </div>
+
+          {/* Child Unit Terkecil */}
+          <div className="md:col-span-5 space-y-1">
+            <label className="block text-xs font-bold text-[#435B4D]">
+              Child Unit Terkecil (Satuan Dasar)
+            </label>
+            <div className="flex gap-1.5">
+              <input
+                type="number"
+                min={0.001}
+                step="any"
+                value={section2.smallestChildValue}
+                onChange={(e) =>
+                  onChangeSection2({
+                    smallestChildValue: e.target.value,
+                    presetId: '',
+                  })
+                }
+                placeholder="0.1 atau 1"
+                className="w-24 min-h-[42px] px-2.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-bold text-[#1C342C] tabular-nums"
+              />
+              <input
+                type="text"
+                list="child-unit-list"
+                value={section2.smallestChildUnit}
+                onChange={(e) =>
+                  onChangeSection2({
+                    smallestChildUnit: e.target.value,
+                    presetId: '',
+                  })
+                }
+                placeholder="gram / pcs / ml"
+                className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+              />
+              <datalist id="child-unit-list">
+                {CHILD_UNIT_SUGGESTIONS.map((u) => (
+                  <option key={u} value={u} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          {/* Apakah ada varian? */}
+          <div className="md:col-span-4 space-y-1">
+            <label className="block text-xs font-bold text-[#435B4D]">
+              Apakah ada varian? (Rasa/Warna/Ukuran)
+            </label>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => onChangeSection2({ hasVariants: false })}
+                className={`min-h-[42px] rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                  !section2.hasVariants
+                    ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
+                    : 'bg-[#FFFFFF] border-[#D4DDD1] text-[#435B4D] hover:bg-[#EAF3E7]'
                 }`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span
-                      className={`text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-lg ${
-                        isBase
-                          ? 'bg-[#1C342C] text-[#FCFBF8]'
-                          : 'bg-[#EAF3E7] text-[#1C342C] border border-[#A9CD9E]'
-                      }`}
-                    >
-                      {editingIsBulk
-                        ? 'Satuan Curah Timbang (KG)'
-                        : !useMultiTier
-                        ? 'Satuan Tunggal'
-                        : isBase
-                        ? 'Tangga 1 · Satuan Dasar (Paling Bawah / Terkecil)'
-                        : `Tangga ${rungNumber} · Kemasan Lebih Besar`}
-                    </span>
-                    {!isBase && (
-                      <span className="text-xs font-bold text-[#506F57] tabular-nums">
-                        Total = {ct.totalConversion.toLocaleString('id-ID')}{' '}
-                        {ct.baseDisplayUpper}
-                      </span>
-                    )}
-                  </div>
+                Tidak
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeSection2({ hasVariants: true })}
+                className={`min-h-[42px] rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                  section2.hasVariants
+                    ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
+                    : 'bg-[#FFFFFF] border-[#D4DDD1] text-[#435B4D] hover:bg-[#EAF3E7]'
+                }`}
+              >
+                Ya (Ada Varian)
+              </button>
+            </div>
+          </div>
 
-                  {!isBase && !editingIsBulk && (
-                    <button
-                      type="button"
-                      onClick={() => onRemoveTier(ct.tier.rowId)}
-                      className="min-h-[34px] px-2.5 rounded-lg text-xs font-semibold text-red-700 hover:bg-red-50 inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Hapus Tangga</span>
-                    </button>
-                  )}
-                </div>
+          {/* Submit Section 2 */}
+          <div className="md:col-span-3 flex items-end">
+            <button
+              type="button"
+              onClick={onSubmitSection2}
+              className="w-full min-h-[42px] px-4 rounded-xl bg-[#506F57] hover:bg-[#435B4D] text-[#FCFBF8] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Calculator className="w-4 h-4" />
+              <span>
+                {hasGeneratedUnits ? 'Hitung Ulang Turunan' : 'Submit & Hitung Turunan'}
+              </span>
+            </button>
+          </div>
+        </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                  <div className="sm:col-span-3">
+        {isPendingCost && (
+          <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>
+              Harga modal masih kosong — barang akan disimpan dengan status{' '}
+              <strong>Modal Belum Diatur</strong> dan otomatis terisi saat Penerimaan Barang pertama.
+            </span>
+          </div>
+        )}
+      </section>
+
+      {/* SECTION 3: PENGATURAN CHILD UNIT */}
+      {hasGeneratedUnits && (
+        <section className="rounded-2xl bg-[#F6F5F0] border border-[#DFE5DC] p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="inline-block px-2 py-0.5 rounded-md bg-[#506F57] text-[#FCFBF8] text-[10px] font-extrabold uppercase tracking-wider mb-1">
+                Section 3
+              </span>
+              <h3 className="text-sm font-bold text-[#1C342C]">
+                Pengaturan Child Unit &amp; Harga Jual
+              </h3>
+              <p className="text-xs text-[#526B65]">
+                Isi Harga Jual pada satuan yang ingin dijual di Kasir. Satuan yang Harga Jualnya dikosongkan tetap tersimpan untuk konversi stok &amp; kulakan.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#506F57]">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{childRows.length} tingkat satuan</span>
+            </span>
+          </div>
+
+          {/* Table Column Header (Desktop) */}
+          <div
+            className={`hidden md:grid ${
+              section2.hasVariants ? 'md:grid-cols-10' : 'md:grid-cols-12'
+            } gap-2.5 px-3 text-[11px] font-bold uppercase tracking-wider text-[#526B65]`}
+          >
+            <span className="md:col-span-2">Satuan</span>
+            <span className="md:col-span-2">Dasar Satuan</span>
+            <span className="md:col-span-3">Harga Modal</span>
+            <span className="md:col-span-3">Harga Jual (Rp)</span>
+            {!section2.hasVariants && (
+              <span className="md:col-span-2">Barcode (Opsional)</span>
+            )}
+          </div>
+
+          {/* KOTAK WAJIB */}
+          <div className="rounded-2xl border-2 border-[#506F57] bg-[#FCFBF8] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="px-2.5 py-0.5 rounded-md bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-[11px] font-extrabold uppercase tracking-wider">
+                Wajib (Template Otomatis)
+              </span>
+              <span className="text-[11px] text-[#6F866C]">
+                Satuan dasar terkunci mengikuti Section 2
+              </span>
+            </div>
+            <div className="space-y-2">
+              {mandatoryRows.map((row) => renderChildRow(row))}
+            </div>
+          </div>
+
+          {/* SATUAN TAMBAHAN / CUSTOM & PARENT UNIT */}
+          <div className="space-y-2.5">
+            {optionalRows.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#526B65]">
+                  Satuan Tambahan / Kemasan Grosir (Opsional — Bisa Dihapus)
+                </p>
+                {optionalRows.map((row) => renderChildRow(row))}
+              </div>
+            )}
+
+            {showCustomAdder ? (
+              <div className="rounded-xl border border-[#A9CD9E] bg-[#FCFBF8] p-3.5 space-y-3">
+                <p className="text-xs font-bold text-[#1C342C]">
+                  Tambah Satuan Custom (Dasar Satuan Mengikuti Baris di Atasnya)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                  <div>
                     <label className="block text-[11px] font-semibold text-[#526B65] mb-1">
-                      Nama Satuan
+                      Nama Satuan Baru
                     </label>
                     <input
                       type="text"
-                      value={ct.tier.name}
-                      disabled={editingIsBulk}
-                      onChange={(e) =>
-                        onUpdateTier(ct.tier.rowId, 'name', e.target.value)
-                      }
-                      placeholder={
-                        isBase ? 'Contoh: 1/4 kg atau PCS' : 'Contoh: 1 kg / BALL'
-                      }
-                      className="w-full min-h-[42px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] disabled:bg-[#EFEFE8] text-sm font-semibold text-[#1C342C]"
+                      value={customName}
+                      onChange={(e) => setCustomName(e.target.value)}
+                      placeholder="Contoh: Pack / Renceng"
+                      className="w-full min-h-[40px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C]"
                     />
                   </div>
-
-                  <div className="sm:col-span-2">
+                  <div>
                     <label className="block text-[11px] font-semibold text-[#526B65] mb-1">
-                      {isBase ? 'Dasar' : `Kelipatan (× T${rungNumber - 1})`}
+                      Jumlah Isi
                     </label>
-                    {isBase ? (
-                      <div className="min-h-[42px] px-3 rounded-lg border border-[#DFE5DC] bg-[#EFEFE8] text-xs font-bold text-[#526B65] flex items-center">
-                        {editingIsBulk ? '1.000 g' : '1 (Dasar)'}
-                      </div>
-                    ) : (
-                      <input
-                        type="number"
-                        min={2}
-                        value={ct.tier.qtyPerPrev}
-                        onChange={(e) =>
-                          onUpdateTier(
-                            ct.tier.rowId,
-                            'qtyPerPrev',
-                            e.target.value
-                          )
-                        }
-                        className="w-full min-h-[42px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-bold text-[#1C342C] tabular-nums"
-                      />
-                    )}
+                    <input
+                      type="number"
+                      min={0.01}
+                      step="any"
+                      value={customMultiplier}
+                      onChange={(e) => setCustomMultiplier(e.target.value)}
+                      placeholder="5"
+                      className="w-full min-h-[40px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C] tabular-nums"
+                    />
                   </div>
-
-                  <div className="sm:col-span-3">
+                  <div>
                     <label className="block text-[11px] font-semibold text-[#526B65] mb-1">
-                      Barcode SKU ({ct.displayUpper})
+                      Mengacu ke Satuan
                     </label>
-                    <div className="flex gap-1.5">
-                      <input
-                        type="text"
-                        value={ct.tier.barcode}
-                        onChange={(e) =>
-                          onUpdateTier(ct.tier.rowId, 'barcode', e.target.value)
-                        }
-                        placeholder="Barcode"
-                        className="flex-1 min-w-0 min-h-[42px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] font-mono text-xs text-[#1C342C]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onUpdateTier(
-                            ct.tier.rowId,
-                            'barcode',
-                            generateEan13Barcode()
-                          )
-                        }
-                        title="Generate EAN-13"
-                        className="min-h-[42px] px-2 rounded-lg border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
-                      >
-                        <Barcode className="w-3.5 h-3.5 text-[#506F57]" />
-                      </button>
-                    </div>
+                    <select
+                      value={
+                        customRefRowId ||
+                        selectableRefRows[selectableRefRows.length - 1]?.rowId ||
+                        ''
+                      }
+                      onChange={(e) => setCustomRefRowId(e.target.value)}
+                      className="w-full min-h-[40px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-semibold text-[#1C342C]"
+                    >
+                      {selectableRefRows.map((ref) => (
+                        <option key={ref.rowId} value={ref.rowId}>
+                          {ref.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-
-                  <div className="sm:col-span-4 grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#526B65] mb-1">
-                        {isBase ? 'Modal HPP (Rp)' : 'Modal Otomatis'}
-                      </label>
-                      {isBase ? (
-                        <input
-                          type="number"
-                          value={ct.tier.costPrice}
-                          onChange={(e) =>
-                            onUpdateTier(
-                              ct.tier.rowId,
-                              'costPrice',
-                              e.target.value
-                            )
-                          }
-                          placeholder="3500"
-                          className="w-full min-h-[42px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-bold text-[#1C342C] tabular-nums"
-                        />
-                      ) : (
-                        <div className="min-h-[42px] px-2.5 rounded-lg border border-amber-200 bg-amber-50/75 text-xs font-extrabold text-amber-900 flex items-center tabular-nums">
-                          {ct.autoCostPrice > 0
-                            ? formatRupiah(ct.autoCostPrice)
-                            : '-'}
-                        </div>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#526B65] mb-1">
-                        Harga Jual (Rp)
-                      </label>
-                      <input
-                        type="number"
-                        value={priceInputValue}
-                        onChange={(e) =>
-                          onUpdateTier(
-                            ct.tier.rowId,
-                            'sellPrice',
-                            e.target.value
-                          )
-                        }
-                        placeholder="4500"
-                        className="w-full min-h-[42px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-bold text-[#1C342C] tabular-nums"
-                      />
-                    </div>
+                  <div className="flex items-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleConfirmAddCustom}
+                      className="flex-1 min-h-[40px] px-3 rounded-lg bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-xs font-bold cursor-pointer"
+                    >
+                      Tambahkan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomAdder(false)}
+                      className="min-h-[40px] px-3 rounded-lg border border-[#DFE5DC] bg-[#FFFFFF] text-[#526B65] text-xs font-semibold cursor-pointer"
+                    >
+                      Batal
+                    </button>
                   </div>
                 </div>
-
-                {!isBase && ct.recommendedSellPrice > 0 && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
-                    <span className="text-[#526B65]">
-                      Rekomendasi harga jual hasil perkalian:{' '}
-                      <strong className="text-[#1C342C] tabular-nums">
-                        {formatRupiah(ct.recommendedSellPrice)}
-                      </strong>{' '}
-                      (dapat dibulatkan / diubah manual di kolom Harga Jual)
-                    </span>
-                    {isOverridden && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onApplyRecommendedPrice(
-                            ct.tier.rowId,
-                            ct.recommendedSellPrice
-                          )
-                        }
-                        className="px-2.5 py-1 rounded-lg bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] font-bold hover:bg-[#DCECD7] cursor-pointer"
-                      >
-                        Reset ke {formatRupiah(ct.recommendedSellPrice)}
-                      </button>
-                    )}
-                  </div>
-                )}
               </div>
-
-              {!isBase && (
-                <div className="flex justify-center py-1.5">
-                  <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] text-[11px] font-bold text-[#1C342C] tabular-nums">
-                    <ArrowUp className="w-3.5 h-3.5 text-[#506F57]" />
-                    <span>
-                      1 {ct.displayUpper} ={' '}
-                      {ct.qtyPerPrevNum.toLocaleString('id-ID')} ×{' '}
-                      {ct.prevDisplayUpper}
-                      {ct.index > 1
-                        ? ` (= ${ct.totalConversion.toLocaleString('id-ID')} ${ct.baseDisplayUpper})`
-                        : ''}
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomRefRowId(
+                    selectableRefRows[selectableRefRows.length - 1]?.rowId ||
+                      childRows[0]?.rowId ||
+                      ''
+                  );
+                  setShowCustomAdder(true);
+                }}
+                className="w-full min-h-[42px] rounded-xl border border-dashed border-[#84AF78] bg-[#EAF3E7]/65 hover:bg-[#EAF3E7] text-[#1C342C] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Plus className="w-4 h-4 text-[#506F57]" />
+                <span>Tambah Satuan Custom</span>
+              </button>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
-}
+});

@@ -33,7 +33,7 @@ export function SuppliersPage() {
       return suppliedProducts.some(
         (p) =>
           p.name.toLowerCase().includes(q) ||
-          p.brand.toLowerCase().includes(q) ||
+          (p.brand ?? '').toLowerCase().includes(q) ||
           p.category.toLowerCase().includes(q)
       );
     });

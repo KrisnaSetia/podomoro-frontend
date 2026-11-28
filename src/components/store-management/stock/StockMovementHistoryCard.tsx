@@ -14,6 +14,7 @@ interface StockMovementHistoryCardProps {
 }
 
 function getMovementBadge(type: string) {
+  if (type === 'saldo_awal') return 'bg-sky-50 text-sky-800 border-sky-200';
   if (type === 'penjualan') return 'bg-red-50 text-red-700 border-red-200';
   if (type === 'penerimaan') return 'bg-[#EAF3E7] text-[#1C342C] border-[#A9CD9E]';
   if (type === 'opname') return 'bg-amber-50 text-amber-800 border-amber-200';

@@ -45,12 +45,18 @@ export function MasterProductsPage() {
       const matchesUnitBarcode = prod.units.some((u) =>
         u.barcode.toLowerCase().includes(q)
       );
+      const matchesVariant = (prod.variants ?? []).some(
+        (v) =>
+          v.variantName.toLowerCase().includes(q) ||
+          v.barcode.toLowerCase().includes(q)
+      );
       return (
         prod.name.toLowerCase().includes(q) ||
-        prod.brand.toLowerCase().includes(q) ||
+        (prod.brand ?? '').toLowerCase().includes(q) ||
         prod.category.toLowerCase().includes(q) ||
         prod.barcode.toLowerCase().includes(q) ||
-        matchesUnitBarcode
+        matchesUnitBarcode ||
+        matchesVariant
       );
     });
   }, [products, search, categoryFilter]);

@@ -1,9 +1,11 @@
+import { memo } from 'react';
 import { Eye } from 'lucide-react';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
 import type { Product } from '@/src/types/pos';
 import {
   formatRupiah,
   formatStockBaseWithUnits,
+  getPrimaryDisplayUnit,
   getTotalStockAllBranches,
 } from '@/src/utils/posHelpers';
 
@@ -12,7 +14,7 @@ interface ProductTableProps {
   onSelectDetail: (productId: string) => void;
 }
 
-export function ProductTable({ products, onSelectDetail }: ProductTableProps) {
+export const ProductTable = memo(function ProductTable({ products, onSelectDetail }: ProductTableProps) {
   return (
     <div className="bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] overflow-hidden shadow-[0_8px_24px_-14px_rgba(28,52,44,0.1)]">
       <div className="overflow-x-auto">
@@ -28,9 +30,13 @@ export function ProductTable({ products, onSelectDetail }: ProductTableProps) {
           </thead>
           <tbody className="divide-y divide-[#ECEFE9] text-sm">
             {products.map((prod) => {
-              const baseUnit = prod.units[0];
+              const primaryUnit = getPrimaryDisplayUnit(prod);
               const totalBase = getTotalStockAllBranches(prod);
               const isInactive = prod.isActive === false;
+              const isPendingCost = prod.costStatus === 'pending';
+              const variantNames = Array.from(
+                new Set((prod.variants ?? []).map((v) => v.variantName).filter(Boolean))
+              );
 
               return (
                 <tr
@@ -48,19 +54,33 @@ export function ProductTable({ products, onSelectDetail }: ProductTableProps) {
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <p className="font-bold text-[#1C342C] leading-snug">
                             {prod.name}
                           </p>
+                          {isPendingCost && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold">
+                              Modal Belum Diatur
+                            </span>
+                          )}
+                          {prod.hasVariants && variantNames.length > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-[10px] font-bold">
+                              {variantNames.length} Varian
+                            </span>
+                          )}
                           {isInactive && (
                             <span className="px-2 py-0.5 rounded-full bg-[#EFEFE8] border border-[#D4DDD1] text-[#526B65] text-[10px] font-bold">
                               Nonaktif
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-[#6F866C] mt-0.5">
-                          {prod.brand}
-                        </p>
+                        {prod.parentUnitConfig && (
+                          <p className="text-xs text-[#6F866C] mt-0.5">
+                            Kulakan: {prod.parentUnitConfig.parentUnitName} (
+                            {prod.parentUnitConfig.containedQtyPerParent}{' '}
+                            {prod.parentUnitConfig.containedUnitLabel})
+                          </p>
+                        )}
                       </div>
                     </div>
                   </td>
@@ -73,15 +93,15 @@ export function ProductTable({ products, onSelectDetail }: ProductTableProps) {
 
                   <td className="py-3.5 px-4 text-right tabular-nums whitespace-nowrap">
                     <p className="font-extrabold text-[#1C342C]">
-                      {formatRupiah(baseUnit.price)}
+                      {formatRupiah(primaryUnit.price)}
                       <span className="text-xs font-medium text-[#6F866C]">
                         {' '}
-                        / {baseUnit.shortLabel}
+                        / {primaryUnit.shortLabel}
                       </span>
                     </p>
                     <p className="text-[11px] text-[#506F57] font-semibold mt-0.5">
                       {prod.isBulk
-                        ? 'Curah Timbang (KG)'
+                        ? `Curah (${prod.units.length} Satuan)`
                         : prod.units.length > 1
                         ? `${prod.units.length} Tingkat Satuan`
                         : 'Satuan Tunggal'}
@@ -129,4 +149,4 @@ export function ProductTable({ products, onSelectDetail }: ProductTableProps) {
       </div>
     </div>
   );
-}
+});

@@ -20,9 +20,13 @@ import type {
   PaymentMethod,
   Product,
   ProductUnit,
+  ProductVariantRow,
   Transaction,
 } from '@/src/types/pos';
-import { calculateCartTotals } from '@/src/utils/posHelpers';
+import {
+  calculateCartTotals,
+  getEffectiveVariantPrice,
+} from '@/src/utils/posHelpers';
 
 interface PosPageProps {
   user: UserAccount;
@@ -172,7 +176,8 @@ export function PosPage({
               !item.locked &&
               !item.isNegotiated &&
               item.productId === newItem.productId &&
-              item.unitId === newItem.unitId
+              item.unitId === newItem.unitId &&
+              (item.variantName ?? '') === (newItem.variantName ?? '')
           )
         : undefined;
 
@@ -194,9 +199,19 @@ export function PosPage({
     setActiveProductForUnitModal(null);
   };
 
-  // Direct Barcode Scan per Unit (FR-POS-02 & FR-POS-03):
+  // Direct Barcode Scan per Unit / Variant (FR-POS-02 & FR-POS-03):
   // Online rejects if exceeds branch stock; Offline warns and marks for Admin Review.
-  const handleBarcodeUnitScan = (product: Product, unit: ProductUnit) => {
+  const handleBarcodeUnitScan = (
+    product: Product,
+    unit: ProductUnit,
+    variant?: ProductVariantRow
+  ) => {
+    const effectivePrice = variant ? variant.price : unit.price;
+    if (effectivePrice <= 0) {
+      setActiveProductForUnitModal(product);
+      return;
+    }
+
     const branchStock = product.stockByBranch[activeBranchId] ?? 0;
     const alreadyInCartBase = cartItems
       .filter((item) => !item.locked && item.productId === product.id)
@@ -211,24 +226,31 @@ export function PosPage({
       return;
     }
 
+    const displayName = variant
+      ? `${product.name} - ${variant.variantName}`
+      : product.name;
+
     handleAddItemToCart({
       productId: product.id,
-      name: product.name,
+      name: displayName,
       unitId: unit.id,
       unitLabel: unit.label,
+      variantId: variant?.id,
+      variantName: variant?.variantName,
       qty: 1,
-      unitPrice: unit.price,
-      standardUnitPrice: unit.price,
+      unitPrice: effectivePrice,
+      standardUnitPrice: effectivePrice,
       internalUnitCost: unit.costPrice,
       baseUnitsPerQty: unit.conversion,
+      isPendingCost: product.costStatus === 'pending',
       isNegotiated: false,
       offlineStockExceeded: exceedsStock && !isOnline,
     });
     showToast(
       exceedsStock && !isOnline ? 'error' : 'success',
       exceedsStock && !isOnline
-        ? `Mode Offline: 1 ${unit.label} ${product.name} melebihi stok — akan masuk Tinjauan Admin.`
-        : `Scan masuk keranjang: 1 ${unit.label} ${product.name}`
+        ? `Mode Offline: 1 ${unit.label} ${displayName} melebihi stok — akan masuk Tinjauan Admin.`
+        : `Scan masuk keranjang: 1 ${unit.label} ${displayName}`
     );
   };
 
@@ -335,14 +357,21 @@ export function PosPage({
           warnedOffline = true;
         }
 
+        const effectivePrice = getEffectiveVariantPrice(
+          prod,
+          unit.id,
+          item.variantName
+        );
+
         return {
           ...item,
           unitId: unit.id,
           unitLabel: unit.label,
-          unitPrice: unit.price,
-          standardUnitPrice: unit.price,
+          unitPrice: effectivePrice,
+          standardUnitPrice: effectivePrice,
           internalUnitCost: unit.costPrice,
           baseUnitsPerQty: unit.conversion,
+          isPendingCost: prod.costStatus === 'pending',
           isNegotiated: false,
           offlineStockExceeded: needed > branchStock && !isOnline,
         };

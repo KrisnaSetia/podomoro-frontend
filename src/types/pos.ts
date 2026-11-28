@@ -2,14 +2,66 @@ import type { BranchId } from './auth';
 
 export type ProductCategory = string;
 
+export type UnitFamily = 'weight' | 'volume' | 'count';
+export type ProductCostStatus = 'set' | 'pending';
+
+export interface PackagingPreset {
+  id: string;
+  label: string;
+  parentUnitName: string;
+  containedQtyPerParent: number;
+  containedUnitLabel: string;
+  smallestChildValue: number;
+  smallestChildUnit: string;
+  unitFamily: UnitFamily;
+  intermediateUnit?: {
+    name: string;
+    qtyPerChild: number;
+  };
+}
+
+export interface ParentPurchaseUnitConfig {
+  parentUnitName: string;
+  referenceParentQty: number;
+  containedQtyPerParent: number;
+  containedUnitLabel: string;
+  conversionToBase: number;
+  totalReferenceCost: number;
+  smallestChildValue: number;
+  smallestChildUnit: string;
+  unitFamily: UnitFamily;
+}
+
 export interface ProductUnit {
   id: string;
   label: string;
   shortLabel: string;
-  conversion: number; // conversion to base unit (pcs/bks/ktk/pouch, or grams for bulk)
-  barcode: string; // unit-specific SKU / EAN-13 barcode (product_uoms)
+  baseReferenceLabel?: string;
+  conversion: number; // conversion to standard base unit (supports decimals e.g. 0.1 for 0.1 gram)
+  barcode: string; // unit-specific SKU / EAN-13 barcode (optional)
+  price: number; // 0 if not sold directly in POS
+  costPrice: number; // INTERNAL ONLY on Kasir UI; supports decimals; 0 if costStatus === 'pending'
+  isMandatoryTemplate?: boolean;
+  isParentUnitRow?: boolean;
+}
+
+export interface ProductVariantRow {
+  id: string;
+  variantName: string;
+  unitId: string;
+  unitLabel: string;
+  barcode: string;
   price: number;
-  costPrice: number; // INTERNAL ONLY on Kasir UI; visible in Admin Master Barang
+  isPriceOverridden?: boolean;
+}
+
+export interface MarginWarningItem {
+  unitId: string;
+  unitLabel: string;
+  currentSellPrice: number;
+  newCostPrice: number;
+  marginPercent: number;
+  isLoss: boolean;
 }
 
 export interface ProductBundle {
@@ -28,13 +80,17 @@ export interface Product {
   barcode: string; // primary/base unit barcode for quick reference
   imageUrl?: string; // optional product image URL or uploaded data URI
   name: string;
-  brand: string;
+  brand?: string;
   category: ProductCategory;
   supplierId: string;
   isBulk: boolean;
-  stockByBranch: Record<BranchId, number>; // base unit per branch (pcs or grams)
+  hasVariants?: boolean;
+  costStatus?: ProductCostStatus;
+  parentUnitConfig?: ParentPurchaseUnitConfig;
+  stockByBranch: Record<BranchId, number>; // base unit per branch (pcs, ml, or grams)
   minStockBase: number; // threshold for Alarm Stok Menipis
   units: ProductUnit[];
+  variants?: ProductVariantRow[];
   bundles?: ProductBundle[];
   isBestSeller?: boolean;
   soldCount?: number;
@@ -63,11 +119,14 @@ export interface CartItem {
   name: string;
   unitId: string;
   unitLabel: string;
+  variantId?: string;
+  variantName?: string;
   qty: number; // for bulk items, qty in kg (e.g. 0.25, 0.5, 1)
   unitPrice: number;
   standardUnitPrice: number;
   internalUnitCost: number; // HPP snapshot at sale time
   baseUnitsPerQty: number; // conversion factor to stockBase (1000 for bulk kg, 0 for custom)
+  isPendingCost?: boolean;
   isCustom?: boolean;
   isBulk?: boolean;
   isBundle?: boolean;
@@ -156,6 +215,7 @@ export interface CashierPinAccount {
 }
 
 export type StockMovementType =
+  | 'saldo_awal'
   | 'penjualan'
   | 'penerimaan'
   | 'opname'

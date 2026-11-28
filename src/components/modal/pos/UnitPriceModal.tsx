@@ -3,21 +3,26 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  Lock,
   Minus,
+  Package,
   Plus,
   Scale,
-  Tag,
+  Tags,
   X,
 } from 'lucide-react';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
 import type { BranchId } from '@/src/types/auth';
-import type { CartItem, Product, ProductBundle } from '@/src/types/pos';
+import type { CartItem, Product } from '@/src/types/pos';
 import {
   calculateBulkWeightPrice,
   evaluateNegotiatedPrice,
   formatMultiUnitStock,
   formatRupiah,
   formatWeightKg,
+  getBulkKgPricing,
+  getEffectiveVariantPrice,
+  getSellableUnits,
 } from '@/src/utils/posHelpers';
 
 interface UnitPriceModalProps {
@@ -38,31 +43,56 @@ export function UnitPriceModal({
   onConfirmAdd,
 }: UnitPriceModalProps) {
   const branchStock = product.stockByBranch[activeBranchId] ?? 0;
+  const isPendingCost = product.costStatus === 'pending';
 
-  // Standard unit / bundle selection
-  const [selectedUnitId, setSelectedUnitId] = useState<string>(product.units[0].id);
-  const [selectedBundleId, setSelectedBundleId] = useState<string | null>(null);
+  const variantNames = product.hasVariants
+    ? Array.from(
+        new Set((product.variants ?? []).map((v) => v.variantName).filter(Boolean))
+      )
+    : [];
+  const [selectedVariantName, setSelectedVariantName] = useState<string>(
+    variantNames[0] ?? ''
+  );
+
+  const sellableUnits = getSellableUnits(product);
+  const [selectedUnitId, setSelectedUnitId] = useState<string>(
+    sellableUnits[0]?.id ?? product.units[0].id
+  );
   const [qty, setQty] = useState<number>(1);
 
-  // Bulk weighable state
-  const [bulkMode, setBulkMode] = useState<'weight' | 'rupiah'>('weight');
+  // Bulk weighable state: supports 'unit' (satuan jadi dari Section 3), 'weight', and 'rupiah'
+  const [bulkMode, setBulkMode] = useState<'unit' | 'weight' | 'rupiah'>(
+    product.isBulk && sellableUnits.length > 0 ? 'unit' : 'weight'
+  );
   const [weightKgStr, setWeightKgStr] = useState<string>('1');
   const [perRpStr, setPerRpStr] = useState<string>('10000');
 
-  // Negotiated / SEADANYA price input (per unit/paket, or total for bulk)
+  // Negotiated / SEADANYA price input
   const [seadanyaInput, setSeadanyaInput] = useState<string>('');
 
   const selectedUnit =
-    product.units.find((u) => u.id === selectedUnitId) ?? product.units[0];
-  const selectedBundle: ProductBundle | null = selectedBundleId
-    ? product.bundles?.find((b) => b.id === selectedBundleId) ?? null
-    : null;
+    sellableUnits.find((u) => u.id === selectedUnitId) ??
+    sellableUnits[0] ??
+    product.units[0];
 
-  // Bulk math (FR-POS-04):
-  // - 1/2 kg & 1/4 kg round UP to nearest Rp 50
-  // - Per Nominal (Rp) computes weight up to 3 decimals (kg)
-  const bulkPricePerKg = product.units[0].price;
-  const bulkCostPerKg = product.units[0].costPrice;
+  const selectedVariantRow =
+    product.hasVariants && selectedVariantName
+      ? product.variants?.find(
+          (v) =>
+            v.variantName.toLowerCase() === selectedVariantName.toLowerCase() &&
+            v.unitId === selectedUnit.id
+        )
+      : undefined;
+
+  const effectiveUnitPrice = selectedVariantName
+    ? getEffectiveVariantPrice(product, selectedUnit.id, selectedVariantName)
+    : selectedUnit.price;
+
+  // Bulk math (FR-POS-04) — NEVER exposed on POS UI!
+  const { pricePerKg: bulkPricePerKg, costPerKg: bulkCostPerKg } =
+    getBulkKgPricing(product);
+
+  const isWeighingBulkMode = product.isBulk && bulkMode !== 'unit';
   const parsedWeightKg =
     bulkMode === 'weight'
       ? Math.max(0, Number(weightKgStr.replace(',', '.')) || 0)
@@ -71,41 +101,38 @@ export function UnitPriceModal({
       : 0;
 
   // Standard vs Negotiated price evaluation (HPP is NEVER shown on POS!)
-  const referenceStandardPrice = product.isBulk
+  const referenceStandardPrice = isWeighingBulkMode
     ? bulkMode === 'rupiah'
       ? Number(perRpStr) || 0
       : calculateBulkWeightPrice(parsedWeightKg, bulkPricePerKg)
-    : selectedBundle
-    ? selectedBundle.price
-    : selectedUnit.price;
+    : effectiveUnitPrice;
 
-  const referenceInternalCost = product.isBulk
+  const referenceInternalCost = isWeighingBulkMode
     ? Math.round(parsedWeightKg * bulkCostPerKg)
-    : selectedBundle
-    ? selectedBundle.costPrice
     : selectedUnit.costPrice;
 
   const parsedSeadanya =
-    seadanyaInput.trim() === '' ? null : Number(seadanyaInput.replace(/\D/g, ''));
+    isPendingCost || seadanyaInput.trim() === ''
+      ? null
+      : Number(seadanyaInput.replace(/\D/g, ''));
 
   const negotiatedEval = evaluateNegotiatedPrice(
     parsedSeadanya,
     referenceStandardPrice,
-    referenceInternalCost
+    referenceInternalCost,
+    isPendingCost
   );
 
   // Stock check for active branch (FR-POS-03: Online blocks, Offline allows with warning)
   const maxAvailableKg = product.isBulk ? branchStock / 1000 : 0;
-  const neededBaseUnits = product.isBulk
+  const neededBaseUnits = isWeighingBulkMode
     ? Math.round(parsedWeightKg * 1000)
-    : selectedBundle
-    ? selectedBundle.baseUnitsDeducted * qty
-    : selectedUnit.conversion * qty;
+    : Math.round(selectedUnit.conversion * qty);
 
   const exceedsStock = alreadyInCartBase + neededBaseUnits > branchStock;
   const blockedByStock = isOnline && exceedsStock;
 
-  const finalLineTotal = product.isBulk
+  const finalLineTotal = isWeighingBulkMode
     ? parsedSeadanya !== null && parsedSeadanya > 0
       ? parsedSeadanya
       : referenceStandardPrice
@@ -116,58 +143,41 @@ export function UnitPriceModal({
   const isDisabled =
     blockedByStock ||
     negotiatedEval.status === 'blocked' ||
-    (product.isBulk ? parsedWeightKg <= 0 : qty <= 0) ||
+    (isWeighingBulkMode ? parsedWeightKg <= 0 : qty <= 0) ||
     finalLineTotal <= 0;
 
   const handleConfirm = () => {
     if (isDisabled) return;
 
-    if (product.isBulk) {
+    const itemDisplayName = selectedVariantName
+      ? `${product.name} - ${selectedVariantName}`
+      : product.name;
+
+    if (isWeighingBulkMode) {
       const effectiveTotal =
         parsedSeadanya !== null && parsedSeadanya > 0
           ? parsedSeadanya
           : referenceStandardPrice;
 
-      const effectiveUnitPrice =
+      const effectiveUnitPricePerKg =
         parsedWeightKg > 0
           ? Math.round(effectiveTotal / parsedWeightKg)
           : bulkPricePerKg;
 
       onConfirmAdd({
         productId: product.id,
-        name: product.name,
+        name: itemDisplayName,
         unitId: 'kg',
         unitLabel: 'KG',
+        variantId: selectedVariantRow?.id,
+        variantName: selectedVariantName || undefined,
         qty: parsedWeightKg,
-        unitPrice: effectiveUnitPrice,
+        unitPrice: effectiveUnitPricePerKg,
         standardUnitPrice: bulkPricePerKg,
         internalUnitCost: bulkCostPerKg,
         baseUnitsPerQty: 1000,
         isBulk: true,
-        isNegotiated: parsedSeadanya !== null && parsedSeadanya > 0,
-        offlineStockExceeded: !isOnline && exceedsStock,
-      });
-      return;
-    }
-
-    if (selectedBundle) {
-      const effectivePrice =
-        parsedSeadanya !== null && parsedSeadanya > 0
-          ? parsedSeadanya
-          : selectedBundle.price;
-
-      onConfirmAdd({
-        productId: product.id,
-        name: product.name,
-        unitId: selectedBundle.id,
-        unitLabel: selectedBundle.label,
-        qty,
-        unitPrice: effectivePrice,
-        standardUnitPrice: selectedBundle.normalPrice,
-        internalUnitCost: selectedBundle.costPrice,
-        baseUnitsPerQty: selectedBundle.baseUnitsDeducted,
-        isBundle: true,
-        bundleLabel: selectedBundle.label,
+        isPendingCost,
         isNegotiated: parsedSeadanya !== null && parsedSeadanya > 0,
         offlineStockExceeded: !isOnline && exceedsStock,
       });
@@ -177,18 +187,21 @@ export function UnitPriceModal({
     const effectivePrice =
       parsedSeadanya !== null && parsedSeadanya > 0
         ? parsedSeadanya
-        : selectedUnit.price;
+        : effectiveUnitPrice;
 
     onConfirmAdd({
       productId: product.id,
-      name: product.name,
+      name: itemDisplayName,
       unitId: selectedUnit.id,
       unitLabel: selectedUnit.label,
+      variantId: selectedVariantRow?.id,
+      variantName: selectedVariantName || undefined,
       qty,
       unitPrice: effectivePrice,
-      standardUnitPrice: selectedUnit.price,
+      standardUnitPrice: effectiveUnitPrice,
       internalUnitCost: selectedUnit.costPrice,
       baseUnitsPerQty: selectedUnit.conversion,
+      isPendingCost,
       isNegotiated: parsedSeadanya !== null && parsedSeadanya > 0,
       offlineStockExceeded: !isOnline && exceedsStock,
     });
@@ -203,6 +216,96 @@ export function UnitPriceModal({
       ? 'border-red-500 bg-red-50/60 focus:border-red-500 focus:ring-red-500/25'
       : 'border-[#D4DDD1] bg-[#FFFFFF] focus:border-[#506F57] focus:ring-[#84AF78]/35';
 
+  const renderUnitGrid = () => (
+    <div className="space-y-4">
+      <div>
+        <p className="text-xs font-bold text-[#435B4D] mb-2">Pilih Satuan</p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          {sellableUnits.map((unit) => {
+            const unitPriceForVariant = selectedVariantName
+              ? getEffectiveVariantPrice(product, unit.id, selectedVariantName)
+              : unit.price;
+            if (unitPriceForVariant <= 0) return null;
+
+            const variantMatch = selectedVariantName
+              ? product.variants?.find(
+                  (v) =>
+                    v.variantName.toLowerCase() ===
+                      selectedVariantName.toLowerCase() && v.unitId === unit.id
+                )
+              : undefined;
+            const displayBarcode = variantMatch?.barcode || unit.barcode;
+
+            const isSelected = selectedUnitId === unit.id;
+            const maxUnits = Math.floor(branchStock / unit.conversion);
+            const disabledUnit = isOnline && maxUnits <= 0;
+
+            return (
+              <button
+                key={unit.id}
+                type="button"
+                disabled={disabledUnit}
+                onClick={() => {
+                  setSelectedUnitId(unit.id);
+                  setSeadanyaInput('');
+                }}
+                className={`min-h-[76px] p-3 rounded-xl border text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#506F57] ${
+                  disabledUnit
+                    ? 'bg-[#ECEEE9] border-[#D6DDD7] opacity-55 cursor-not-allowed'
+                    : isSelected
+                    ? 'bg-[#EAF3E7] border-[#506F57] ring-1 ring-[#506F57] cursor-pointer'
+                    : 'bg-[#F6F5F0] border-[#DFE5DC] hover:bg-[#EAF3E7]/60 cursor-pointer'
+                }`}
+              >
+                <span className="block text-xs font-bold text-[#1C342C]">
+                  {unit.label}
+                </span>
+                <span className="block mt-1 text-sm font-extrabold text-[#506F57] tabular-nums">
+                  {formatRupiah(unitPriceForVariant)}
+                </span>
+                {displayBarcode && (
+                  <span className="block mt-1 font-mono text-[10px] text-[#6F866C] truncate">
+                    {displayBarcode}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Quantity Selector */}
+      <div className="flex items-center justify-between bg-[#F6F5F0] border border-[#DFE5DC] rounded-xl px-4 py-2.5">
+        <span className="text-sm font-semibold text-[#1C342C]">
+          Jumlah ({selectedUnit.shortLabel})
+        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setQty((prev) => Math.max(1, prev - 1))}
+            className="w-11 h-11 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#1C342C] flex items-center justify-center cursor-pointer"
+          >
+            <Minus className="w-4 h-4" />
+          </button>
+          <input
+            type="number"
+            min="1"
+            value={qty}
+            onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
+            className="w-16 h-11 text-center rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-base font-bold text-[#1C342C] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#506F57]"
+          />
+          <button
+            type="button"
+            onClick={() => setQty((prev) => prev + 1)}
+            className="w-11 h-11 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#1C342C] flex items-center justify-center cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div
       className="fixed inset-0 z-50 bg-[#1C342C]/40 backdrop-blur-[2px] flex items-center justify-center p-4"
@@ -210,7 +313,7 @@ export function UnitPriceModal({
       aria-modal="true"
       aria-labelledby="unit-modal-title"
     >
-      <div className="w-full max-w-[490px] bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] shadow-[0_24px_48px_-16px_rgba(28,52,44,0.28)] overflow-hidden">
+      <div className="w-full max-w-[520px] bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] shadow-[0_24px_48px_-16px_rgba(28,52,44,0.28)] overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 bg-[#FCFBF8] border-b border-[#DFE5DC] flex items-start justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
@@ -246,24 +349,71 @@ export function UnitPriceModal({
 
         {/* Body */}
         <div className="p-6 space-y-5 max-h-[72vh] overflow-y-auto">
+          {/* VARIANT SELECTOR (when product has variants) */}
+          {variantNames.length > 0 && (
+            <div>
+              <p className="text-xs font-bold text-[#435B4D] mb-2 inline-flex items-center gap-1.5">
+                <Tags className="w-3.5 h-3.5 text-[#506F57]" />
+                <span>Pilih Varian</span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {variantNames.map((vName) => {
+                  const active = selectedVariantName === vName;
+                  return (
+                    <button
+                      key={vName}
+                      type="button"
+                      onClick={() => {
+                        setSelectedVariantName(vName);
+                        setSeadanyaInput('');
+                      }}
+                      className={`min-h-[40px] px-4 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
+                          : 'bg-[#F6F5F0] border-[#DFE5DC] text-[#435B4D] hover:bg-[#EAF3E7]'
+                      }`}
+                    >
+                      {vName}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {product.isBulk ? (
-            /* BULK / WEIGHABLE UI (FR-POS-04) */
+            /* BULK / WEIGHABLE UI: Satuan Jadi + Timbang Berat + Per Nominal Rp */
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#EFEFE8] border border-[#DFE5DC]">
+              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#EFEFE8] border border-[#DFE5DC]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBulkMode('unit');
+                    setSeadanyaInput('');
+                  }}
+                  className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                    bulkMode === 'unit'
+                      ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
+                      : 'text-[#435B4D] hover:text-[#1C342C]'
+                  }`}
+                >
+                  <Package className="w-3.5 h-3.5" />
+                  <span>Satuan Jadi</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     setBulkMode('weight');
                     setSeadanyaInput('');
                   }}
-                  className={`min-h-[42px] rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
                     bulkMode === 'weight'
                       ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
                       : 'text-[#435B4D] hover:text-[#1C342C]'
                   }`}
                 >
-                  <Scale className="w-4 h-4" />
-                  <span>Pilih Berat (kg)</span>
+                  <Scale className="w-3.5 h-3.5" />
+                  <span>Berat (kg)</span>
                 </button>
                 <button
                   type="button"
@@ -271,17 +421,19 @@ export function UnitPriceModal({
                     setBulkMode('rupiah');
                     setSeadanyaInput('');
                   }}
-                  className={`min-h-[42px] rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
                     bulkMode === 'rupiah'
                       ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
                       : 'text-[#435B4D] hover:text-[#1C342C]'
                   }`}
                 >
-                  <span>Per Nominal (Rp)</span>
+                  <span>Nominal (Rp)</span>
                 </button>
               </div>
 
-              {bulkMode === 'weight' ? (
+              {bulkMode === 'unit' ? (
+                renderUnitGrid()
+              ) : bulkMode === 'weight' ? (
                 <div className="space-y-3">
                   <div className="grid grid-cols-3 gap-2.5">
                     {[
@@ -324,7 +476,8 @@ export function UnitPriceModal({
                       htmlFor="bulk-weight-input"
                       className="block text-xs font-semibold text-[#435B4D] mb-1.5"
                     >
-                      Input Berat Desimal (kg) · Patokan {formatRupiah(bulkPricePerKg)}/kg
+                      Input Berat Desimal (kg) · Patokan{' '}
+                      {formatRupiah(bulkPricePerKg)}/kg
                     </label>
                     <input
                       id="bulk-weight-input"
@@ -387,136 +540,15 @@ export function UnitPriceModal({
                       <span className="font-bold text-[#1C342C]">
                         {parsedWeightKg.toFixed(3).replace('.', ',')} kg
                       </span>{' '}
-                      ({Math.round(parsedWeightKg * 1000).toLocaleString('id-ID')} gram)
+                      ({Math.round(parsedWeightKg * 1000).toLocaleString('id-ID')}{' '}
+                      gram)
                     </p>
                   </div>
                 </div>
               )}
             </div>
           ) : (
-            /* STANDARD MULTI-UNIT + BUNDLE UI (FR-POS-03) */
-            <div className="space-y-4">
-              <div>
-                <p className="text-xs font-bold text-[#435B4D] mb-2">
-                  Pilih Satuan
-                </p>
-                <div className="grid grid-cols-3 gap-2.5">
-                  {product.units.map((unit) => {
-                    const isSelected = !selectedBundleId && selectedUnitId === unit.id;
-                    const maxUnits = Math.floor(branchStock / unit.conversion);
-                    const disabledUnit = isOnline && maxUnits <= 0;
-
-                    return (
-                      <button
-                        key={unit.id}
-                        type="button"
-                        disabled={disabledUnit}
-                        onClick={() => {
-                          setSelectedBundleId(null);
-                          setSelectedUnitId(unit.id);
-                          setSeadanyaInput('');
-                        }}
-                        className={`min-h-[76px] p-3 rounded-xl border text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#506F57] ${
-                          disabledUnit
-                            ? 'bg-[#ECEEE9] border-[#D6DDD7] opacity-55 cursor-not-allowed'
-                            : isSelected
-                            ? 'bg-[#EAF3E7] border-[#506F57] ring-1 ring-[#506F57] cursor-pointer'
-                            : 'bg-[#F6F5F0] border-[#DFE5DC] hover:bg-[#EAF3E7]/60 cursor-pointer'
-                        }`}
-                      >
-                        <span className="block text-xs font-bold text-[#1C342C]">
-                          {unit.label}
-                        </span>
-                        <span className="block mt-1 text-sm font-extrabold text-[#506F57] tabular-nums">
-                          {formatRupiah(unit.price)}
-                        </span>
-                        {unit.barcode && (
-                          <span className="block mt-1 font-mono text-[10px] text-[#6F866C] truncate">
-                            {unit.barcode}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {product.bundles && product.bundles.length > 0 && (
-                <div>
-                  <p className="text-xs font-bold text-[#435B4D] mb-2">
-                    Paket Grosir Tersedia
-                  </p>
-                  <div className="space-y-2">
-                    {product.bundles.map((bundle) => {
-                      const isSelected = selectedBundleId === bundle.id;
-                      const disabledBundle =
-                        isOnline && branchStock < bundle.baseUnitsDeducted;
-                      return (
-                        <button
-                          key={bundle.id}
-                          type="button"
-                          disabled={disabledBundle}
-                          onClick={() => {
-                            setSelectedBundleId(bundle.id);
-                            setSeadanyaInput('');
-                          }}
-                          className={`w-full min-h-[54px] px-4 py-2.5 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
-                            disabledBundle
-                              ? 'bg-[#ECEEE9] border-[#D6DDD7] opacity-55 cursor-not-allowed'
-                              : isSelected
-                              ? 'bg-[#EAF3E7] border-[#506F57] ring-1 ring-[#506F57] cursor-pointer'
-                              : 'bg-[#F6F5F0] border-[#DFE5DC] hover:bg-[#EAF3E7]/60 cursor-pointer'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-2 text-sm font-bold text-[#1C342C]">
-                            <Tag className="w-4 h-4 text-[#506F57]" aria-hidden="true" />
-                            <span>{bundle.label}</span>
-                          </span>
-                          <span className="text-right">
-                            <span className="block text-sm font-extrabold text-[#506F57] tabular-nums">
-                              {formatRupiah(bundle.price)}
-                            </span>
-                            <span className="block text-[11px] text-[#6F866C] line-through tabular-nums">
-                              {formatRupiah(bundle.normalPrice)}
-                            </span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Quantity Selector */}
-              <div className="flex items-center justify-between bg-[#F6F5F0] border border-[#DFE5DC] rounded-xl px-4 py-2.5">
-                <span className="text-sm font-semibold text-[#1C342C]">
-                  Jumlah ({selectedBundle ? selectedBundle.label : selectedUnit.shortLabel})
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setQty((prev) => Math.max(1, prev - 1))}
-                    className="w-11 h-11 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#1C342C] flex items-center justify-center cursor-pointer"
-                  >
-                    <Minus className="w-4 h-4" />
-                  </button>
-                  <input
-                    type="number"
-                    min="1"
-                    value={qty}
-                    onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
-                    className="w-16 h-11 text-center rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-base font-bold text-[#1C342C] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#506F57]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setQty((prev) => prev + 1)}
-                    className="w-11 h-11 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#1C342C] flex items-center justify-center cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
+            renderUnitGrid()
           )}
 
           {/* SEADANYA / HARGA KESEPAKATAN (FR-POS-05) */}
@@ -524,11 +556,14 @@ export function UnitPriceModal({
             <div className="flex items-center justify-between mb-1.5">
               <label
                 htmlFor="seadanya-price"
-                className="text-xs font-bold text-[#1C342C]"
+                className="text-xs font-bold text-[#1C342C] inline-flex items-center gap-1.5"
               >
-                SEADANYA (Harga Kesepakatan){' '}
+                {isPendingCost && (
+                  <Lock className="w-3.5 h-3.5 text-amber-700" />
+                )}
+                <span>SEADANYA (Harga Kesepakatan)</span>
                 <span className="font-normal text-[#6F866C]">
-                  — opsional, {product.isBulk ? 'total Rp' : 'per satuan'}
+                  — opsional, {isWeighingBulkMode ? 'total Rp' : 'per satuan'}
                 </span>
               </label>
               <span className="text-xs font-medium text-[#526B65] tabular-nums">
@@ -536,40 +571,51 @@ export function UnitPriceModal({
               </span>
             </div>
 
-            <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[#526B65]">
-                Rp
-              </span>
-              <input
-                id="seadanya-price"
-                type="text"
-                inputMode="numeric"
-                value={seadanyaInput}
-                onChange={(e) =>
-                  setSeadanyaInput(e.target.value.replace(/[^\d]/g, ''))
-                }
-                placeholder="Biarkan kosong untuk harga patokan"
-                className={`w-full min-h-[46px] pl-11 pr-4 rounded-xl border-2 text-base font-bold text-[#1C342C] placeholder:text-sm placeholder:font-normal placeholder:text-[#6F866C]/70 tabular-nums focus:outline-none focus:ring-2 transition-colors ${seadanyaBorderClass}`}
-              />
-            </div>
-
-            {negotiatedEval.status !== 'idle' && (
-              <div
-                className={`mt-2 flex items-center gap-1.5 text-xs font-semibold ${
-                  negotiatedEval.status === 'safe_high'
-                    ? 'text-emerald-700'
-                    : negotiatedEval.status === 'safe_warn'
-                    ? 'text-amber-700'
-                    : 'text-red-700'
-                }`}
-              >
-                {negotiatedEval.status === 'blocked' ? (
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                ) : (
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                )}
-                <span>{negotiatedEval.message}</span>
+            {isPendingCost ? (
+              <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-semibold text-amber-900 flex items-start gap-2">
+                <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <span>
+                  Harga Nego dikunci karena Harga Modal barang ini belum diatur Admin. Transaksi tetap dapat diproses menggunakan harga patokan.
+                </span>
               </div>
+            ) : (
+              <>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[#526B65]">
+                    Rp
+                  </span>
+                  <input
+                    id="seadanya-price"
+                    type="text"
+                    inputMode="numeric"
+                    value={seadanyaInput}
+                    onChange={(e) =>
+                      setSeadanyaInput(e.target.value.replace(/[^\d]/g, ''))
+                    }
+                    placeholder="Biarkan kosong untuk harga patokan"
+                    className={`w-full min-h-[46px] pl-11 pr-4 rounded-xl border-2 text-base font-bold text-[#1C342C] placeholder:text-sm placeholder:font-normal placeholder:text-[#6F866C]/70 tabular-nums focus:outline-none focus:ring-2 transition-colors ${seadanyaBorderClass}`}
+                  />
+                </div>
+
+                {negotiatedEval.status !== 'idle' && (
+                  <div
+                    className={`mt-2 flex items-center gap-1.5 text-xs font-semibold ${
+                      negotiatedEval.status === 'safe_high'
+                        ? 'text-emerald-700'
+                        : negotiatedEval.status === 'safe_warn'
+                        ? 'text-amber-700'
+                        : 'text-red-700'
+                    }`}
+                  >
+                    {negotiatedEval.status === 'blocked' ? (
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>{negotiatedEval.message}</span>
+                  </div>
+                )}
+              </>
             )}
           </div>
 
@@ -595,7 +641,8 @@ export function UnitPriceModal({
         <div className="px-6 py-4 bg-[#F6F5F0] border-t border-[#DFE5DC] flex items-center justify-between gap-4">
           <div>
             <p className="text-xs text-[#526B65]">
-              Subtotal Item {product.isBulk ? `(${formatWeightKg(parsedWeightKg)})` : ''}
+              Subtotal Item{' '}
+              {isWeighingBulkMode ? `(${formatWeightKg(parsedWeightKg)})` : ''}
             </p>
             <p className="text-lg font-extrabold text-[#1C342C] tabular-nums">
               {formatRupiah(finalLineTotal)}

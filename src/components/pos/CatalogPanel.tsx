@@ -12,7 +12,12 @@ import { CatalogProductCard } from '@/src/components/pos/CatalogProductCard';
 import { CustomNominalNumpad } from '@/src/components/pos/CustomNominalNumpad';
 import { useStore } from '@/src/context/StoreContext';
 import type { BranchId } from '@/src/types/auth';
-import type { Customer, Product, ProductUnit } from '@/src/types/pos';
+import type {
+  Customer,
+  Product,
+  ProductUnit,
+  ProductVariantRow,
+} from '@/src/types/pos';
 import { findProductAndUnitByBarcode } from '@/src/utils/posHelpers';
 
 interface CatalogPanelProps {
@@ -22,7 +27,11 @@ interface CatalogPanelProps {
   selectedCustomer: Customer | null;
   recentlySoldProductIds: string[];
   onSelectProduct: (product: Product) => void;
-  onBarcodeUnitScan: (product: Product, unit: ProductUnit) => void;
+  onBarcodeUnitScan: (
+    product: Product,
+    unit: ProductUnit,
+    variant?: ProductVariantRow
+  ) => void;
   onAddCustomItem: (description: string, amount: number) => void;
 }
 
@@ -63,7 +72,7 @@ export function CatalogPanel({
       if (match.product.isBulk) {
         onSelectProduct(match.product);
       } else {
-        onBarcodeUnitScan(match.product, match.unit);
+        onBarcodeUnitScan(match.product, match.unit, match.variant);
       }
       setSearchQuery('');
     }
@@ -89,11 +98,17 @@ export function CatalogPanel({
       const matchesUnitBarcode = product.units.some((u) =>
         u.barcode.toLowerCase().includes(q)
       );
+      const matchesVariant = (product.variants ?? []).some(
+        (v) =>
+          v.variantName.toLowerCase().includes(q) ||
+          v.barcode.toLowerCase().includes(q)
+      );
       const matchesText =
         product.name.toLowerCase().includes(q) ||
-        product.brand.toLowerCase().includes(q) ||
+        (product.brand ?? '').toLowerCase().includes(q) ||
         product.barcode.toLowerCase().includes(q) ||
         matchesUnitBarcode ||
+        matchesVariant ||
         product.category.toLowerCase().includes(q);
       if (!matchesText) return false;
     }

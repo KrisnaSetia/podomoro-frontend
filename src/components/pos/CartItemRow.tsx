@@ -1,7 +1,7 @@
 import { Lock, Minus, Plus, Trash2 } from 'lucide-react';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
 import type { CartItem, Product } from '@/src/types/pos';
-import { formatRupiah, formatWeightKg } from '@/src/utils/posHelpers';
+import { formatRupiah, formatWeightKg, getSellableUnits } from '@/src/utils/posHelpers';
 
 interface CartItemRowProps {
   item: CartItem;
@@ -23,13 +23,13 @@ export function CartItemRow({
   onRemoveItem,
 }: CartItemRowProps) {
   const lineSubtotal = Math.round(item.qty * item.unitPrice);
+  const sellableUnits = product ? getSellableUnits(product) : [];
   const canChangeUnit =
     !item.locked &&
     !item.isCustom &&
     !item.isBulk &&
     !item.isBundle &&
-    product &&
-    product.units.length > 1;
+    sellableUnits.length > 1;
 
   return (
     <div
@@ -82,6 +82,11 @@ export function CartItemRow({
                   · Nominal Custom
                 </span>
               )}
+              {item.isPendingCost && (
+                <span className="text-amber-800 font-semibold">
+                  · Harga Pas
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -108,7 +113,7 @@ export function CartItemRow({
               aria-label={`Ubah satuan ${item.name}`}
               className="h-9 px-2 rounded-lg border border-[#D4DDD1] bg-[#F6F5F0] text-xs font-semibold text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#506F57] cursor-pointer"
             >
-              {product.units.map((u) => (
+              {sellableUnits.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.label}
                 </option>

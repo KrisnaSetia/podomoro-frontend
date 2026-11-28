@@ -1,14 +1,11 @@
 # Rencana Implementasi: Redesign Manajemen Barang & Harga, Manajemen Stok, dan Integrasi POS
 
 > [!NOTE]
-> **Pembaruan Path File Setelah Refactoring:**
-> - `MasterProductsTab.tsx` → `src/pages/store-management/MasterProductsPage.tsx` & `src/components/modal/store-management/ProductFormModal.tsx`
-> - `StockManagementTab.tsx` → `src/pages/store-management/StockManagementPage.tsx`
-> - `UnitPriceModal.tsx` & `CartPanel.tsx` → `src/components/modal/pos/UnitPriceModal.tsx` & `src/components/pos/CartPanel.tsx`
+> Dokumen ini sudah diselaraskan penuh dengan struktur folder hasil refactor (`src/pages/`, `src/components/`, `src/components/modal/`) serta konvensi proyek di `AGENTS.md` (impor langsung memakai alias `@/src/...`, tanpa barrel `index.ts`, palet warm-stone & forest-sage, serta larangan menampilkan HPP di seluruh UI POS).
 
 ## 1. Deskripsi Tujuan (Goal Description)
 
-Merombak alur **Manajemen Barang & Harga** (`MasterProductsTab.tsx`), **Manajemen Stok** (`StockManagementTab.tsx`), serta kompatibilitas **Kasir / POS** pada prototype **PODOMORO TK** agar mendukung alur operasional warung grosir nyata:
+Merombak alur **Manajemen Barang & Harga** (`MasterProductsPage.tsx` & komponen terkait), **Manajemen Stok** (`StockManagementPage.tsx` & komponen terkait), serta kompatibilitas **Kasir / POS** (`PosPage.tsx` & komponen terkait) pada prototype **PODOMORO TK** agar mendukung alur operasional warung grosir nyata:
 
 1. **Form Tambah/Edit Barang 4 Section (Top-Down Calculation)**:
    - **Section 1 — Identitas Barang**: Foto, Nama Barang, Kategori (dengan tambah cepat), dan Supplier Utama *(tanpa input Merek & tanpa fitur Paket/Bundle lama)*.
@@ -75,7 +72,7 @@ flowchart TD
 
 > [!NOTE]
 > **Penyaringan Satuan yang Tampil di Kasir (`price > 0`)**
-> Baris satuan di Section 3 yang kolom **Harga Jual**-nya dikosongkan (`price: 0`) tetap tersimpan di dalam `product.units` untuk referensi konversi stok, Kartu Stok, dan pilihan satuan di *Penerimaan Barang*, tetapi **disembunyikan dari tombol pilih satuan di Kasir (`UnitPriceModal.tsx` & dropdown satuan `CartPanel.tsx`)**. Minimal **1 satuan** wajib memiliki `Harga Jual > 0` saat menyimpan produk.
+> Baris satuan di Section 3 yang kolom **Harga Jual**-nya dikosongkan (`price: 0`) tetap tersimpan di dalam `product.units` untuk referensi konversi stok, Kartu Stok, dan pilihan satuan di *Penerimaan Barang*, tetapi **disembunyikan dari tombol pilih satuan di Kasir (`UnitPriceModal.tsx` & dropdown satuan `CartItemRow.tsx`)**. Minimal **1 satuan** wajib memiliki `Harga Jual > 0` saat menyimpan produk.
 
 > [!TIP]
 > **Penyederhanaan Form Sesuai Keputusan Diskusi**
@@ -86,7 +83,7 @@ flowchart TD
 
 ## 3. Rincian Perubahan Kode per Komponen (Proposed Changes)
 
-### Layer 1: Tipe Data & Struktur Model (`src/types/pos.ts`)
+### Layer 1: Tipe Data & Struktur Model
 
 #### [MODIFY] `src/types/pos.ts`
 Memperbarui interface `ProductUnit`, `Product`, `CartItem`, dan `StockMovementType`, serta menambahkan tipe untuk **Konfigurasi Parent Unit**, **Varian**, dan **Preset Kemasan**:
@@ -95,39 +92,54 @@ Memperbarui interface `ProductUnit`, `Product`, `CartItem`, dan `StockMovementTy
 export type UnitFamily = 'weight' | 'volume' | 'count';
 export type ProductCostStatus = 'set' | 'pending';
 
+export interface PackagingPreset {
+  id: string;
+  label: string;
+  parentUnitName: string;
+  containedQtyPerParent: number;
+  containedUnitLabel: string;
+  smallestChildValue: number;
+  smallestChildUnit: string;
+  unitFamily: UnitFamily;
+  intermediateUnit?: {
+    name: string;
+    qtyPerChild: number;
+  };
+}
+
 export interface ParentPurchaseUnitConfig {
-  parentUnitName: string;       // mis. 'Bal', 'Dus', 'Karung'
-  referenceParentQty: number;   // default 1 (mis. 2 jika input '2 Dus = Rp 200.000')
-  containedQtyPerParent: number;// mis. 25 (untuk 25 kg) atau 100 (untuk 100 pcs)
-  containedUnitLabel: string;   // mis. 'kg', 'gram', 'pcs', 'liter'
-  conversionToBase: number;     // total konversi 1 Parent Unit ke base unit (mis. 25000 gram atau 100 pcs)
-  totalReferenceCost: number;   // harga modal yang diinput di Section 2 (0 jika belum diatur)
-  smallestChildValue: number;   // mis. 0.1 (untuk 0.1 gram) atau 1 (untuk 1 pcs)
-  smallestChildUnit: string;    // mis. 'gram', 'pcs', 'ml'
+  parentUnitName: string;        // mis. 'Bal', 'Dus', 'Karung'
+  referenceParentQty: number;    // default 1 (mis. 2 jika input '2 Dus = Rp 200.000')
+  containedQtyPerParent: number; // mis. 25 (untuk 25 kg) atau 100 (untuk 100 pcs)
+  containedUnitLabel: string;    // mis. 'kg', 'gram', 'pcs', 'liter'
+  conversionToBase: number;      // total konversi 1 Parent Unit ke base unit (mis. 25000 gram atau 100 pcs)
+  totalReferenceCost: number;    // harga modal yang diinput di Section 2 (0 jika belum diatur)
+  smallestChildValue: number;    // mis. 0.1 (untuk 0.1 gram) atau 1 (untuk 1 pcs)
+  smallestChildUnit: string;     // mis. 'gram', 'pcs', 'ml'
   unitFamily: UnitFamily;
 }
 
 export interface ProductUnit {
   id: string;
-  label: string;                // mis. 'GRAM (0.1)', '1/4 KG', 'PACK (5 KG)', 'RENCENG (10 PCS)'
-  shortLabel: string;           // mis. '0.1g', 'g', '1/4kg', 'pack', 'pcs', 'renceng'
-  baseReferenceLabel?: string;  // tampilan kolom "Dasar Satuan", mis. '0.1', '1', '250 gram', '10 pcs'
-  conversion: number;           // mendukung desimal (mis. 0.1 untuk 0.1 gram, 1 untuk 1 gram, 250 untuk 1/4 kg)
-  barcode: string;              // opsional (kosong jika produk bervarian atau curah tanpa barcode)
-  price: number;                // 0 jika dikosongkan (tidak ditampilkan sebagai tombol jual di Kasir)
-  costPrice: number;            // mendukung desimal (mis. 15.50), 0 jika costStatus === 'pending'
-  isMandatoryTemplate?: boolean;// true jika bagian dari kotak WAJIB di Section 3
-  isParentUnitRow?: boolean;    // true jika baris representasi Parent Unit
+  label: string;                 // mis. 'GRAM (0.1)', '1/4 KG', 'PACK (5 KG)', 'RENCENG (10 PCS)'
+  shortLabel: string;            // mis. '0.1g', 'g', '1/4kg', 'pack', 'pcs', 'renceng'
+  baseReferenceLabel?: string;   // tampilan kolom "Dasar Satuan", mis. '0.1', '1', '250 gram', '10 pcs'
+  conversion: number;            // mendukung desimal (mis. 0.1 untuk 0.1 gram, 1 untuk 1 gram, 250 untuk 1/4 kg)
+  barcode: string;               // opsional (kosong jika produk bervarian atau curah tanpa barcode)
+  price: number;                 // 0 jika dikosongkan (tidak ditampilkan sebagai tombol jual di Kasir)
+  costPrice: number;             // mendukung desimal (mis. 15.50), 0 jika costStatus === 'pending'
+  isMandatoryTemplate?: boolean; // true jika bagian dari kotak WAJIB di Section 3
+  isParentUnitRow?: boolean;     // true jika baris representasi Parent Unit
 }
 
 export interface ProductVariantRow {
   id: string;
-  variantName: string;          // mis. 'Vanila', 'Coklat'
-  unitId: string;               // merujuk ke ProductUnit.id di Section 3 (mis. 'pcs', 'renceng')
-  unitLabel: string;            // mis. 'Pcs', 'Renceng'
-  barcode: string;              // barcode spesifik kombinasi Varian x Satuan
-  price: number;                // harga jual efektif (hasil warisan Section 3 atau override manual)
-  isPriceOverridden?: boolean;  // penanda apakah harga di-override dari harga Section 3
+  variantName: string;           // mis. 'Vanila', 'Coklat'
+  unitId: string;                // merujuk ke ProductUnit.id di Section 3 (mis. 'pcs', 'renceng')
+  unitLabel: string;             // mis. 'Pcs', 'Renceng'
+  barcode: string;               // barcode spesifik kombinasi Varian x Satuan
+  price: number;                 // harga jual efektif (hasil warisan Section 3 atau override manual)
+  isPriceOverridden?: boolean;   // penanda apakah harga di-override dari harga Section 3
 }
 
 export interface Product {
@@ -135,18 +147,18 @@ export interface Product {
   barcode: string;
   imageUrl?: string;
   name: string;
-  brand?: string;               // dijadikan opsional, dihapus dari form Section 1
+  brand?: string;                // dijadikan opsional, dihapus dari form Section 1
   category: ProductCategory;
   supplierId: string;
-  isBulk: boolean;              // otomatis true jika unitFamily === 'weight' atau 'volume' dengan pecahan
+  isBulk: boolean;               // otomatis true jika unitFamily === 'weight' atau 'volume' dengan pecahan
   hasVariants?: boolean;
-  costStatus?: ProductCostStatus; // 'set' | 'pending' (Modal Belum Diatur)
+  costStatus?: ProductCostStatus;// 'set' | 'pending' (Modal Belum Diatur)
   parentUnitConfig?: ParentPurchaseUnitConfig;
   stockByBranch: Record<BranchId, number>; // disimpan dalam satuan dasar standar (gram / ml / pcs)
   minStockBase: number;
   units: ProductUnit[];
   variants?: ProductVariantRow[];
-  bundles?: ProductBundle[];    // dipertahankan opsional hanya untuk backward-compatibility tipe
+  bundles?: ProductBundle[];     // dipertahankan opsional hanya untuk backward-compatibility tipe
   isBestSeller?: boolean;
   soldCount?: number;
   isActive?: boolean;
@@ -171,198 +183,181 @@ export interface Product {
 
 ---
 
-### Layer 2: Mesin Kalkulasi, Generator Template & Helper (`src/utils/posHelpers.ts`)
+### Layer 2: Mesin Kalkulasi, Generator Template & Helper
 
 #### [MODIFY] `src/utils/posHelpers.ts`
-1. **Formatting Rupiah Presisi Desimal (`formatCostRupiah`)**:
+1. **Formatting Rupiah Presisi Desimal (`formatCostRupiah` & `roundCostPrecision`)**:
    - `formatRupiah(amount)` tetap membulatkan ke Rupiah terdekat untuk harga jual & total belanja di Kasir.
    - Tambahkan `formatCostRupiah(amount: number): string` untuk menampilkan HPP modal yang memiliki nilai desimal (misal `15.5` ditampilkan sebagai `Rp 15,50`, sedangkan `155` tetap `Rp 155`).
+   - Tambahkan `roundCostPrecision(value: number, decimals = 4): number` untuk menjaga kestabilan floating-point tanpa pembulatan dini ke bilangan bulat.
 2. **Deteksi Keluarga Satuan & Generator Template Section 3 (`generateSection3Units`)**:
-   - Fungsi murni yang menerima input Section 2:
-     - `parentUnitName` (mis. `Bal`, `Dus`)
-     - `referenceParentQty` (mis. `1` atau `2`)
-     - `containedQtyPerParent` & `containedUnit` (mis. `25 kg` atau `100 pcs`)
-     - `totalReferenceCost` (mis. `3875000` atau `0` jika kosong)
-     - `smallestChildValue` & `smallestChildUnit` (mis. `0.1 gram` atau `1 pcs`)
+   - Fungsi murni yang menerima konfigurasi Section 2 (`parentUnitName`, `referenceParentQty`, `containedQtyPerParent`, `containedUnitLabel`, `totalReferenceCost`, `smallestChildValue`, `smallestChildUnit`, `intermediateUnit?`).
    - Menghitung `baseCostPerStandardUnit` (mis. per `1 gram` = `Rp 155`, atau per `1 pcs` = `Rp 1.000`).
    - Menghasilkan daftar baris **Wajib** dan **Opsional**:
-     - **Kasus Berat (`gram` / `kg`)**:
+     - **Keluarga Berat (`gram` / `kg`)**:
        1. Jika `smallestChildValue < 1` (mis. `0.1 gram`):
           - Baris 1 (Wajib, Terkunci): `Gram` | Dasar: `0.1` | `conversion: 0.1` | Modal: `Rp 15,50`
           - Baris 2 (Wajib, Terkunci): `Gram` | Dasar: `1` | `conversion: 1` | Modal: `Rp 155`
-       2. Jika `smallestChildValue === 1` (`1 gram`):
+       2. Jika `smallestChildValue >= 1` (`1 gram`):
           - Baris 1 (Wajib, Terkunci): `Gram` | Dasar: `1` | `conversion: 1` | Modal: `Rp 155`
-       3. Template Turunan Berat (Wajib, jika `1 Parent Unit >= 1 kg`):
+       3. Template Turunan Berat (Wajib, bila `1 Parent Unit >= 1 kg`):
           - `1/4 kg` | Dasar: `250 gram` | `conversion: 250` | Modal: `250 × baseCost`
           - `1/2 kg` | Dasar: `500 gram` | `conversion: 500` | Modal: `500 × baseCost`
           - `1 kg` | Dasar: `1000 gram` | `conversion: 1000` | Modal: `1000 × baseCost`
        4. Baris Parent Unit (Opsional, di bawah kotak Wajib):
-          - `[ParentUnitName]` (mis. `Bal`) | Dasar: `25 kg` (atau mengikuti satuan di atasnya) | `conversion: 25000` | Modal: `Rp 3.875.000`.
-     - **Kasus Volume (`ml` / `liter`)**:
-       - Serupa dengan berat (`smallestChild` → `1 ml` bila `< 1` → `250 ml` → `500 ml` → `1 Liter (1000 ml)` → `Parent Unit`).
-     - **Kasus Satuan Hitung (`pcs`, `bks`, `pouch`, `botol`, `sachet`)**:
+          - `[ParentUnitName]` (mis. `Bal`) | Dasar: `25 kg` | `conversion: 25000` | Modal: `Rp 3.875.000`.
+     - **Keluarga Volume (`ml` / `liter`)**:
+       - `smallestChild` → `1 ml` bila `< 1` → `250 ml` → `500 ml` → `1 Liter (1000 ml)` → `Parent Unit`.
+     - **Keluarga Satuan Hitung (`pcs`, `bks`, `pouch`, `botol`, `sachet`)**:
        - Baris 1 (Wajib, Terkunci): `[ChildUnit]` (mis. `Pcs`) | Dasar: `1` | `conversion: 1` | Modal: `baseCost`.
-       - Jika preset atau parent memiliki satuan tengah (mis. `Renceng = 10 pcs` atau `Slop = 10 bks`), tampilkan baris tengah tersebut.
+       - Jika preset memiliki satuan tengah (mis. `Renceng = 10 pcs` atau `Slop = 10 bks`), otomatis tampilkan baris tengah tersebut.
        - Baris Parent Unit (Opsional): `[ParentUnitName]` (mis. `Dus`) | Dasar: mengikuti baris di atasnya (mis. `10 Renceng` atau `100 Pcs`) | Modal: `costPerParent`.
-3. **Kalkulasi Berantai "Dasar Satuan Mengikuti Atasnya" (`recalculateSection3Ladder`)**:
-   - Ketika user menambahkan satuan custom di Section 3 (mis. `Pack` dengan dasar `5 kg`, atau `Renceng` dengan dasar `10 pcs`), fungsi ini menghitung konversi terhadap baris referensi di atasnya hingga bermuara ke `conversion = 1`, lalu otomatis menghitung Harga Modal tiap baris.
+3. **Helper Satuan Jual Aktif & Stok Multi-Satuan**:
+   - Tambahkan `getSellableUnits(product: Product): ProductUnit[]` (mengembalikan `units` dengan `price > 0` atau yang memiliki varian dengan `price > 0`) dan `getPrimaryDisplayUnit(product: Product): ProductUnit` (untuk tampilan harga utama di kartu/tabel).
+   - Perbarui `formatStockBaseWithUnits` & `decomposeStockToUnits` agar aman terhadap satuan dengan `conversion < 1` (seperti `0.1 gram`) dan mendukung satuan parent dari `parentUnitConfig` meskipun baris Parent dihapus dari Section 3.
 4. **Pencarian Barcode Terpadu (`findProductAndUnitByBarcode`)**:
    - Diperbarui agar mengembalikan `{ product: Product; unit: ProductUnit; variant?: ProductVariantRow }`:
-     - **Prioritas 1**: Cek kecocokan barcode di `product.variants` (jika produk memiliki varian). Jika cocok, ambil `unit` terkait dan gunakan harga jual efektif dari `variant.price`.
-     - **Prioritas 2**: Cek kecocokan barcode di `product.units` (untuk produk non-varian).
-     - **Prioritas 3**: Fallback ke `product.barcode` (memilih satuan pertama yang memiliki `price > 0`).
+     - **Prioritas 1**: Cek kecocokan barcode di `product.variants`.
+     - **Prioritas 2**: Cek kecocokan barcode di `product.units`.
+     - **Prioritas 3**: Fallback ke `product.barcode` (memilih satuan jual aktif pertama).
 5. **Proteksi `Modal Belum Diatur` pada Nego & Diskon**:
-   - Pada `evaluateNegotiatedPrice`: jika `costStatus === 'pending'`, kembalikan status `'blocked'` dengan pesan `"Harga Nego dikunci karena Harga Modal barang ini belum diatur."`
-   - Pada `evaluateCartDiscountGuard`: jika ada item di keranjang dengan `isPendingCost === true`, blokir diskon transaksi dengan alasan `"Diskon tidak dapat diterapkan karena ada barang yang Harga Modalnya belum diatur."`
+   - Pada `evaluateNegotiatedPrice`: terima parameter opsional `isPendingCost?: boolean`; jika `true`, kembalikan `'blocked'` dengan pesan `"Harga Nego dikunci karena Harga Modal barang belum diatur Admin."`
+   - Pada `evaluateCartDiscountGuard`: jika ada item di keranjang dengan `isPendingCost === true`, blokir diskon dengan alasan `"Diskon dikunci karena ada barang yang Harga Modalnya belum diatur."`
+   - Pada `calculateMovingAverageCost`: dukung presisi desimal (tidak memaksa `Math.round()` saat dipanggil untuk barang pecahan/desimal).
 
 ---
 
-### Layer 3: Preset Kemasan & Data Awal (`src/data/posData.ts`)
+### Layer 3: Preset Kemasan & Data Awal
 
 #### [MODIFY] `src/data/posData.ts`
-1. Menambahkan konstanta `PACKAGING_PRESETS` untuk tombol pilihan cepat di Section 2:
+1. Menambahkan konstanta `PACKAGING_PRESETS: PackagingPreset[]` untuk tombol pilihan cepat di Section 2:
    - `Bal 25 kg (Curah/Rempah)` → Parent: `Bal`, Isi: `25 kg`, Child: `0.1 gram`, Family: `weight`
    - `Karung 50 kg (Beras/Gula)` → Parent: `Karung`, Isi: `50 kg`, Child: `1 gram`, Family: `weight`
    - `Bal 5 kg (Bawang/Kerupuk)` → Parent: `Bal`, Isi: `5 kg`, Child: `1 gram`, Family: `weight`
-   - `Dus 10 Renceng (100 Pcs)` → Parent: `Dus`, Isi: `100 pcs` (tengah: `Renceng = 10 pcs`), Child: `1 pcs`, Family: `count`
-   - `Dus 12 Renceng (120 Pcs)` → Parent: `Dus`, Isi: `120 pcs` (tengah: `Renceng = 10 pcs`), Child: `1 pcs`, Family: `count`
-   - `Dus 40 Pcs (Mie Instan)` → Parent: `Dus`, Isi: `40 pcs` (tengah: `Pak = 5 pcs`), Child: `1 pcs`, Family: `count`
+   - `Dus 10 Renceng (100 Pcs)` → Parent: `Dus`, Isi: `100 pcs` (`Renceng = 10 pcs`), Child: `1 pcs`, Family: `count`
+   - `Dus 12 Renceng (120 Pcs)` → Parent: `Dus`, Isi: `120 pcs` (`Renceng = 10 pcs`), Child: `1 pcs`, Family: `count`
+   - `Dus 40 Pcs (Mie Instan)` → Parent: `Dus`, Isi: `40 pcs` (`Pak = 5 pcs`), Child: `1 pcs`, Family: `count`
    - `Dus 6 Pouch (Minyak 2L)` → Parent: `Dus`, Isi: `6 pouch`, Child: `1 pouch`, Family: `count`
-   - `Bal 20 Slop (200 Bks Rokok)` → Parent: `Bal`, Isi: `200 bks` (tengah: `Slop = 10 bks`), Child: `1 bks`, Family: `count`
-2. Memperbarui `OPNAME_REASONS` agar menyertakan `'Saldo Awal Migrasi Gudang'` sebagai opsi pertama saat mode Saldo Awal dipilih.
-3. Memperbarui `INITIAL_PRODUCTS` agar merepresentasikan 4 kasus nyata secara langsung:
-   - **Kasus 1 (No Variant + Pecahan `< 1`)**: *Lada Putih Curah* (`1 Bal = 25 kg`, Modal `Rp 3.875.000`, Child terkecil `0,1 gram` = `Rp 15,50`, `1 gram` = `Rp 155`, `1/4 kg`, `1/2 kg`, `1 kg`, `Pack 5 kg`).
-   - **Kasus 2 (With Variants)**: *Susu Sachet Kental Manis* (`2 Dus @ 100 pcs = Rp 200.000`, Child `Pcs = Rp 1.000`, `Renceng 10 pcs = Rp 10.000`, Varian `Vanila` & `Coklat` dengan barcode masing-masing).
-   - **Kasus 3 (Barang Baru Tanpa Harga Modal)**: *Kerupuk Udang Mentah* (`costStatus: 'pending'`, harga modal `0`, harga jual sudah terisi) untuk mendemonstrasikan badge *Modal Belum Diatur* dan auto-update HPP saat *Penerimaan Barang*.
-   - Produk sembako & rokok eksisting (*Indomie Goreng*, *Minyak Goreng Sania 2L*, *Gula Pasir Curah*, *Beras Ramos*, *Rokok Djarum 76*) disesuaikan ke struktur baru tanpa `bundles`.
+   - `Bal 20 Slop (200 Bks Rokok)` → Parent: `Bal`, Isi: `200 bks` (`Slop = 10 bks`), Child: `1 bks`, Family: `count`
+2. Memperbarui `OPNAME_REASONS` dengan menambahkan `'Saldo Awal Migrasi Gudang'`.
+3. Memperbarui `INITIAL_PRODUCTS` agar mencakup 4 kasus kanonik (tanpa `bundles`):
+   - **Kasus 1 (Non-Varian + Pecahan `< 1`)**: *Lada Putih Curah* (`1 Bal = 25 kg`, Modal `Rp 3.875.000`, `0,1 gram` = `Rp 15,50`, `1 gram` = `Rp 155`, `1/4 kg`, `1/2 kg`, `1 kg`, `Pack 5 kg`).
+   - **Kasus 2 (Bervarian)**: *Susu Sachet Kental Manis* (`2 Dus @ 100 pcs = Rp 200.000`, `Pcs = Rp 1.000`, `Renceng 10 pcs = Rp 10.000`, Varian `Vanila` & `Coklat` dengan barcode masing-masing).
+   - **Kasus 3 (Modal Belum Diatur)**: *Kerupuk Udang Mentah* (`costStatus: 'pending'`, HPP `0`, harga jual sudah terisi).
+   - Produk eksisting (*Indomie Goreng*, *Minyak Goreng Sania 2L*, *Gula Pasir Curah*, *Beras Ramos*, *Rokok Djarum 76*, *2000 Bawang Goreng*) disesuaikan ke struktur `parentUnitConfig` & `costStatus: 'set'`.
 
 ---
 
-### Layer 4: State & Business Logic Terpusat (`src/context/StoreContext.tsx`)
+### Layer 4: State & Business Logic Terpusat
 
 #### [MODIFY] `src/context/StoreContext.tsx`
 1. **`addProduct` & `updateProduct`**:
-   - Jika saat tambah barang baru user mengaktifkan toggle *"Sudah ada stok fisik di gudang?"* dan mengisi stok awal > 0 untuk `C1`/`C2`/`C3`, otomatis mencatat riwayat `StockMovement` bertipe `'saldo_awal'` dengan keterangan `"Saldo awal gudang saat pendaftaran barang"`.
+   - Jika saat tambah barang baru user mengaktifkan toggle *"Sudah ada stok fisik di gudang?"* dan mengisi stok awal > 0 untuk `C1`/`C2`/`C3`, otomatis mencatat riwayat `StockMovement` bertipe `'saldo_awal'`.
    - Menetapkan `costStatus: 'pending'` jika harga modal di Section 2 dikosongkan (`0`), atau `'set'` jika `> 0`.
-2. **`receiveGoods` (Integrasi Fluktuasi Harga Modal & Penyelesaian Pending HPP)**:
-   - Mendukung penerimaan menggunakan satuan apa pun di `product.units` **maupun** `product.parentUnitConfig` (sekalipun baris Parent Unit dihapus dari daftar satuan jual Section 3).
-   - **Perhitungan HPP Baru**:
-     - Apabila `product.costStatus === 'pending'` atau `totalCurrentBaseAllBranches <= 0`, maka `nextBaseCost = incomingUnitCostBase` (100% mengikuti harga beli baru) dan status barang otomatis berubah menjadi `costStatus: 'set'`.
-     - Apabila stok lama `> 0` dan `costStatus === 'set'`, hitung menggunakan `calculateMovingAverageCost` dengan tetap menjaga presisi desimal untuk satuan dasar.
-   - Memperbarui `costPrice` seluruh `product.units` (`nextBaseCost * u.conversion`) dan `parentUnitConfig.totalReferenceCost`.
-   - Mengembalikan informasi evaluasi margin (`marginWarnings`: daftar satuan jual yang memiliki `price > 0` namun `price <= nextUnitCost` atau margin `< 5%`) agar `StockManagementTab.tsx` dapat langsung menawarkan dialog cepat **Update Harga Jual**.
-3. **`updateProductUnitPrices` (Helper Baru di Context)**:
-   - Memungkinkan admin memperbarui Harga Jual satuan (dan varian) secara cepat langsung dari layar *Penerimaan Barang* ketika terjadi lonjakan harga modal kulakan, tanpa harus keluar dari menu *Manajemen Stok*.
-4. **`submitStockOpname` (Mendukung Tipe `'saldo_awal'` & `'opname'`)**:
-   - Menerima parameter opsional `movementType: 'opname' | 'saldo_awal'` agar pencatatan stok awal di tengah bisnis berjalan tercatat sebagai `SALDO AWAL` di Kartu Stok.
+2. **`receiveGoods` (Fluktuasi HPP & Penyelesaian Pending HPP)**:
+   - Mendukung penerimaan memakai satuan dari `product.units` **maupun** `product.parentUnitConfig` (sekalipun baris Parent Unit dihapus dari Section 3).
+   - Jika `product.costStatus === 'pending'` atau `totalCurrentBaseAllBranches <= 0`, maka `nextBaseCost = incomingUnitCostBase` (100% harga beli baru) dan status berubah ke `costStatus: 'set'`.
+   - Jika stok lama `> 0` dan `costStatus === 'set'`, hitung menggunakan Moving Average Cost dengan presisi desimal, lalu perbarui `costPrice` seluruh `product.units` dan `parentUnitConfig.totalReferenceCost`.
+   - Mengembalikan hasil evaluasi margin (`{ nextBaseCost, activatedPendingCost, marginWarnings }`) agar UI *Penerimaan Barang* bisa langsung menawarkan tombol cepat **Update Harga Jual**.
+3. **`updateProductUnitPrices` (Action Baru di Context)**:
+   - Memperbarui harga jual pada `units` (dan `variants` yang tidak di-override) secara langsung dari layar *Penerimaan Barang* saat modal kulakan naik.
+4. **`submitStockOpname`**:
+   - Tambahkan parameter opsional `movementType: 'opname' | 'saldo_awal' = 'opname'` agar pencatatan migrasi gudang masuk sebagai `SALDO AWAL` di Kartu Stok.
 
 ---
 
-### Layer 5: Redesign Manajemen Barang & Harga (`src/components/admin/MasterProductsTab.tsx`)
+### Layer 5: Redesign Manajemen Barang & Harga (`store-management/products`)
 
-#### [MODIFY] `src/components/admin/MasterProductsTab.tsx`
-Merombak modal Tambah/Edit Barang dan tampilan Detail Barang menjadi alur **4 Section** sesuai spesifikasi & wireframe:
+#### [MODIFY] `src/components/store-management/products/productFormHelpers.ts`
+- Merombak helper draft form dari model "Tangga Tarik ke Atas" menjadi model **4 Section Top-Down**:
+  - Tipe draft `Section2ConfigDraft`, `ChildUnitRowDraft`, `VariantRowDraft`, dan `BranchMultiUnitStock`.
+  - Fungsi pembantu kalkulasi berantai (*Dasar Satuan mengikuti baris di atasnya*), konversi ke `ProductUnit[]` & `ProductVariantRow[]`, serta hidrasi state saat mode **Edit Barang**.
 
-1. **Section 1: Identitas Barang**
-   - Upload/URL Foto Produk (`ProductThumbnail`).
-   - Input `Nama Barang` (wajib).
-   - Dropdown `Kategori` + tombol `+ Baru` (quick add category).
-   - Dropdown `Supplier Utama`.
-   - *(Input Merek dihapus sesuai kesepakatan).*
+#### [MODIFY] `src/components/store-management/products/ProductUnitTierEditor.tsx`
+- Dirombak menjadi editor **Section 2 (Pengaturan Satuan & Modal)** + **Section 3 (Pengaturan Child Unit)**:
+  - **Section 2**: Chip *Preset Kemasan Cepat*, *Qty Acuan* + *Parent Unit* + *Isi per Parent Unit*, *Harga Modal (opsional)* + pemilih referensi satuan modal (*per Parent Unit / per Satuan Dasar*), *Nilai & Satuan Child Terkecil*, pilihan `Apakah ada varian? (Ya/Tidak)`, dan tombol **Submit / Hitung Turunan**.
+  - **Section 3**:
+    - **Kotak `WAJIB` (Berbingkai)**: Baris 1 terkunci (merujuk Child Unit Section 2, hanya Harga Jual & Barcode opsional yang fillable); bila `< 1`, baris 2 otomatis berisi `1` dengan unit sama; diikuti baris template keluarga satuan (*Berat/Volume/Hitung*).
+    - **Area Opsional / Custom & Parent Unit**: Baris satuan tengah/custom (mis. `Pack | 5 kg`, `Renceng | 10 pcs`) dan baris **Parent Unit** otomatis di bawah (bisa dihapus bila tidak dijual utuh) + tombol **`+ Tambah Satuan`**.
+    - Kolom `Barcode (Opsional)` + tombol generate EAN-13 tampil di Section 3 **hanya saat `Varian = Tidak`**.
 
-2. **Section 2: Pengaturan Satuan & Harga Modal**
-   - **Baris Preset Cepat**: Deretan tombol chip (*Bal 25kg*, *Karung 50kg*, *Dus 10 Renceng (100 Pcs)*, *Dus 40 Pcs*, dll.) untuk mengisi otomatis kolom Parent Unit, Isi, dan Child Unit.
-   - **Input Parent Unit & Isi**:
-     - `Qty Acuan` (default `1`, mis. `2`) + `Nama Parent Unit` (dropdown/combobox: `Bal`, `Dus`, `Karung`, `Slop`, `Pak`, `Karton`, atau ketik bebas).
-     - `Isi per 1 Parent Unit` (mis. `25` `kg`, atau `100` `pcs`) agar konversi ke segala jenis barang selalu akurat.
-   - **Input Harga Modal**:
-     - Nominal `Rp` untuk `Qty Acuan × Parent Unit` tersebut (atau opsi pilih referensi satuan modal bila menginput dari catatan manual per satuan kecil).
-     - Boleh dikosongkan (menampilkan info badge kuning: *"Kosongkan jika belum tahu harga modal — barang akan ditandai Modal Belum Diatur"*).
-   - **Input Child Unit Terkecil & Varian**:
-     - `Nilai Satuan Terkecil` (mis. `0.1` atau `1`) + `Satuan Terkecil` (`gram`, `kg`, `ml`, `liter`, `pcs`, `bks`, `pouch`, `botol`).
-     - Pilihan radio/toggle `Apakah ada varian?` (`Tidak` / `Ya`).
-   - **Tombol `Submit / Hitung Turunan`**:
-     - Mengkalkulasi dan membuka Section 3 (serta Section 4 bila `Varian = Ya`).
+#### [NEW] `src/components/store-management/products/ProductVariantEditor.tsx`
+- Komponen modular baru khusus **Section 4 (Pengaturan Varian)** — hanya dirender ketika `Varian = Ya`:
+  - Input cepat tambah varian baru atau tombol **`+ Tambah Baris Varian`**.
+  - Kolom per baris: `Nama Varian`, `Satuan` (dropdown dari daftar satuan Section 3), `Barcode` (input scan/manual + tombol generate EAN-13), dan `Harga Jual` (otomatis mewarisi harga jual Section 3 sebagai default, dapat di-override per baris).
 
-3. **Section 3: Pengaturan Child Unit**
-   - **Kotak `WAJIB` (Berbingkai khusus seperti pada wireframe)**:
-     - Baris 1: `Satuan` & `Dasar Satuan` otomatis terisi dari Child Unit Section 2 dan bersifat *disabled* (terkunci), `Harga Modal` terhitung otomatis, `Harga Jual` dapat diisi (*fillable*).
-     - Jika nilai Child Unit `< 1` (mis. `0.1 gram`), Baris 2 otomatis berisi `Gram | 1 | Modal Otomatis | Harga Jual` (juga terkunci di dalam kotak Wajib).
-     - Baris-baris template otomatis sesuai keluarga satuan dasar (untuk berat: `1/4 kg | 250 gram`, `1/2 kg | 500 gram`, `1 kg | 1000 gram`).
-   - **Area Satuan Tambahan / Custom & Parent Unit (Di bawah kotak Wajib)**:
-     - Menampilkan baris intermediate/custom (mis. `Pack | 5 kg` atau `Renceng | 10 pcs`) dan baris **Parent Unit** (`Bal | 25 kg` atau `Dus | 10 Renceng`) yang masing-masing dilengkapi tombol hapus (`Trash2`) bila tidak ingin dijual di Kasir.
-     - Tombol **`+ Tambah Satuan`** untuk menyisipkan satuan custom baru dengan memilih kuantitas & satuan referensi di atasnya (mis. `5` × `1 kg` atau `10` × `Pcs`).
-   - **Kolom Barcode Kondisional**:
-     - Jika `Varian = Tidak`, setiap baris di Section 3 menampilkan kolom `Barcode (Opsional)` + tombol auto-generate EAN-13.
-     - Jika `Varian = Ya`, kolom Barcode di Section 3 disembunyikan karena barcode diatur per varian di Section 4.
+#### [MODIFY] `src/components/modal/store-management/ProductFormModal.tsx`
+- Menyusun keseluruhan modal Tambah/Edit Barang menjadi 4 section terstruktur:
+  - **Section 1**: Foto Produk, Nama Barang, Kategori (+ tambah cepat), Supplier Utama *(hapus input Merek)*.
+  - **Section 2 & 3**: Menggunakan `ProductUnitTierEditor`.
+  - **Section 4**: Menggunakan `ProductVariantEditor` (saat `Varian = Ya`).
+  - **Panel Lipat Opsional**: Toggle *"Sudah ada stok fisik di gudang saat ini?"* (default OFF → jika ON menampilkan input stok awal multi-satuan untuk `C1`, `C2`, `C3` bertipe `saldo_awal`).
+  - **Validasi Simpan**: Minimal 1 satuan wajib memiliki `Harga Jual > 0`; Harga Modal boleh `0` (`costStatus: 'pending'`); bila Harga Modal > 0, validasi `Harga Jual >= Harga Modal` pada setiap satuan yang diisi harga jualnya; validasi keunikan barcode non-kosong.
 
-4. **Section 4: Pengaturan Varian (Hanya tampil jika `Varian = Ya`)**
-   - Input cepat tambah nama varian (mis. `Vanila`, `Coklat`) atau tombol **`+ Tambah Baris Varian`**.
-   - Setiap baris berisi:
-     - `Nama Varian` (mis. `Vanila`)
-     - `Satuan` (dropdown dari daftar satuan yang ada di Section 3, mis. `Pcs`, `Renceng`)
-     - `Barcode` (input scan / ketik manual + tombol auto-generate EAN-13, boleh kosong jika satuan tersebut tidak punya barcode)
-     - `Harga Jual` (otomatis menampilkan placeholder/nilai default dari Harga Jual satuan tersebut di Section 3; jika diisi berbeda akan meng-override harga khusus untuk varian itu).
-
-5. **Panel Lipat Opsional: Saldo Awal Gudang (Migrasi Bisnis Berjalan)**
-   - Toggle *"Sudah ada stok fisik di gudang saat ini?"* (default `OFF`).
-   - Jika `ON`, menampilkan input stok multi-satuan untuk `Cabang 1`, `Cabang 2`, dan `Cabang 3` (mis. berapa `Bal`, berapa `Kg`) yang saat disimpan otomatis membuat mutasi `saldo_awal`.
-
-6. **Tabel Daftar Barang & Modal Detail Barang**:
-   - Menampilkan badge kuning **`Modal Belum Diatur`** pada barang dengan `costStatus === 'pending'`.
-   - Menampilkan badge jumlah varian (mis. `2 Varian`) jika `hasVariants === true`.
-   - Di Modal Detail, menampilkan tabel tangga satuan (lengkap dengan HPP presisi desimal & status apakah satuan tersebut dijual di Kasir atau hanya konversi/kulakan) serta tabel daftar Varian & Barcode-nya.
+#### [MODIFY] `src/pages/store-management/MasterProductsPage.tsx`, `src/components/store-management/products/ProductTable.tsx`, & `src/components/modal/store-management/ProductDetailModal.tsx`
+- **`MasterProductsPage.tsx`**: Pencarian ikut mencocokkan nama varian & barcode varian (`prod.variants`), dan aman bila `prod.brand` kosong.
+- **`ProductTable.tsx`**: Menampilkan badge kuning **`Modal Belum Diatur`** (`costStatus === 'pending'`), badge jumlah varian (mis. `2 Varian`), serta harga jual utama dari `getPrimaryDisplayUnit(prod)`.
+- **`ProductDetailModal.tsx`**: Menampilkan tabel tangga satuan lengkap dengan `formatCostRupiah` (presisi desimal), indikator status satuan (*Aktif di Kasir* vs *Konversi/Kulakan saja*), info `Parent Unit` kulakan, serta tabel rincian **Varian & Barcode** bila produk bervarian.
 
 ---
 
-### Layer 6: Pembaruan Manajemen Stok (`src/components/admin/StockManagementTab.tsx`)
+### Layer 6: Pembaruan Manajemen Stok (`store-management/stock`)
 
-#### [MODIFY] `src/components/admin/StockManagementTab.tsx`
-1. **Sub-tab 2 — Penerimaan Barang (`receive`)**:
-   - **Pilihan Satuan Terima**: Menyertakan `parentUnitConfig` (mis. `Bal (25 kg)` atau `Dus (100 pcs)`) sebagai pilihan default meskipun satuan parent tersebut tidak ikut dijual di Kasir, diikuti seluruh satuan lain dari Section 3.
-   - **Preview Moving Average & Penyelesaian Pending HPP**:
-     - Jika barang sebelumnya berstatus `Modal Belum Diatur`, kotak preview menampilkan banner hijau: *"Penerimaan pertama ini akan otomatis menetapkan HPP seluruh satuan dan mengaktifkan fitur Nego/Diskon di Kasir."*
-     - Menampilkan perbandingan HPP Lama vs Harga Beli Baru vs HPP Moving Average Baru per satuan dasar dan per satuan terima.
-   - **Deteksi Fluktuasi Modal & Shortcut Update Harga Jual**:
-     - Jika HPP Moving Average baru menyebabkan ada satuan jual yang **rugi (`Harga Jual < HPP Baru`)** atau **margin menipis (`< 5%`)**, tampilkan kotak peringatan kuning/merah langsung di bawah preview beserta tombol **"Sesuaikan Harga Jual Sekarang"**.
-     - Saat diklik (atau setelah simpan penerimaan), admin bisa langsung mengedit Harga Jual satuan-satuan produk tersebut di tempat.
-2. **Sub-tab 3 — Stok Opname & Saldo Awal (`opname`)**:
-   - Menambahkan switcher mode di bagian atas tabel: **`Mode Saldo Awal Migrasi`** (mencatat mutasi `'saldo_awal'`) vs **`Mode Opname Fisik Rutin`** (mencatat mutasi `'opname'`).
-   - Mendukung **Input Multi-Satuan per Baris Produk** (misal user bisa mengisi `2 Bal` + `7,5 Kg` atau `3 Dus` + `2 Renceng` + `5 Pcs`, yang otomatis dikonversi sistem menjadi total satuan dasar) sehingga staf gudang tidak perlu menghitung manual ke gram atau pcs saat migrasi bisnis berjalan.
-3. **Sub-tab 1 — Kartu Stok (`overview`)**:
-   - Menambahkan badge warna khusus untuk tipe mutasi baru `SALDO AWAL`.
+#### [MODIFY] `src/pages/store-management/StockManagementPage.tsx`
+- Pencarian barang aman terhadap `brand` opsional dan mencocokkan varian/barcode varian.
+- Membangun daftar **Satuan Terima** yang otomatis menyertakan `parentUnitConfig` sebagai opsi default teratas (meski baris Parent dihapus dari Section 3) + seluruh satuan di `product.units`.
+- Menghubungkan hasil `marginWarnings` dari `receiveGoods` ke state modal/panel cepat **"Sesuaikan Harga Jual Sekarang"** (memanggil `updateProductUnitPrices`).
+- Menambahkan state `opnameMode: 'opname' | 'saldo_awal'` dan input multi-satuan per produk (`Record<productId, Record<unitId, string>>`) yang diteruskan ke `StockOpnameSection`.
+
+#### [MODIFY] `src/components/store-management/stock/StockReceiveForm.tsx`
+- Menampilkan banner hijau khusus bila barang berstatus **`Modal Belum Diatur`** (*"Penerimaan ini akan otomatis menetapkan HPP seluruh satuan dan membuka fitur Nego/Diskon di Kasir"*).
+- Menampilkan preview HPP dengan `formatCostRupiah` (presisi desimal).
+- Menampilkan **kotak peringatan Margin Menipis / Rugi** secara live (sebelum posting) dan panel cepat **"Update Harga Jual"** (setelah posting bila ada satuan yang harganya tergerus/lebih rendah dari HPP baru).
+
+#### [MODIFY] `src/components/store-management/stock/StockOpnameSection.tsx`
+- Menambahkan toggle mode di header: **`Opname Fisik Rutin`** vs **`Saldo Awal Migrasi`**.
+- Mengganti input angka tunggal menjadi **input multi-satuan** (mis. `Bal` + `Kg` atau `Dus` + `Renceng` + `Pcs`) dengan preview total konversi real-time dan selisih otomatis.
+
+#### [MODIFY] `src/components/store-management/stock/StockMovementHistoryCard.tsx`
+- Menambahkan badge warna khusus untuk tipe mutasi `saldo_awal` (`SALDO AWAL`).
 
 ---
 
-### Layer 7: Integrasi Layar Kasir / POS (`src/components/pos/`)
+### Layer 7: Integrasi Layar Kasir / POS (`pages/pos` & `components/pos` & `components/modal/pos`)
 
-#### [MODIFY] `src/components/pos/CatalogPanel.tsx`
-- Pencarian teks & scan barcode mencocokkan nama produk, nama varian (`product.variants`), barcode varian, dan barcode satuan (`product.units`).
-- Menampilkan indikator badge kecil di kartu produk apabila produk memiliki varian (mis. `2 Varian`) atau berstatus `Modal Belum Diatur`.
-- Ketika barcode di-scan:
-  - Jika cocok dengan baris varian di Section 4, panggil `onBarcodeUnitScan(product, unit, variant)` agar langsung masuk keranjang dengan nama varian & harga varian tersebut.
+> [!CAUTION]
+> **Aturan Keras Kerahasiaan HPP**: Seluruh perubahan di layer POS ini **tidak boleh pernah** menampilkan angka `costPrice` atau `internalUnitCost` ke layar Kasir.
 
-#### [MODIFY] `src/components/pos/UnitPriceModal.tsx`
-- **Pemilih Varian**: Jika `product.hasVariants && product.variants.length > 0`, tampilkan barisan tombol **"Pilih Varian"** (mis. `Vanila`, `Coklat`) di bagian paling atas modal.
-- **Filter Satuan Jual Aktif**: Hanya menampilkan satuan dari Section 3 yang memiliki Harga Jual (`unit.price > 0` atau varian pada satuan tersebut memiliki `price > 0`).
-- **Kombinasi Satuan Berat/Curah (`isBulk`)**:
-  - Menampilkan tombol-tombol satuan jual yang telah diatur harganya di Section 3 (mis. `1/4 kg`, `1/2 kg`, `1 kg`, `Pack 5 kg`) **sekaligus** mempertahankan tab *Input Berat Bebas* dan *Per Nominal (Rp)* yang mengacu pada harga per kg/gram.
-- **Kunci Harga Nego untuk `Modal Belum Diatur`**:
-  - Jika `product.costStatus === 'pending'`, kolom input *SEADANYA (Harga Kesepakatan)* dinonaktifkan (*disabled*) dengan pesan informasi bahwa harga nego dikunci sampai Admin mengatur Harga Modal barang tersebut.
+#### [MODIFY] `src/pages/pos/PosPage.tsx`
+- Memperbarui `handleBarcodeUnitScan(product, unit, variant?)` agar menerima parameter `variant` opsional dari hasil scan barcode Section 4.
+- Membedakan penggabungan baris keranjang (`handleAddItemToCart`) berdasarkan `productId + unitId + (variantName ?? '')`, sementara pengecekan stok cabang (`alreadyInCartBase`, `handleUpdateQty`, `handleChangeUnit`) tetap menjumlahkan seluruh item dengan `productId` yang sama ke stok produk induk (`product.stockByBranch[activeBranchId]`).
+- Mengisi `isPendingCost: product.costStatus === 'pending'` pada `CartItem`.
 
-#### [MODIFY] `src/components/pos/PosWorkspace.tsx` & `src/components/pos/CartPanel.tsx`
-- `handleBarcodeUnitScan` dan `handleAddItemToCart` membedakan item keranjang berdasarkan kombinasi `productId + unitId + (variantName ?? '')`, sehingga *Susu Sachet - Vanila (Pcs)* dan *Susu Sachet - Coklat (Pcs)* tampil sebagai baris terpisah di keranjang & struk, namun **validasi stok cabang (`alreadyInCartBase`) tetap menjumlahkan seluruh varian ke stok produk induk (`product.stockByBranch`)**.
-- Dropdown ganti satuan langsung di keranjang (`CartPanel.tsx`) hanya menampilkan satuan yang memiliki `price > 0` dan otomatis menyesuaikan harga jual dengan varian item tersebut.
+#### [MODIFY] `src/components/pos/CatalogPanel.tsx` & `src/components/pos/CatalogProductCard.tsx`
+- **`CatalogPanel.tsx`**: Pencarian teks & submit scan barcode memakai `findProductAndUnitByBarcode` yang mengenali barcode varian Section 4 dan barcode satuan Section 3.
+- **`CatalogProductCard.tsx`**: Menampilkan harga dari `getPrimaryDisplayUnit(product)`, badge jumlah varian (`2 Varian`), dan penanda kecil bila barang `Modal Belum Diatur` *(tanpa menampilkan angka HPP)*; menghapus badge `Paket` lama.
 
-#### [MODIFY] `src/components/pos/PosDeviceSettingsModal.tsx`
-- Memperbarui fitur *Tes Scan Barcode* agar menampilkan juga nama varian ketika barcode yang diuji adalah barcode milik salah satu varian dari Section 4.
+#### [MODIFY] `src/components/modal/pos/UnitPriceModal.tsx`
+- **Pemilih Varian**: Jika `product.hasVariants && product.variants.length > 0`, tampilkan barisan tombol **"Pilih Varian"** (`Vanila`, `Coklat`, dst.) di bagian atas modal; harga satuan di bawahnya otomatis menyesuaikan varian terpilih.
+- **Filter Satuan Aktif**: Hanya menampilkan satuan yang memiliki harga jual efektif `> 0` (`getSellableUnits`).
+- **Produk Berat/Curah (`isBulk`)**: Menampilkan tombol satuan jadi dari Section 3 (`1/4 kg`, `1/2 kg`, `1 kg`, `Pack 5 kg`, dll.) **sekaligus** mempertahankan tab *Input Berat Bebas* & *Per Nominal (Rp)*.
+- **Proteksi `Modal Belum Diatur`**: Bila `product.costStatus === 'pending'`, nonaktifkan kolom *SEADANYA (Harga Kesepakatan)* dengan keterangan *"Harga Nego dikunci karena Harga Modal belum diatur Admin."*
+- Menghapus blok UI *Paket Grosir (`bundles`)* lama.
+
+#### [MODIFY] `src/components/pos/CartPanel.tsx` & `src/components/pos/CartItemRow.tsx`
+- Menampilkan nama varian secara jelas pada item keranjang (mis. `Susu Sachet - Vanila`).
+- Dropdown ganti satuan di `CartItemRow.tsx` hanya menampilkan satuan jual aktif (`price > 0`) dan menjaga harga sesuai varian item.
+
+#### [MODIFY] `src/components/modal/pos/PosDeviceSettingsModal.tsx` & `src/components/modal/pos/DiscountModal.tsx`
+- **`PosDeviceSettingsModal.tsx`**: Hasil *Tes Scan Barcode* menampilkan nama varian jika barcode yang di-scan milik varian Section 4.
+- **`DiscountModal.tsx`**: Otomatis menampilkan pesan blokir dari `evaluateCartDiscountGuard` apabila di dalam keranjang terdapat item berstatus `Modal Belum Diatur`.
 
 ---
 
 ## 4. Rencana Verifikasi & Pengujian (Verification Plan)
 
-### A. Verifikasi Otomatis (Build & Type-Checking)
-Menjalankan pemeriksaan TypeScript dan build produksi Vite untuk memastikan tidak ada error tipe atau regresi lintas komponen:
+### A. Verifikasi Otomatis (Type-Check & Build)
+Menjalankan pemeriksaan TypeScript dan build produksi Vite:
 ```bash
 npm.cmd run lint
 npm.cmd run build
@@ -370,7 +365,7 @@ npm.cmd run build
 
 ### B. Skenario Verifikasi Manual (End-to-End Use Cases)
 1. **Skenario 1 — Barang Non-Varian dengan Satuan `< 1` (Lada Putih 1 Bal = 25 kg)**:
-   - Buka *Admin → Manajemen Barang & Harga → Tambah Barang*.
+   - Buka *Pengelolaan & Laporan → Manajemen Barang & Harga → Tambah Barang*.
    - Isi Section 1 (*Lada Putih*, *Bumbu*, *Supplier*), lalu di Section 2 pilih preset/isi `1 Bal = 25 kg`, Harga Modal `3.875.000`, Child Unit `0.1 gram`, Varian `Tidak`, klik **Submit**.
    - Pastikan Section 3 otomatis menampilkan kotak **WAJIB** berisi `Gram | 0.1 | Rp 15,50`, `Gram | 1 | Rp 155`, `1/4 kg | 250 gram | Rp 38.750`, `1/2 kg | 500 gram | Rp 77.500`, `1 kg | 1000 gram | Rp 155.000`, ditambah baris `Bal | 25 kg | Rp 3.875.000` di bawahnya.
    - Tambahkan satuan custom `Pack | 5 kg`, pastikan modalnya otomatis terhitung `Rp 775.000`.
@@ -385,5 +380,5 @@ npm.cmd run build
    - Buka Kasir: pastikan barang bisa dijual dengan harga patokan, tetapi input *Harga Nego* dan *Diskon* terkunci.
    - Buka *Manajemen Stok → Penerimaan Barang*: terima barang tersebut dengan harga beli baru. Pastikan status **`Modal Belum Diatur`** hilang, seluruh HPP satuan terisi otomatis, dan fitur Nego/Diskon di Kasir terbuka.
 4. **Skenario 4 — Migrasi Stok Awal Gudang & Fluktuasi Harga Modal**:
-   - Uji input stok awal multi-satuan baik melalui toggle *"Sudah ada stok di gudang?"* di form Barang maupun melalui mode **Saldo Awal Migrasi** di *Stok Opname*. Pastikan Kartu Stok mencatat badge `SALDO AWAL`.
-   - Uji *Penerimaan Barang* dengan harga beli yang melonjak di atas Harga Jual lama: pastikan muncul peringatan margin tipis/rugi beserta tombol cepat **Update Harga Jual**.
+   - Uji input stok awal multi-satuan baik melalui toggle *"Sudah ada stok di gudang?"* di `ProductFormModal` maupun melalui mode **Saldo Awal Migrasi** di `StockOpnameSection`. Pastikan Kartu Stok mencatat badge `SALDO AWAL`.
+   - Uji *Penerimaan Barang* di `StockReceiveForm` dengan harga beli yang melonjak di atas Harga Jual lama: pastikan muncul peringatan margin tipis/rugi beserta tombol cepat **Update Harga Jual**.

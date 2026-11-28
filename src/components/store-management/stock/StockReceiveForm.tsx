@@ -1,19 +1,28 @@
+import { AlertTriangle, CheckCircle2, Sparkles } from 'lucide-react';
 import { BRANCHES } from '@/src/data/accounts';
 import type { BranchId } from '@/src/types/auth';
-import type { Product, ProductUnit, Supplier } from '@/src/types/pos';
-import { formatRupiah } from '@/src/utils/posHelpers';
+import type {
+  MarginWarningItem,
+  Product,
+  ProductUnit,
+  Supplier,
+} from '@/src/types/pos';
+import { formatCostRupiah, formatRupiah } from '@/src/utils/posHelpers';
 
 interface MovingAveragePreview {
-  oldBaseCost: number;
-  incomingBaseCost: number;
-  newBaseCost: number;
+  wasPending: boolean;
+  oldDisplayCost: number;
+  incomingDisplayCost: number;
+  newDisplayCost: number;
   incomingBase: number;
   unitShort: string;
+  marginWarnings: MarginWarningItem[];
 }
 
 interface StockReceiveFormProps {
   products: Product[];
   suppliers: Supplier[];
+  receiveUnits: ProductUnit[];
   rcvBranchId: BranchId;
   rcvSupplierId: string;
   rcvProduct: Product;
@@ -22,6 +31,11 @@ interface StockReceiveFormProps {
   rcvPrice: string;
   rcvNote: string;
   movingAvgPreview: MovingAveragePreview | null;
+  postReceivePriceEditor: {
+    product: Product;
+    warnings: MarginWarningItem[];
+  } | null;
+  priceEditDrafts: Record<string, string>;
   onBranchChange: (branchId: BranchId) => void;
   onSupplierChange: (supplierId: string) => void;
   onProductChange: (productId: string) => void;
@@ -30,11 +44,15 @@ interface StockReceiveFormProps {
   onPriceChange: (price: string) => void;
   onNoteChange: (note: string) => void;
   onSubmit: () => void;
+  onPriceEditDraftChange: (unitId: string, value: string) => void;
+  onSaveAdjustedPrices: () => void;
+  onDismissPriceEditor: () => void;
 }
 
 export function StockReceiveForm({
   products,
   suppliers,
+  receiveUnits,
   rcvBranchId,
   rcvSupplierId,
   rcvProduct,
@@ -43,6 +61,8 @@ export function StockReceiveForm({
   rcvPrice,
   rcvNote,
   movingAvgPreview,
+  postReceivePriceEditor,
+  priceEditDrafts,
   onBranchChange,
   onSupplierChange,
   onProductChange,
@@ -51,166 +71,303 @@ export function StockReceiveForm({
   onPriceChange,
   onNoteChange,
   onSubmit,
+  onPriceEditDraftChange,
+  onSaveAdjustedPrices,
+  onDismissPriceEditor,
 }: StockReceiveFormProps) {
+  const isPending = rcvProduct.costStatus === 'pending';
+
   return (
-    <div className="max-w-[740px] bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] p-6 shadow-[0_8px_24px_-14px_rgba(28,52,44,0.1)] space-y-5">
-      <div>
-        <h2 className="text-lg font-bold text-[#1C342C]">
-          Catat Penerimaan Barang dari Supplier
-        </h2>
-        <p className="text-xs text-[#526B65]">
-          Stok cabang bertambah otomatis dan HPP diperbarui memakai metode rata-rata bergerak (Moving Average)
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div className="space-y-5 max-w-[780px]">
+      <div className="bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] p-6 shadow-[0_8px_24px_-14px_rgba(28,52,44,0.1)] space-y-5">
         <div>
-          <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
-            Cabang Penerima
-          </label>
-          <select
-            value={rcvBranchId}
-            onChange={(e) => onBranchChange(e.target.value as BranchId)}
-            className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
-          >
-            {BRANCHES.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
+          <h2 className="text-lg font-bold text-[#1C342C]">
+            Catat Penerimaan Barang dari Supplier
+          </h2>
+          <p className="text-xs text-[#526B65]">
+            Stok cabang bertambah otomatis dan HPP diperbarui memakai metode rata-rata bergerak (Moving Average)
+          </p>
+        </div>
+
+        {isPending && (
+          <div className="rounded-xl bg-[#EAF3E7] border border-[#84AF78] px-4 py-3 text-xs text-[#1C342C] flex items-start gap-2.5">
+            <Sparkles className="w-4 h-4 text-[#506F57] shrink-0 mt-0.5" />
+            <span>
+              Barang ini berstatus <strong>Modal Belum Diatur</strong>. Penerimaan pertama ini akan otomatis menetapkan HPP seluruh satuan dan mengaktifkan fitur Harga Nego &amp; Diskon di Kasir.
+            </span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
+              Cabang Penerima
+            </label>
+            <select
+              value={rcvBranchId}
+              onChange={(e) => onBranchChange(e.target.value as BranchId)}
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+            >
+              {BRANCHES.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
+              Supplier Pengirim
+            </label>
+            <select
+              value={rcvSupplierId}
+              onChange={(e) => onSupplierChange(e.target.value)}
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+            >
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.companyName}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
+              Pilih Barang
+            </label>
+            <select
+              value={rcvProduct.id}
+              onChange={(e) => onProductChange(e.target.value)}
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+            >
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {p.costStatus === 'pending' ? ' (Modal Belum Diatur)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
+              Satuan Terima
+            </label>
+            <select
+              value={rcvUnit.id}
+              onChange={(e) => onUnitChange(e.target.value)}
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+            >
+              {receiveUnits.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.label}
+                  {u.baseReferenceLabel ? ` (${u.baseReferenceLabel})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
+              Jumlah Diterima ({rcvUnit.label})
+            </label>
+            <input
+              type="number"
+              min="0.01"
+              step="any"
+              value={rcvQty}
+              onChange={(e) => onQtyChange(e.target.value)}
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-base font-bold text-[#1C342C] tabular-nums"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
+              Harga Beli / Faktur per {rcvUnit.shortLabel.toUpperCase()} (Rp)
+            </label>
+            <input
+              type="number"
+              min="1"
+              value={rcvPrice}
+              onChange={(e) => onPriceChange(e.target.value)}
+              placeholder={
+                rcvUnit.costPrice > 0
+                  ? String(rcvUnit.costPrice)
+                  : 'Masukkan harga beli faktur'
+              }
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-base font-bold text-[#1C342C] tabular-nums"
+            />
+          </div>
         </div>
 
         <div>
           <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
-            Supplier Pengirim
-          </label>
-          <select
-            value={rcvSupplierId}
-            onChange={(e) => onSupplierChange(e.target.value)}
-            className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
-          >
-            {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.companyName}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
-            Pilih Barang
-          </label>
-          <select
-            value={rcvProduct.id}
-            onChange={(e) => onProductChange(e.target.value)}
-            className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
-          >
-            {products.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
-            Satuan Terima
-          </label>
-          <select
-            value={rcvUnit.id}
-            onChange={(e) => onUnitChange(e.target.value)}
-            className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
-          >
-            {rcvProduct.units.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
-            Jumlah Diterima ({rcvUnit.label})
+            Nomor Faktur / Catatan (Opsional)
           </label>
           <input
-            type="number"
-            min="1"
-            value={rcvQty}
-            onChange={(e) => onQtyChange(e.target.value)}
-            className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-base font-bold text-[#1C342C] tabular-nums"
+            type="text"
+            value={rcvNote}
+            onChange={(e) => onNoteChange(e.target.value)}
+            placeholder="Contoh: Faktur INV-8821 kiriman pagi"
+            className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C]"
           />
         </div>
 
-        <div>
-          <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
-            Harga Beli / Faktur per {rcvUnit.shortLabel.toUpperCase()} (Rp)
-          </label>
-          <input
-            type="number"
-            min="1"
-            value={rcvPrice || String(rcvUnit.costPrice)}
-            onChange={(e) => onPriceChange(e.target.value)}
-            className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-base font-bold text-[#1C342C] tabular-nums"
-          />
+        {/* Moving Average HPP Live Calculation Box */}
+        {movingAvgPreview && (
+          <div className="rounded-xl bg-[#EAF3E7] border border-[#A9CD9E] p-4 grid grid-cols-3 gap-3 text-center tabular-nums">
+            <div>
+              <p className="text-[11px] font-semibold text-[#526B65]">
+                HPP Lama / {movingAvgPreview.unitShort}
+              </p>
+              <p className="text-base font-bold text-[#1C342C] mt-0.5">
+                {movingAvgPreview.wasPending || movingAvgPreview.oldDisplayCost <= 0
+                  ? 'Belum diatur'
+                  : formatCostRupiah(movingAvgPreview.oldDisplayCost)}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold text-[#526B65]">
+                Harga Beli Baru / {movingAvgPreview.unitShort}
+              </p>
+              <p className="text-base font-bold text-[#435B4D] mt-0.5">
+                {formatCostRupiah(movingAvgPreview.incomingDisplayCost)}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-bold text-[#1C342C]">
+                {movingAvgPreview.wasPending ? 'HPP Aktif Baru' : 'HPP Moving Average Baru'}
+              </p>
+              <p className="text-base font-extrabold text-[#506F57] mt-0.5">
+                {formatCostRupiah(movingAvgPreview.newDisplayCost)}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Live Margin Warning before Submit */}
+        {movingAvgPreview && movingAvgPreview.marginWarnings.length > 0 && (
+          <div className="rounded-xl bg-amber-50 border border-amber-300 p-4 space-y-2">
+            <div className="flex items-start gap-2 text-xs font-bold text-amber-950">
+              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <span>
+                Peringatan Fluktuasi Harga Modal: Harga beli baru membuat margin menipis atau lebih tinggi dari Harga Jual pada satuan berikut:
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              {movingAvgPreview.marginWarnings.map((w) => (
+                <div
+                  key={w.unitId}
+                  className={`rounded-lg px-3 py-2 border flex items-center justify-between gap-2 ${
+                    w.isLoss
+                      ? 'bg-red-50 border-red-200 text-red-900'
+                      : 'bg-[#FCFBF8] border-amber-200 text-amber-950'
+                  }`}
+                >
+                  <div>
+                    <p className="font-bold">{w.unitLabel}</p>
+                    <p className="text-[11px]">
+                      Jual {formatRupiah(w.currentSellPrice)} vs Modal{' '}
+                      {formatCostRupiah(w.newCostPrice)}
+                    </p>
+                  </div>
+                  <span className="font-extrabold tabular-nums">
+                    {w.isLoss ? 'RUGI' : `${w.marginPercent}%`}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-amber-900">
+              Setelah posting penerimaan, Anda dapat langsung menyesuaikan Harga Jual dari panel cepat di bawah.
+            </p>
+          </div>
+        )}
+
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={onSubmit}
+            className="min-h-[48px] px-7 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-bold text-sm cursor-pointer"
+          >
+            Simpan Penerimaan &amp; Perbarui HPP
+          </button>
         </div>
       </div>
 
-      <div>
-        <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
-          Nomor Faktur / Catatan (Opsional)
-        </label>
-        <input
-          type="text"
-          value={rcvNote}
-          onChange={(e) => onNoteChange(e.target.value)}
-          placeholder="Contoh: Faktur INV-8821 kiriman pagi"
-          className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C]"
-        />
-      </div>
+      {/* Post-Receive Quick Price Adjustment Card */}
+      {postReceivePriceEditor && (
+        <div className="bg-[#FCFBF8] rounded-2xl border-2 border-amber-400 p-5 shadow-[0_12px_28px_-14px_rgba(28,52,44,0.2)] space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-sm font-extrabold text-[#1C342C]">
+                  Sesuaikan Harga Jual — {postReceivePriceEditor.product.name}
+                </h3>
+                <p className="text-xs text-[#526B65]">
+                  HPP Moving Average baru mendekati atau melebihi harga jual lama. Perbarui harga jual satuan di bawah agar margin toko tetap aman.
+                </p>
+              </div>
+            </div>
+          </div>
 
-      {/* Moving Average HPP Live Calculation Box */}
-      {movingAvgPreview && (
-        <div className="rounded-xl bg-[#EAF3E7] border border-[#A9CD9E] p-4 grid grid-cols-3 gap-3 text-center tabular-nums">
-          <div>
-            <p className="text-[11px] font-semibold text-[#526B65]">
-              HPP Lama / {movingAvgPreview.unitShort}
-            </p>
-            <p className="text-base font-bold text-[#1C342C] mt-0.5">
-              {formatRupiah(movingAvgPreview.oldBaseCost)}
-            </p>
+          <div className="space-y-2">
+            {postReceivePriceEditor.warnings.map((w) => (
+              <div
+                key={w.unitId}
+                className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center rounded-xl bg-[#F6F5F0] border border-[#DFE5DC] p-3 text-xs"
+              >
+                <div className="sm:col-span-4">
+                  <p className="font-bold text-[#1C342C]">{w.unitLabel}</p>
+                  <p className="text-[11px] text-amber-800 font-semibold">
+                    Modal Baru: {formatCostRupiah(w.newCostPrice)}
+                  </p>
+                </div>
+                <div className="sm:col-span-4 text-[#526B65]">
+                  Harga Jual Lama:{' '}
+                  <strong className="text-[#1C342C]">
+                    {formatRupiah(w.currentSellPrice)}
+                  </strong>
+                </div>
+                <div className="sm:col-span-4">
+                  <label className="block text-[10px] font-bold text-[#435B4D] mb-1">
+                    Harga Jual Baru (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={priceEditDrafts[w.unitId] ?? ''}
+                    onChange={(e) =>
+                      onPriceEditDraftChange(w.unitId, e.target.value)
+                    }
+                    className="w-full min-h-[38px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-bold text-[#1C342C] tabular-nums"
+                  />
+                </div>
+              </div>
+            ))}
           </div>
-          <div>
-            <p className="text-[11px] font-semibold text-[#526B65]">
-              Harga Beli Baru / {movingAvgPreview.unitShort}
-            </p>
-            <p className="text-base font-bold text-[#435B4D] mt-0.5">
-              {formatRupiah(movingAvgPreview.incomingBaseCost)}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] font-bold text-[#1C342C]">
-              HPP Moving Average Baru
-            </p>
-            <p className="text-base font-extrabold text-[#506F57] mt-0.5">
-              {formatRupiah(movingAvgPreview.newBaseCost)}
-            </p>
+
+          <div className="flex justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onDismissPriceEditor}
+              className="min-h-[42px] px-4 rounded-xl border border-[#DFE5DC] bg-[#FCFBF8] text-xs font-semibold text-[#526B65] cursor-pointer"
+            >
+              Nanti Saja
+            </button>
+            <button
+              type="button"
+              onClick={onSaveAdjustedPrices}
+              className="min-h-[42px] px-5 rounded-xl bg-[#506F57] hover:bg-[#435B4D] text-[#FCFBF8] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Simpan Harga Jual Baru</span>
+            </button>
           </div>
         </div>
       )}
-
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={onSubmit}
-          className="min-h-[48px] px-7 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-bold text-sm cursor-pointer"
-        >
-          Simpan Penerimaan &amp; Perbarui HPP
-        </button>
-      </div>
     </div>
   );
 }
