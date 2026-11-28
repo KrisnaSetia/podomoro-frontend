@@ -1,0 +1,181 @@
+import { Lock, Minus, Plus, Trash2 } from 'lucide-react';
+import { ProductThumbnail } from '@/src/components/ProductThumbnail';
+import type { CartItem, Product } from '@/src/types/pos';
+import { formatRupiah, formatWeightKg } from '@/src/utils/posHelpers';
+
+interface CartItemRowProps {
+  item: CartItem;
+  product: Product | undefined;
+  isHighlighted: boolean;
+  setRowRef: (el: HTMLDivElement | null) => void;
+  onUpdateQty: (itemId: string, nextQty: number) => void;
+  onChangeUnit: (itemId: string, nextUnitId: string) => void;
+  onRemoveItem: (itemId: string) => void;
+}
+
+export function CartItemRow({
+  item,
+  product,
+  isHighlighted,
+  setRowRef,
+  onUpdateQty,
+  onChangeUnit,
+  onRemoveItem,
+}: CartItemRowProps) {
+  const lineSubtotal = Math.round(item.qty * item.unitPrice);
+  const canChangeUnit =
+    !item.locked &&
+    !item.isCustom &&
+    !item.isBulk &&
+    !item.isBundle &&
+    product &&
+    product.units.length > 1;
+
+  return (
+    <div
+      ref={setRowRef}
+      className={`rounded-xl border p-3 transition-colors duration-300 ${
+        isHighlighted
+          ? 'bg-amber-100/90 border-amber-300 shadow-sm'
+          : item.locked
+          ? 'bg-[#EFEFE8]/80 border-[#D8E0D6]'
+          : 'bg-[#FCFBF8] border-[#DFE5DC] shadow-[0_2px_8px_-4px_rgba(28,52,44,0.06)]'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2.5">
+        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+          <ProductThumbnail
+            imageUrl={product?.imageUrl}
+            name={item.name}
+            size="xs"
+            className="mt-0.5"
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              {item.locked && (
+                <Lock
+                  className="w-3.5 h-3.5 text-[#526B65] shrink-0"
+                  aria-label="Item terkunci"
+                />
+              )}
+              <h3 className="text-sm font-bold text-[#1C342C] leading-snug truncate">
+                {item.name}
+              </h3>
+            </div>
+
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#526B65]">
+              <span className="tabular-nums">
+                {formatRupiah(item.unitPrice)} / {item.unitLabel}
+              </span>
+              {item.isNegotiated && (
+                <span className="text-[#435B4D] font-semibold">
+                  · Harga Kesepakatan
+                </span>
+              )}
+              {item.isBundle && item.bundleLabel && (
+                <span className="text-[#506F57] font-semibold">
+                  · {item.bundleLabel}
+                </span>
+              )}
+              {item.isCustom && (
+                <span className="text-[#526B65] font-medium">
+                  · Nominal Custom
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="text-right shrink-0">
+          <p className="text-sm font-bold text-[#1C342C] tabular-nums">
+            {formatRupiah(lineSubtotal)}
+          </p>
+          {item.standardUnitPrice > item.unitPrice && (
+            <p className="text-[11px] text-[#6F866C] line-through tabular-nums">
+              {formatRupiah(Math.round(item.qty * item.standardUnitPrice))}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Controls row */}
+      <div className="mt-2.5 pt-2 border-t border-[#E8ECE5] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          {canChangeUnit ? (
+            <select
+              value={item.unitId}
+              onChange={(e) => onChangeUnit(item.id, e.target.value)}
+              aria-label={`Ubah satuan ${item.name}`}
+              className="h-9 px-2 rounded-lg border border-[#D4DDD1] bg-[#F6F5F0] text-xs font-semibold text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#506F57] cursor-pointer"
+            >
+              {product.units.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="text-xs font-medium text-[#526B65] px-1">
+              {item.locked
+                ? `Terkunci · ${
+                    item.isBulk ? formatWeightKg(item.qty) : `${item.qty} ${item.unitLabel}`
+                  }`
+                : item.isBulk
+                ? formatWeightKg(item.qty)
+                : item.unitLabel}
+            </span>
+          )}
+        </div>
+
+        {!item.locked && (
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateQty(
+                  item.id,
+                  item.isBulk
+                    ? Number(Math.max(0.25, item.qty - 0.25).toFixed(2))
+                    : Math.max(1, item.qty - 1)
+                )
+              }
+              aria-label="Kurangi jumlah"
+              className="w-9 h-9 rounded-lg border border-[#D4DDD1] bg-[#F6F5F0] hover:bg-[#EAF3E7] text-[#1C342C] flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <Minus className="w-4 h-4" />
+            </button>
+
+            <span className="min-w-[42px] text-center text-sm font-bold text-[#1C342C] tabular-nums">
+              {item.isBulk ? item.qty.toString().replace('.', ',') : item.qty}
+            </span>
+
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateQty(
+                  item.id,
+                  item.isBulk
+                    ? Number((item.qty + 0.25).toFixed(2))
+                    : item.qty + 1
+                )
+              }
+              aria-label="Tambah jumlah"
+              className="w-9 h-9 rounded-lg border border-[#D4DDD1] bg-[#F6F5F0] hover:bg-[#EAF3E7] text-[#1C342C] flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onRemoveItem(item.id)}
+              aria-label={`Hapus ${item.name}`}
+              className="w-9 h-9 rounded-lg border border-transparent text-[#6F866C] hover:text-red-700 hover:bg-red-50 flex items-center justify-center transition-colors cursor-pointer ml-0.5"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

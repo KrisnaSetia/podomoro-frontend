@@ -1,0 +1,299 @@
+import { useState } from 'react';
+import { Check, Printer, X } from 'lucide-react';
+import { useStore } from '@/src/context/StoreContext';
+import { STORE_INFO, getBranchById } from '@/src/data/accounts';
+import type { Transaction } from '@/src/types/pos';
+import {
+  formatRupiah,
+  formatUnitConversionDetail,
+  formatWeightKg,
+} from '@/src/utils/posHelpers';
+
+interface ReceiptModalProps {
+  transaction: Transaction;
+  bannerLabel?: string; // e.g., 'SALINAN CETAK ULANG' or 'REVISI KE-2'
+  onClose: () => void;
+}
+
+export function ReceiptModal({
+  transaction,
+  bannerLabel,
+  onClose,
+}: ReceiptModalProps) {
+  const { branchSettings, showToast } = useStore();
+  const [printedNotice, setPrintedNotice] = useState(false);
+
+  const branchInfo = getBranchById(transaction.branchId);
+  const currentBranchSettings = branchSettings[transaction.branchId];
+  const paperSize = currentBranchSettings?.receiptPaperSize ?? '58mm';
+  const printerConnected = currentBranchSettings?.printerConnected ?? true;
+  const is80mm = paperSize === '80mm';
+
+  const methodLabel =
+    transaction.paymentMethod === 'tunai'
+      ? 'Tunai'
+      : transaction.paymentMethod === 'transfer_qris'
+      ? 'Transfer / QRIS'
+      : 'Tempo / DP';
+
+  const effectiveBanner =
+    bannerLabel ??
+    (transaction.revisionCount > 1
+      ? `REVISI KE-${transaction.revisionCount}`
+      : undefined);
+
+  const handlePrint = () => {
+    if (!printerConnected) {
+      showToast(
+        'error',
+        `Printer thermal ${branchInfo.name} sedang terputus. Periksa Pengaturan Perangkat di bar atas POS.`
+      );
+      return;
+    }
+    window.print();
+    setPrintedNotice(true);
+    showToast(
+      'success',
+      `Struk ${transaction.receiptNumber} (${paperSize}) dikirim ke printer thermal ${branchInfo.name}.`
+    );
+    setTimeout(() => setPrintedNotice(false), 2500);
+  };
+
+  return (
+    <div
+      className="receipt-modal-overlay fixed inset-0 z-50 bg-[#1C342C]/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="receipt-modal-title"
+    >
+      <div
+        className={`receipt-modal-card w-full ${
+          is80mm ? 'max-w-[520px]' : 'max-w-[400px]'
+        } bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] shadow-[0_24px_48px_-16px_rgba(28,52,44,0.32)] overflow-hidden flex flex-col max-h-[90vh]`}
+      >
+        {/* Header */}
+        <div className="no-print shrink-0 px-5 py-3.5 border-b border-[#DFE5DC] flex items-center justify-between">
+          <h2
+            id="receipt-modal-title"
+            className="text-base font-bold text-[#1C342C]"
+          >
+            Pratinjau Struk Thermal {paperSize}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup struk"
+            className="w-9 h-9 rounded-xl text-[#526B65] hover:bg-[#F6F5F0] flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Thermal Paper Preview */}
+        <div className="receipt-preview-scroll flex-1 min-h-0 p-5 overflow-y-auto bg-[#EFEFE8] flex justify-center items-start">
+          <div
+            id="thermal-receipt-print"
+            className={`thermal-receipt-sheet ${
+              is80mm
+                ? 'thermal-80mm w-[380px] sm:w-[420px] px-6 text-[13px]'
+                : 'thermal-58mm w-[296px] px-4 text-[12px]'
+            } h-auto shrink-0 bg-[#FFFFFF] text-[#1C342C] border border-[#DFE5DC] shadow-sm pt-5 pb-7 font-mono leading-relaxed transition-all`}
+          >
+            {effectiveBanner && (
+              <div className="mb-3 py-1 px-2 border border-dashed border-[#1C342C] text-center font-bold text-[11px] tracking-wider">
+                *** {effectiveBanner} ***
+              </div>
+            )}
+
+            <div className="text-center pb-3 border-b border-dashed border-[#6F866C]">
+              <p className="text-[15px] font-extrabold tracking-wide">
+                {STORE_INFO.name}
+              </p>
+              <p className="text-[11px] font-semibold">
+                {transaction.branchName ?? branchInfo.name}
+              </p>
+              <p className="text-[10px] text-[#526B65]">{branchInfo.address}</p>
+            </div>
+
+            <div className="py-2.5 border-b border-dashed border-[#6F866C] text-[11px] space-y-0.5">
+              <div className="flex justify-between">
+                <span>No. Nota</span>
+                <span className="font-bold">{transaction.receiptNumber}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Tanggal</span>
+                <span>{transaction.createdAt}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Kasir</span>
+                <span className="font-semibold">{transaction.cashierName}</span>
+              </div>
+              {transaction.loggedInCashierName &&
+                transaction.loggedInCashierName !== transaction.cashierName && (
+                  <div className="flex justify-between">
+                    <span>Akun Login</span>
+                    <span>{transaction.loggedInCashierName}</span>
+                  </div>
+                )}
+              <div className="flex justify-between">
+                <span>Pelanggan</span>
+                <span>
+                  {transaction.customer ? transaction.customer.name : 'Umum'}
+                </span>
+              </div>
+            </div>
+
+            {/* Items with Unit Conversion & Negotiated Tag */}
+            <div className="py-2.5 border-b border-dashed border-[#6F866C] space-y-2">
+              {transaction.items.map((item) => {
+                const lineTotal = Math.round(item.qty * item.unitPrice);
+                const qtyLabel = item.isBulk
+                  ? formatWeightKg(item.qty)
+                  : `${item.qty} ${item.unitLabel}`;
+                const conversionText = formatUnitConversionDetail(item);
+
+                return (
+                  <div key={item.id}>
+                    <p className="font-bold text-[11.5px] leading-tight">
+                      {item.name}
+                    </p>
+                    <div className="flex justify-between text-[11px] text-[#435B4D] tabular-nums">
+                      <span>
+                        {qtyLabel} x {item.unitPrice.toLocaleString('id-ID')}
+                      </span>
+                      <span className="font-semibold text-[#1C342C]">
+                        {lineTotal.toLocaleString('id-ID')}
+                      </span>
+                    </div>
+                    {conversionText && (
+                      <p className="text-[10px] text-[#526B65]">
+                        ({conversionText})
+                      </p>
+                    )}
+                    {item.isNegotiated && (
+                      <p className="text-[10px] font-semibold text-[#435B4D]">
+                        [Harga Nego / Seadanya]
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Totals */}
+            <div className="py-2.5 border-b border-dashed border-[#6F866C] space-y-1 text-[11.5px] tabular-nums">
+              <div className="flex justify-between">
+                <span>Subtotal</span>
+                <span>{formatRupiah(transaction.subtotal)}</span>
+              </div>
+              {transaction.discountAmount > 0 && (
+                <div className="flex justify-between">
+                  <span>Diskon</span>
+                  <span>- {formatRupiah(transaction.discountAmount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between font-extrabold text-[13px] pt-1">
+                <span>TOTAL</span>
+                <span>{formatRupiah(transaction.total)}</span>
+              </div>
+            </div>
+
+            {/* Payment Details */}
+            <div className="py-2.5 border-b border-dashed border-[#6F866C] space-y-1 text-[11px] tabular-nums">
+              <div className="flex justify-between">
+                <span>Metode</span>
+                <span className="font-semibold">{methodLabel}</span>
+              </div>
+              {transaction.referenceNumber && (
+                <div className="flex justify-between">
+                  <span>No. Ref</span>
+                  <span>{transaction.referenceNumber}</span>
+                </div>
+              )}
+              {transaction.revisionCount > 1 &&
+                transaction.revisionPreviousTotal !== undefined &&
+                transaction.revisionAdditionalDue !== undefined && (
+                  <>
+                    <div className="flex justify-between text-[#526B65]">
+                      <span>Total Nota Lama</span>
+                      <span>{formatRupiah(transaction.revisionPreviousTotal)}</span>
+                    </div>
+                    <div className="flex justify-between font-bold">
+                      <span>Selisih Tambahan</span>
+                      <span>{formatRupiah(transaction.revisionAdditionalDue)}</span>
+                    </div>
+                  </>
+                )}
+              <div className="flex justify-between">
+                <span>
+                  {transaction.revisionCount > 1 &&
+                  transaction.revisionAdditionalPaid !== undefined
+                    ? 'Bayar Tambahan'
+                    : 'Bayar'}
+                </span>
+                <span>
+                  {formatRupiah(
+                    transaction.revisionCount > 1 &&
+                      transaction.revisionAdditionalPaid !== undefined
+                      ? transaction.revisionAdditionalPaid
+                      : transaction.amountPaid
+                  )}
+                </span>
+              </div>
+              {transaction.changeAmount > 0 && (
+                <div className="flex justify-between font-bold">
+                  <span>Kembalian</span>
+                  <span>{formatRupiah(transaction.changeAmount)}</span>
+                </div>
+              )}
+              {transaction.remainingDebt > 0 && (
+                <div className="flex justify-between font-bold">
+                  <span>Sisa Piutang</span>
+                  <span>{formatRupiah(transaction.remainingDebt)}</span>
+                </div>
+              )}
+              {transaction.totalSavings > 0 && (
+                <div className="flex justify-between pt-1 text-[#506F57] font-semibold">
+                  <span>Anda Hemat</span>
+                  <span>{formatRupiah(transaction.totalSavings)}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="pt-3 text-center text-[10.5px] text-[#526B65]">
+              <p>Terima kasih telah berbelanja</p>
+              <p>di {STORE_INFO.name}</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer Actions */}
+        <div className="no-print shrink-0 p-4 bg-[#FCFBF8] border-t border-[#DFE5DC] space-y-2.5">
+          {printedNotice && (
+            <div className="rounded-xl bg-[#EAF3E7] border border-[#A9CD9E] px-3 py-2 text-xs font-semibold text-[#1C342C] flex items-center justify-center gap-1.5">
+              <Check className="w-4 h-4 text-[#506F57]" />
+              <span>Perintah cetak struk {paperSize} dikirim ke printer thermal.</span>
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="min-h-[46px] px-4 rounded-xl border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C] font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Cetak Struk</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[46px] px-4 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-bold text-sm cursor-pointer"
+            >
+              Selesai
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

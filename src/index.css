@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+
+  /* Palet Hijau & Putih Tulang PODOMORO TK */
+  --color-bone-canvas: #F6F5F0;
+  --color-bone-surface: #FCFBF8;
+  --color-bone-subtle: #EFEFE8;
+  --color-bone-border: #DFE5DC;
+
+  --color-forest-950: #1C342C;
+  --color-forest-900: #27443A;
+  --color-forest-800: #435B4D;
+  --color-forest-700: #506F57;
+  --color-forest-600: #526B65;
+  --color-forest-500: #6F866C;
+  --color-sage-400: #84AF78;
+  --color-sage-300: #A9CD9E;
+  --color-sage-100: #EAF3E7;
+  --color-mist-200: #E5EDF0;
+  --color-eucalyptus-400: #84A3A6;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-bone-canvas);
+    color: var(--color-forest-950);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+}
+
+/* Cetak Struk Thermal 58mm & 80mm — Hanya area struk putih yang dicetak, tanpa terpotong */
+@media print {
+  @page {
+    margin: 0;
+    size: auto;
+  }
+
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .receipt-modal-overlay,
+  .receipt-modal-card,
+  .receipt-preview-scroll {
+    position: static !important;
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+  }
+
+  .thermal-receipt-sheet,
+  .thermal-receipt-sheet * {
+    visibility: visible !important;
+    color: #000000 !important;
+  }
+
+  .thermal-receipt-sheet {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+      "Liberation Mono", "Courier New", monospace !important;
+    line-height: 1.38 !important;
+    page-break-inside: auto !important;
+  }
+
+  .thermal-receipt-sheet.thermal-58mm {
+    width: 58mm !important;
+    padding: 3mm 2.5mm 6mm 2.5mm !important;
+    font-size: 9.5pt !important;
+  }
+
+  .thermal-receipt-sheet.thermal-80mm {
+    width: 80mm !important;
+    padding: 4mm 4mm 8mm 4mm !important;
+    font-size: 10.5pt !important;
+  }
+}
