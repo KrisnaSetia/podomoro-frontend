@@ -11,17 +11,24 @@ import {
 } from '@/src/components/modal/store-management/LowStockAlarmModal';
 import { WhatsAppPreviewModal } from '@/src/components/modal/store-management/WhatsAppPreviewModal';
 import { StockMovementHistoryCard } from '@/src/components/store-management/stock/StockMovementHistoryCard';
-import { StockOpnameSection } from '@/src/components/store-management/stock/StockOpnameSection';
+import {
+  getOpnameUnitsForProduct,
+  StockOpnameSection,
+} from '@/src/components/store-management/stock/StockOpnameSection';
 import { StockOverviewTable } from '@/src/components/store-management/stock/StockOverviewTable';
 import { StockReceiveForm } from '@/src/components/store-management/stock/StockReceiveForm';
 import { useStore } from '@/src/context/StoreContext';
 import { BRANCHES, getBranchById } from '@/src/data/accounts';
 import { OPNAME_REASONS } from '@/src/data/posData';
 import type { BranchId, UserAccount } from '@/src/types/auth';
+import type { MarginWarningItem } from '@/src/types/pos';
 import {
   calculateMovingAverageCost,
   formatMultiUnitStock,
+  getBaseCostPerStandardUnit,
+  getReceiveUnitsForProduct,
   getTotalStockAllBranches,
+  roundCostPrecision,
 } from '@/src/utils/posHelpers';
 
 type SubTab = 'overview' | 'receive' | 'opname';
@@ -36,6 +43,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
     suppliers,
     stockMovements,
     receiveGoods,
+    updateProductUnitPrices,
     submitStockOpname,
     openConfirmDialog,
     showToast,
@@ -49,22 +57,44 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
   const [ledgerBranchFilter, setLedgerBranchFilter] = useState<'ALL' | BranchId>('ALL');
 
   // Penerimaan Barang state
+  const initialProduct = products[0];
+  const initialReceiveUnits = initialProduct
+    ? getReceiveUnitsForProduct(initialProduct)
+    : [];
+  const initialPreferredUnit =
+    initialReceiveUnits.find((u) => u.isParentUnitRow) ??
+    initialReceiveUnits[initialReceiveUnits.length - 1];
+
   const [rcvBranchId, setRcvBranchId] = useState<BranchId>('C1');
   const [rcvSupplierId, setRcvSupplierId] = useState<string>(
-    suppliers[0]?.id ?? 'sup-wings'
+    initialProduct?.supplierId ?? suppliers[0]?.id ?? 'sup-wings'
   );
-  const [rcvProductId, setRcvProductId] = useState<string>(products[0]?.id ?? '');
+  const [rcvProductId, setRcvProductId] = useState<string>(
+    initialProduct?.id ?? ''
+  );
   const [rcvUnitId, setRcvUnitId] = useState<string>(
-    products[0]?.units[products[0].units.length - 1]?.id ?? 'pcs'
+    initialPreferredUnit?.id ?? 'pcs'
   );
-  const [rcvQty, setRcvQty] = useState<string>('5');
-  const [rcvPrice, setRcvPrice] = useState<string>('');
+  const [rcvQty, setRcvQty] = useState<string>('2');
+  const [rcvPrice, setRcvPrice] = useState<string>(
+    initialPreferredUnit && initialPreferredUnit.costPrice > 0
+      ? String(initialPreferredUnit.costPrice)
+      : ''
+  );
   const [rcvNote, setRcvNote] = useState<string>('');
+  const [postReceivePriceEditor, setPostReceivePriceEditor] = useState<{
+    productId: string;
+    warnings: MarginWarningItem[];
+  } | null>(null);
+  const [priceEditDrafts, setPriceEditDrafts] = useState<Record<string, string>>({});
 
-  // Opname state
+  // Opname & Saldo Awal state
+  const [opnameMode, setOpnameMode] = useState<'opname' | 'saldo_awal'>('opname');
   const [opnameBranchId, setOpnameBranchId] = useState<BranchId>('C1');
   const [opnameSearch, setOpnameSearch] = useState('');
-  const [opnameValues, setOpnameValues] = useState<Record<string, string>>({});
+  const [opnameMultiValues, setOpnameMultiValues] = useState<
+    Record<string, Record<string, string>>
+  >({});
   const [opnameReasons, setOpnameReasons] = useState<Record<string, string>>({});
 
   // Low stock alarm modal & WhatsApp modal
@@ -75,6 +105,27 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
     phoneNumber: string;
     message: string;
   } | null>(null);
+
+  const matchesSearch = (prod: (typeof products)[number], rawQ: string) => {
+    const q = rawQ.trim().toLowerCase();
+    if (!q) return true;
+    const matchesUnitBarcode = prod.units.some((u) =>
+      u.barcode.toLowerCase().includes(q)
+    );
+    const matchesVariant = (prod.variants ?? []).some(
+      (v) =>
+        v.variantName.toLowerCase().includes(q) ||
+        v.barcode.toLowerCase().includes(q)
+    );
+    return (
+      prod.name.toLowerCase().includes(q) ||
+      (prod.brand ?? '').toLowerCase().includes(q) ||
+      prod.category.toLowerCase().includes(q) ||
+      prod.barcode.toLowerCase().includes(q) ||
+      matchesUnitBarcode ||
+      matchesVariant
+    );
+  };
 
   // Compute low stock pairs across 3 branches
   const lowStockAlerts = useMemo(() => {
@@ -99,39 +150,15 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
     return list;
   }, [products, suppliers]);
 
-  const filteredOverviewProducts = useMemo(() => {
-    const q = overviewSearch.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter((prod) => {
-      const matchesUnitBarcode = prod.units.some((u) =>
-        u.barcode.toLowerCase().includes(q)
-      );
-      return (
-        prod.name.toLowerCase().includes(q) ||
-        prod.brand.toLowerCase().includes(q) ||
-        prod.category.toLowerCase().includes(q) ||
-        prod.barcode.toLowerCase().includes(q) ||
-        matchesUnitBarcode
-      );
-    });
-  }, [products, overviewSearch]);
+  const filteredOverviewProducts = useMemo(
+    () => products.filter((prod) => matchesSearch(prod, overviewSearch)),
+    [products, overviewSearch]
+  );
 
-  const filteredOpnameProducts = useMemo(() => {
-    const q = opnameSearch.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter((prod) => {
-      const matchesUnitBarcode = prod.units.some((u) =>
-        u.barcode.toLowerCase().includes(q)
-      );
-      return (
-        prod.name.toLowerCase().includes(q) ||
-        prod.brand.toLowerCase().includes(q) ||
-        prod.category.toLowerCase().includes(q) ||
-        prod.barcode.toLowerCase().includes(q) ||
-        matchesUnitBarcode
-      );
-    });
-  }, [products, opnameSearch]);
+  const filteredOpnameProducts = useMemo(
+    () => products.filter((prod) => matchesSearch(prod, opnameSearch)),
+    [products, opnameSearch]
+  );
 
   // Selected product & ledger for Kartu Stok
   const selectedProduct =
@@ -155,44 +182,97 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
   // Penerimaan Barang Moving Average Preview
   const rcvProduct =
     products.find((p) => p.id === rcvProductId) ?? products[0];
+  const receiveUnits = useMemo(
+    () => (rcvProduct ? getReceiveUnitsForProduct(rcvProduct) : []),
+    [rcvProduct]
+  );
   const rcvUnit =
-    rcvProduct?.units.find((u) => u.id === rcvUnitId) ?? rcvProduct?.units[0];
+    receiveUnits.find((u) => u.id === rcvUnitId) ??
+    receiveUnits.find((u) => u.isParentUnitRow) ??
+    receiveUnits[receiveUnits.length - 1] ??
+    receiveUnits[0];
   const parsedRcvQty = Math.max(0, Number(rcvQty) || 0);
   const parsedRcvPrice =
-    Number(rcvPrice) || (rcvUnit ? rcvUnit.costPrice : 0);
+    rcvPrice.trim() !== ''
+      ? Math.max(0, Number(rcvPrice) || 0)
+      : rcvUnit
+      ? rcvUnit.costPrice
+      : 0;
 
   const movingAvgPreview = useMemo(() => {
-    if (!rcvProduct || !rcvUnit) return null;
+    if (!rcvProduct || !rcvUnit || rcvUnit.conversion <= 0) return null;
     const oldTotalBase = getTotalStockAllBranches(rcvProduct);
-    const oldBaseCost = rcvProduct.units[0].costPrice;
-    const incomingBase = Math.round(parsedRcvQty * rcvUnit.conversion);
-    const incomingBaseCost = rcvProduct.isBulk
-      ? Math.round(parsedRcvPrice)
-      : Math.round(parsedRcvPrice / rcvUnit.conversion);
-
-    const newBaseCost = calculateMovingAverageCost(
-      rcvProduct.isBulk ? oldTotalBase / 1000 : oldTotalBase,
-      oldBaseCost,
-      rcvProduct.isBulk ? incomingBase / 1000 : incomingBase,
-      incomingBaseCost
+    const wasPending = rcvProduct.costStatus === 'pending';
+    const oldBaseCost = getBaseCostPerStandardUnit(rcvProduct);
+    const incomingBase = roundCostPrecision(parsedRcvQty * rcvUnit.conversion, 4);
+    const incomingBaseCost = roundCostPrecision(
+      parsedRcvPrice / rcvUnit.conversion,
+      4
     );
 
+    const newBaseCost =
+      wasPending || oldTotalBase <= 0 || oldBaseCost <= 0
+        ? incomingBaseCost
+        : calculateMovingAverageCost(
+            oldTotalBase,
+            oldBaseCost,
+            incomingBase,
+            incomingBaseCost
+          );
+
+    const displayScale = rcvProduct.isBulk ? 1000 : 1;
+    const unitShort = rcvProduct.isBulk
+      ? rcvProduct.parentUnitConfig?.unitFamily === 'volume'
+        ? 'liter'
+        : 'kg'
+      : rcvProduct.units.find((u) => u.conversion >= 1)?.shortLabel ??
+        rcvProduct.units[0]?.shortLabel ??
+        'pcs';
+
+    const marginWarnings: MarginWarningItem[] = [];
+    if (parsedRcvPrice > 0) {
+      for (const u of rcvProduct.units) {
+        if (u.price <= 0) continue;
+        const newUnitCost = roundCostPrecision(newBaseCost * u.conversion, 4);
+        const marginPercent = ((u.price - newUnitCost) / u.price) * 100;
+        if (u.price <= newUnitCost || marginPercent < 5) {
+          marginWarnings.push({
+            unitId: u.id,
+            unitLabel: u.label,
+            currentSellPrice: u.price,
+            newCostPrice: newUnitCost,
+            marginPercent: roundCostPrecision(marginPercent, 1),
+            isLoss: u.price <= newUnitCost,
+          });
+        }
+      }
+    }
+
     return {
-      oldBaseCost,
-      incomingBaseCost,
-      newBaseCost,
+      wasPending,
+      oldDisplayCost: roundCostPrecision(oldBaseCost * displayScale, 4),
+      incomingDisplayCost: roundCostPrecision(incomingBaseCost * displayScale, 4),
+      newDisplayCost: roundCostPrecision(newBaseCost * displayScale, 4),
       incomingBase,
-      unitShort: rcvProduct.isBulk ? 'kg' : rcvProduct.units[0].shortLabel,
+      unitShort,
+      marginWarnings,
     };
   }, [rcvProduct, rcvUnit, parsedRcvQty, parsedRcvPrice]);
 
   const handleProductChangeForReceive = (prodId: string) => {
     setRcvProductId(prodId);
+    setPostReceivePriceEditor(null);
     const p = products.find((item) => item.id === prodId);
     if (p) {
-      const preferredUnit = p.units[p.units.length - 1];
-      setRcvUnitId(preferredUnit.id);
-      setRcvPrice(String(preferredUnit.costPrice));
+      const rUnits = getReceiveUnitsForProduct(p);
+      const preferredUnit =
+        rUnits.find((u) => u.isParentUnitRow) ?? rUnits[rUnits.length - 1];
+      setRcvUnitId(preferredUnit?.id ?? p.units[0]?.id ?? 'pcs');
+      setRcvPrice(
+        preferredUnit && preferredUnit.costPrice > 0
+          ? String(preferredUnit.costPrice)
+          : ''
+      );
       setRcvSupplierId(p.supplierId);
     }
   };
@@ -216,7 +296,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
       cancelLabel: 'Batal',
       tone: 'primary',
       onConfirm: () => {
-        receiveGoods({
+        const res = receiveGoods({
           branchId: rcvBranchId,
           productId: rcvProduct.id,
           supplierName: sup?.companyName ?? 'Supplier',
@@ -227,9 +307,25 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
           note: rcvNote.trim() || undefined,
         });
 
+        if (res && res.marginWarnings.length > 0) {
+          const drafts: Record<string, string> = {};
+          res.marginWarnings.forEach((w) => {
+            drafts[w.unitId] = String(w.currentSellPrice);
+          });
+          setPriceEditDrafts(drafts);
+          setPostReceivePriceEditor({
+            productId: res.productId,
+            warnings: res.marginWarnings,
+          });
+        } else {
+          setPostReceivePriceEditor(null);
+        }
+
         showToast(
           'success',
-          `Penerimaan ${parsedRcvQty} ${rcvUnit.label} ${rcvProduct.name} ke ${branchName} berhasil dicatat & HPP rata-rata diperbarui.`,
+          res?.activatedPendingCost
+            ? `Penerimaan berhasil dicatat & HPP "${rcvProduct.name}" resmi diaktifkan untuk seluruh cabang.`
+            : `Penerimaan ${parsedRcvQty} ${rcvUnit.label} ${rcvProduct.name} ke ${branchName} berhasil dicatat & HPP rata-rata diperbarui.`,
           'Penerimaan Barang Berhasil'
         );
         setRcvNote('');
@@ -237,20 +333,65 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
     });
   };
 
+  const handleSaveAdjustedPrices = () => {
+    if (!postReceivePriceEditor) return;
+    const priceMap: Record<string, number> = {};
+    for (const w of postReceivePriceEditor.warnings) {
+      const val = Number(priceEditDrafts[w.unitId]);
+      if (!val || val <= 0) {
+        showToast('error', `Harga jual untuk ${w.unitLabel} harus lebih dari 0.`);
+        return;
+      }
+      priceMap[w.unitId] = val;
+    }
+    updateProductUnitPrices(postReceivePriceEditor.productId, priceMap);
+    setPostReceivePriceEditor(null);
+    showToast(
+      'success',
+      'Harga jual satuan berhasil diperbarui untuk seluruh cabang & Kasir.',
+      'Harga Jual Diperbarui'
+    );
+  };
+
+  const handleOpnameUnitValueChange = (
+    productId: string,
+    unitId: string,
+    value: string
+  ) => {
+    setOpnameMultiValues((prev) => ({
+      ...prev,
+      [productId]: {
+        ...(prev[productId] ?? {}),
+        [unitId]: value,
+      },
+    }));
+  };
+
   const handleSubmitOpname = () => {
+    const defaultReason =
+      opnameMode === 'saldo_awal'
+        ? OPNAME_REASONS[0]
+        : OPNAME_REASONS[1] ?? OPNAME_REASONS[0];
+
     const adjustments = products
       .map((prod) => {
-        const raw = opnameValues[prod.id];
-        if (raw === undefined || raw.trim() === '') return null;
-        const parsed = Number(raw);
-        if (Number.isNaN(parsed) || parsed < 0) return null;
-        const actualBaseQty = prod.isBulk
-          ? Math.round(parsed * 1000)
-          : Math.round(parsed);
+        const entry = opnameMultiValues[prod.id];
+        if (!entry) return null;
+        const hasAnyInput = Object.values(entry).some(
+          (val) => val !== undefined && val.trim() !== ''
+        );
+        if (!hasAnyInput) return null;
+
+        const units = getOpnameUnitsForProduct(prod);
+        const actualBaseQty = units.reduce((sum, u) => {
+          const qty = Math.max(0, Number(entry[u.id]) || 0);
+          return sum + qty * u.conversion;
+        }, 0);
+
         return {
           productId: prod.id,
-          actualBaseQty,
-          reason: opnameReasons[prod.id] ?? OPNAME_REASONS[0],
+          actualBaseQty: roundCostPrecision(actualBaseQty, 4),
+          reason: opnameReasons[prod.id] ?? defaultReason,
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
@@ -258,36 +399,46 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
     if (adjustments.length === 0) {
       showToast(
         'error',
-        'Isi minimal satu kolom Stok Fisik sebelum menyimpan opname.',
-        'Belum Ada Input Opname'
+        'Isi minimal satu kolom jumlah fisik sebelum menyimpan.',
+        'Belum Ada Input Stok'
       );
       return;
     }
 
     const branchName = getBranchById(opnameBranchId).name;
+    const isSaldoAwal = opnameMode === 'saldo_awal';
     openConfirmDialog({
-      title: 'Konfirmasi Posting Stok Opname',
-      message: `Posting penyesuaian stok fisik untuk ${adjustments.length} produk di ${branchName}? Saldo stok cabang dan Kartu Stok akan langsung diperbarui.`,
-      confirmLabel: 'Ya, Posting Opname',
+      title: isSaldoAwal
+        ? 'Konfirmasi Simpan Saldo Awal Gudang'
+        : 'Konfirmasi Posting Stok Opname',
+      message: isSaldoAwal
+        ? `Catat Saldo Awal Migrasi untuk ${adjustments.length} produk di ${branchName}? Mutasi akan tercatat sebagai SALDO AWAL di Kartu Stok.`
+        : `Posting penyesuaian stok fisik untuk ${adjustments.length} produk di ${branchName}? Saldo stok cabang dan Kartu Stok akan langsung diperbarui.`,
+      confirmLabel: isSaldoAwal ? 'Ya, Simpan Saldo Awal' : 'Ya, Posting Opname',
       cancelLabel: 'Batal',
       tone: 'primary',
       onConfirm: () => {
         const updated = submitStockOpname(
           opnameBranchId,
           adjustments,
-          user.fullName
+          user.fullName,
+          opnameMode
         );
-        setOpnameValues({});
+        setOpnameMultiValues({});
         showToast(
           'success',
           updated > 0
-            ? `Stok Opname ${branchName} berhasil disimpan (${updated} produk disesuaikan).`
-            : 'Stok opname tercatat: tidak ada selisih stok pada input.',
-          'Stok Opname Tersimpan'
+            ? `${isSaldoAwal ? 'Saldo Awal' : 'Stok Opname'} ${branchName} berhasil disimpan (${updated} produk disesuaikan).`
+            : 'Tercatat: tidak ada selisih stok pada input.',
+          isSaldoAwal ? 'Saldo Awal Tersimpan' : 'Stok Opname Tersimpan'
         );
       },
     });
   };
+
+  const priceEditorProduct = postReceivePriceEditor
+    ? products.find((p) => p.id === postReceivePriceEditor.productId) ?? null
+    : null;
 
   return (
     <div className="space-y-5">
@@ -298,7 +449,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
             Stok, Terima Barang &amp; Opname
           </h1>
           <p className="text-sm text-[#526B65] mt-0.5">
-            Pantau stok 3 cabang, kartu mutasi stok, penerimaan barang (HPP Moving Average), dan stok opname
+            Pantau stok 3 cabang, kartu mutasi stok, penerimaan barang (HPP Moving Average), dan saldo awal / stok opname
           </p>
         </div>
 
@@ -351,7 +502,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
           }`}
         >
           <ClipboardCheck className="w-4 h-4" />
-          <span>Stok Opname</span>
+          <span>Stok Opname &amp; Saldo Awal</span>
         </button>
       </div>
 
@@ -378,6 +529,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
         <StockReceiveForm
           products={products}
           suppliers={suppliers}
+          receiveUnits={receiveUnits}
           rcvBranchId={rcvBranchId}
           rcvSupplierId={rcvSupplierId}
           rcvProduct={rcvProduct}
@@ -386,36 +538,55 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
           rcvPrice={rcvPrice}
           rcvNote={rcvNote}
           movingAvgPreview={movingAvgPreview}
+          postReceivePriceEditor={
+            postReceivePriceEditor && priceEditorProduct
+              ? {
+                  product: priceEditorProduct,
+                  warnings: postReceivePriceEditor.warnings,
+                }
+              : null
+          }
+          priceEditDrafts={priceEditDrafts}
           onBranchChange={setRcvBranchId}
           onSupplierChange={setRcvSupplierId}
           onProductChange={handleProductChangeForReceive}
           onUnitChange={(unitId) => {
             setRcvUnitId(unitId);
-            const found = rcvProduct.units.find((u) => u.id === unitId);
-            if (found) setRcvPrice(String(found.costPrice));
+            const found = receiveUnits.find((u) => u.id === unitId);
+            if (found) {
+              setRcvPrice(found.costPrice > 0 ? String(found.costPrice) : '');
+            }
           }}
           onQtyChange={setRcvQty}
           onPriceChange={setRcvPrice}
           onNoteChange={setRcvNote}
           onSubmit={handleSubmitReceive}
+          onPriceEditDraftChange={(unitId, val) =>
+            setPriceEditDrafts((prev) => ({ ...prev, [unitId]: val }))
+          }
+          onSaveAdjustedPrices={handleSaveAdjustedPrices}
+          onDismissPriceEditor={() => setPostReceivePriceEditor(null)}
         />
       )}
 
       {subTab === 'opname' && (
         <StockOpnameSection
+          opnameMode={opnameMode}
           opnameBranchId={opnameBranchId}
           opnameSearch={opnameSearch}
           products={filteredOpnameProducts}
-          opnameValues={opnameValues}
+          opnameMultiValues={opnameMultiValues}
           opnameReasons={opnameReasons}
+          onModeChange={(mode) => {
+            setOpnameMode(mode);
+            setOpnameMultiValues({});
+          }}
           onBranchChange={(branchId) => {
             setOpnameBranchId(branchId);
-            setOpnameValues({});
+            setOpnameMultiValues({});
           }}
           onSearchChange={setOpnameSearch}
-          onValueChange={(prodId, value) =>
-            setOpnameValues((prev) => ({ ...prev, [prodId]: value }))
-          }
+          onMultiValueChange={handleOpnameUnitValueChange}
           onReasonChange={(prodId, reason) =>
             setOpnameReasons((prev) => ({ ...prev, [prodId]: reason }))
           }

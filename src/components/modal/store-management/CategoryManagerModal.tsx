@@ -159,7 +159,7 @@ export function CategoryManagerModal({
       if (!q) return true;
       return (
         prod.name.toLowerCase().includes(q) ||
-        prod.brand.toLowerCase().includes(q) ||
+        (prod.brand ?? '').toLowerCase().includes(q) ||
         prod.category.toLowerCase().includes(q)
       );
     });
@@ -371,7 +371,7 @@ export function CategoryManagerModal({
                           {prod.name}
                         </p>
                         <p className="text-xs text-[#6F866C] truncate">
-                          {prod.brand}
+                          {prod.brand || prod.category}
                         </p>
                       </div>
                     </div>

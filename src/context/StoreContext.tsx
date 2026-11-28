@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useRef,
   useState,
@@ -28,11 +29,13 @@ import type {
   Customer,
   DiscountPreset,
   HeldCart,
+  MarginWarningItem,
   PaymentMethod,
   Product,
   ProductCategory,
   ReceiptPaperSize,
   StockMovement,
+  StockMovementType,
   StockTransfer,
   Supplier,
   ToastNotification,
@@ -45,7 +48,11 @@ import {
   formatCurrentTimestamp,
   formatRupiah,
   generateReceiptNumber,
+  getBaseCostPerStandardUnit,
+  getReceiveUnitsForProduct,
   getTodayIsoDate,
+  getTotalStockAllBranches,
+  roundCostPrecision,
 } from '../utils/posHelpers';
 
 interface CheckoutPayload {
@@ -183,18 +190,31 @@ interface StoreContextValue {
   ) => { ok: boolean; error?: string };
 
   // Products & Stock
-  addProduct: (product: Omit<Product, 'id'>) => Product;
+  addProduct: (
+    product: Omit<Product, 'id'>,
+    options?: { recordInitialStockAsSaldoAwal?: boolean; actorName?: string }
+  ) => Product;
   updateProduct: (productId: string, product: Omit<Product, 'id'>) => void;
+  updateProductUnitPrices: (
+    productId: string,
+    unitPriceMap: Record<string, number>
+  ) => void;
   toggleProductActive: (productId: string) => void;
   importMokaProducts: (
     newProducts: Omit<Product, 'id'>[],
     newSuppliers: Omit<Supplier, 'id'>[]
   ) => { addedProducts: number; addedSuppliers: number };
-  receiveGoods: (payload: ReceiveStockPayload) => void;
+  receiveGoods: (payload: ReceiveStockPayload) => {
+    nextBaseCost: number;
+    activatedPendingCost: boolean;
+    marginWarnings: MarginWarningItem[];
+    productId: string;
+  } | null;
   submitStockOpname: (
     branchId: BranchId,
     adjustments: OpnameAdjustment[],
-    actorName: string
+    actorName: string,
+    movementType?: Extract<StockMovementType, 'opname' | 'saldo_awal'>
   ) => number;
   createAndShipTransfer: (
     payload: CreateTransferPayload
@@ -278,37 +298,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     useState<ConfirmDialogConfig | null>(null);
   const popupTimerRef = useRef<number | null>(null);
 
-  const dismissToast = (id: string) => {
+  const dismissToast = useCallback((id: string) => {
     if (popupTimerRef.current) {
       window.clearTimeout(popupTimerRef.current);
       popupTimerRef.current = null;
     }
     setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
+  }, []);
 
-  const showToast = (type: ToastType, message: string, title?: string) => {
-    if (popupTimerRef.current) {
-      window.clearTimeout(popupTimerRef.current);
-      popupTimerRef.current = null;
-    }
-    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
-    setToasts([{ id, type, title, message }]);
-    popupTimerRef.current = window.setTimeout(
-      () => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
+  const showToast = useCallback(
+    (type: ToastType, message: string, title?: string) => {
+      if (popupTimerRef.current) {
+        window.clearTimeout(popupTimerRef.current);
         popupTimerRef.current = null;
-      },
-      type === 'success' ? 2000 : 3200
-    );
-  };
+      }
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+      setToasts([{ id, type, title, message }]);
+      popupTimerRef.current = window.setTimeout(
+        () => {
+          setToasts((prev) => prev.filter((t) => t.id !== id));
+          popupTimerRef.current = null;
+        },
+        type === 'success' ? 2000 : 3200
+      );
+    },
+    []
+  );
 
-  const openConfirmDialog = (config: ConfirmDialogConfig) => {
+  const openConfirmDialog = useCallback((config: ConfirmDialogConfig) => {
     setConfirmDialog(config);
-  };
+  }, []);
 
-  const closeConfirmDialog = () => {
+  const closeConfirmDialog = useCallback(() => {
     setConfirmDialog(null);
-  };
+  }, []);
 
   const addReviewFlag = (
     flag: Omit<AdminReviewFlag, 'id' | 'createdAt' | 'resolved'>
@@ -734,13 +757,49 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     );
   };
 
-  const addProduct = (productInput: Omit<Product, 'id'>): Product => {
+  const addProduct = (
+    productInput: Omit<Product, 'id'>,
+    options?: { recordInitialStockAsSaldoAwal?: boolean; actorName?: string }
+  ): Product => {
+    const hasCost =
+      productInput.costStatus !== 'pending' &&
+      (productInput.units.some((u) => u.costPrice > 0) ||
+        (productInput.parentUnitConfig?.totalReferenceCost ?? 0) > 0);
     const created: Product = {
       ...productInput,
+      costStatus: productInput.costStatus ?? (hasCost ? 'set' : 'pending'),
       isActive: productInput.isActive ?? true,
       id: `prod-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     };
     setProducts((prev) => [created, ...prev]);
+
+    if (options?.recordInitialStockAsSaldoAwal) {
+      const timestamp = formatCurrentTimestamp();
+      const actorName = options.actorName ?? 'Admin Pusat';
+      const initMovements: StockMovement[] = [];
+      (['C1', 'C2', 'C3'] as BranchId[]).forEach((branchId) => {
+        const qty = created.stockByBranch[branchId] ?? 0;
+        if (qty > 0) {
+          initMovements.push({
+            id: `mov-init-${Date.now()}-${branchId}`,
+            createdAt: timestamp,
+            branchId,
+            productId: created.id,
+            productName: created.name,
+            type: 'saldo_awal',
+            deltaBase: qty,
+            balanceAfterBase: qty,
+            reference: `INIT-${Date.now().toString().slice(-4)}`,
+            actorName,
+            note: 'Saldo awal gudang saat pendaftaran barang',
+          });
+        }
+      });
+      if (initMovements.length > 0) {
+        setStockMovements((prev) => [...initMovements, ...prev]);
+      }
+    }
+
     return created;
   };
 
@@ -755,6 +814,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             }
           : prod
       )
+    );
+  };
+
+  const updateProductUnitPrices = (
+    productId: string,
+    unitPriceMap: Record<string, number>
+  ) => {
+    setProducts((prev) =>
+      prev.map((prod) => {
+        if (prod.id !== productId) return prod;
+        const updatedUnits = prod.units.map((u) => {
+          const nextPrice = unitPriceMap[u.id];
+          return nextPrice !== undefined && nextPrice >= 0
+            ? { ...u, price: Math.round(nextPrice) }
+            : u;
+        });
+        const updatedVariants = prod.variants?.map((v) => {
+          if (v.isPriceOverridden) return v;
+          const nextPrice = unitPriceMap[v.unitId];
+          return nextPrice !== undefined && nextPrice >= 0
+            ? { ...v, price: Math.round(nextPrice) }
+            : v;
+        });
+        return {
+          ...prod,
+          units: updatedUnits,
+          variants: updatedVariants,
+        };
+      })
     );
   };
 
@@ -918,52 +1006,82 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const receiveGoods = (payload: ReceiveStockPayload) => {
     const targetProduct = products.find((p) => p.id === payload.productId);
-    if (!targetProduct) return;
+    if (!targetProduct) return null;
+    const receiveUnits = getReceiveUnitsForProduct(targetProduct);
     const unit =
-      targetProduct.units.find((u) => u.id === payload.unitId) ??
-      targetProduct.units[0];
+      receiveUnits.find((u) => u.id === payload.unitId) ?? receiveUnits[0];
+    if (!unit || unit.conversion <= 0) return null;
 
-    const incomingBaseQty = Math.round(payload.qtyInUnit * unit.conversion);
-    if (incomingBaseQty <= 0) return;
+    const incomingBaseQty = roundCostPrecision(
+      payload.qtyInUnit * unit.conversion,
+      4
+    );
+    if (incomingBaseQty <= 0) return null;
 
-    const incomingUnitCostBase = targetProduct.isBulk
-      ? Math.round(payload.purchasePricePerUnit)
-      : Math.round(payload.purchasePricePerUnit / unit.conversion);
-
-    const totalCurrentBaseAllBranches =
-      targetProduct.stockByBranch.C1 +
-      targetProduct.stockByBranch.C2 +
-      targetProduct.stockByBranch.C3;
-
-    const currentBaseCost = targetProduct.units[0].costPrice;
-    const effectiveOldQty = targetProduct.isBulk
-      ? totalCurrentBaseAllBranches / 1000
-      : totalCurrentBaseAllBranches;
-    const effectiveIncomingQty = targetProduct.isBulk
-      ? incomingBaseQty / 1000
-      : incomingBaseQty;
-
-    const nextBaseCost = calculateMovingAverageCost(
-      effectiveOldQty,
-      currentBaseCost,
-      effectiveIncomingQty,
-      incomingUnitCostBase
+    const incomingUnitCostBase = roundCostPrecision(
+      payload.purchasePricePerUnit / unit.conversion,
+      4
     );
 
-    const nextBranchStock =
-      (targetProduct.stockByBranch[payload.branchId] ?? 0) + incomingBaseQty;
+    const totalCurrentBaseAllBranches = getTotalStockAllBranches(targetProduct);
+    const wasPending = targetProduct.costStatus === 'pending';
+    const currentBaseCost = getBaseCostPerStandardUnit(targetProduct);
+
+    const nextBaseCost =
+      wasPending || totalCurrentBaseAllBranches <= 0 || currentBaseCost <= 0
+        ? incomingUnitCostBase
+        : calculateMovingAverageCost(
+            totalCurrentBaseAllBranches,
+            currentBaseCost,
+            incomingBaseQty,
+            incomingUnitCostBase
+          );
+
+    const nextBranchStock = roundCostPrecision(
+      (targetProduct.stockByBranch[payload.branchId] ?? 0) + incomingBaseQty,
+      4
+    );
+
+    const marginWarnings: MarginWarningItem[] = [];
+    const updatedUnits = targetProduct.units.map((u) => {
+      const newCostPrice = roundCostPrecision(nextBaseCost * u.conversion, 4);
+      if (u.price > 0) {
+        const marginPercent = ((u.price - newCostPrice) / u.price) * 100;
+        if (u.price <= newCostPrice || marginPercent < 5) {
+          marginWarnings.push({
+            unitId: u.id,
+            unitLabel: u.label,
+            currentSellPrice: u.price,
+            newCostPrice,
+            marginPercent: roundCostPrecision(marginPercent, 1),
+            isLoss: u.price <= newCostPrice,
+          });
+        }
+      }
+      return {
+        ...u,
+        costPrice: newCostPrice,
+      };
+    });
 
     setProducts((prev) =>
       prev.map((prod) => {
         if (prod.id !== targetProduct.id) return prod;
-        const updatedUnits = prod.units.map((u) => ({
-          ...u,
-          costPrice: prod.isBulk
-            ? nextBaseCost
-            : Math.round(nextBaseCost * u.conversion),
-        }));
+        const nextParentConfig = prod.parentUnitConfig
+          ? {
+              ...prod.parentUnitConfig,
+              totalReferenceCost: roundCostPrecision(
+                nextBaseCost *
+                  prod.parentUnitConfig.referenceParentQty *
+                  prod.parentUnitConfig.conversionToBase,
+                4
+              ),
+            }
+          : undefined;
         return {
           ...prod,
+          costStatus: 'set',
+          parentUnitConfig: nextParentConfig,
           units: updatedUnits,
           stockByBranch: {
             ...prod.stockByBranch,
@@ -990,12 +1108,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
 
     setStockMovements((prev) => [movement, ...prev]);
+
+    return {
+      nextBaseCost,
+      activatedPendingCost: wasPending,
+      marginWarnings,
+      productId: targetProduct.id,
+    };
   };
 
   const submitStockOpname = (
     branchId: BranchId,
     adjustments: OpnameAdjustment[],
-    actorName: string
+    actorName: string,
+    movementType: Extract<StockMovementType, 'opname' | 'saldo_awal'> = 'opname'
   ): number => {
     const timestamp = formatCurrentTimestamp();
     const movements: StockMovement[] = [];
@@ -1007,21 +1133,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!adj) return prod;
 
         const currentBase = prod.stockByBranch[branchId] ?? 0;
-        const nextBase = Math.max(0, Math.round(adj.actualBaseQty));
-        const delta = nextBase - currentBase;
+        const nextBase = Math.max(0, roundCostPrecision(adj.actualBaseQty, 4));
+        const delta = roundCostPrecision(nextBase - currentBase, 4);
         if (delta === 0) return prod;
 
         changedCount += 1;
+        const refPrefix = movementType === 'saldo_awal' ? 'SALDO' : 'OPN';
         movements.push({
           id: `mov-opn-${Date.now()}-${prod.id}`,
           createdAt: timestamp,
           branchId,
           productId: prod.id,
           productName: prod.name,
-          type: 'opname',
+          type: movementType,
           deltaBase: delta,
           balanceAfterBase: nextBase,
-          reference: `OPN-${branchId}-${Date.now().toString().slice(-4)}`,
+          reference: `${refPrefix}-${branchId}-${Date.now().toString().slice(-4)}`,
           actorName,
           note: adj.reason,
         });
@@ -1457,6 +1584,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         deleteCategory,
         addProduct,
         updateProduct,
+        updateProductUnitPrices,
         toggleProductActive,
         importMokaProducts,
         receiveGoods,

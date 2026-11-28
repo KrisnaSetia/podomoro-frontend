@@ -1,8 +1,9 @@
-import { Building2, Layers, Pencil, Power, X } from 'lucide-react';
+import { Building2, Layers, Pencil, Power, Tags, X } from 'lucide-react';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
 import { BRANCHES } from '@/src/data/accounts';
 import type { Product, Supplier } from '@/src/types/pos';
 import {
+  formatCostRupiah,
   formatMultiUnitStock,
   formatRupiah,
   formatStockBaseWithUnits,
@@ -26,7 +27,7 @@ export function ProductDetailModal({
 }: ProductDetailModalProps) {
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#1C342C]/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#1C342C]/55 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="product-detail-title"
@@ -57,14 +58,30 @@ export function ProductDetailModal({
                 >
                   {product.isActive === false ? 'Nonaktif' : 'Aktif di Kasir'}
                 </span>
+                {product.costStatus === 'pending' && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold">
+                    Modal Belum Diatur
+                  </span>
+                )}
               </div>
               <p className="text-xs text-[#526B65] mt-0.5">
-                Merek <strong className="text-[#1C342C]">{product.brand}</strong> • Kategori{' '}
+                Kategori{' '}
                 <strong className="text-[#1C342C]">{product.category}</strong> • Supplier{' '}
                 <strong className="text-[#1C342C]">
                   {suppliers.find((s) => s.id === product.supplierId)
                     ?.companyName ?? 'Supplier Utama'}
                 </strong>
+                {product.parentUnitConfig && (
+                  <>
+                    {' '}
+                    • Kulakan{' '}
+                    <strong className="text-[#1C342C]">
+                      {product.parentUnitConfig.parentUnitName} (
+                      {product.parentUnitConfig.containedQtyPerParent}{' '}
+                      {product.parentUnitConfig.containedUnitLabel})
+                    </strong>
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -103,37 +120,99 @@ export function ProductDetailModal({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#ECEFE9] bg-[#FCFBF8]">
-                  {product.units.map((u, idx) => (
-                    <tr key={u.id}>
-                      <td className="py-3 px-3.5">
-                        <p className="font-bold text-[#1C342C]">{u.label}</p>
-                        <p className="text-[11px] text-[#6F866C] tabular-nums">
-                          {product.isBulk
-                            ? '1 KG = 1.000 gram'
-                            : idx === 0
-                            ? 'Tangga 1 · Satuan Terkecil'
-                            : `Tangga ${idx + 1} · Total = ${u.conversion.toLocaleString('id-ID')} ${product.units[0].shortLabel}`}
-                        </p>
-                      </td>
-                      <td className="py-3 px-3.5">
-                        <span className="font-mono text-xs px-2 py-1 rounded-md bg-[#EFEFE8] text-[#1C342C]">
-                          {u.barcode}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3.5 text-right tabular-nums">
-                        <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-bold">
-                          {formatRupiah(u.costPrice)}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3.5 text-right font-extrabold text-[#1C342C] tabular-nums">
-                        {formatRupiah(u.price)}
-                      </td>
-                    </tr>
-                  ))}
+                  {product.units.map((u) => {
+                    const hasPrice = u.price > 0;
+                    return (
+                      <tr key={u.id}>
+                        <td className="py-3 px-3.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="font-bold text-[#1C342C]">{u.label}</p>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                hasPrice
+                                  ? 'bg-[#EAF3E7] text-[#1C342C]'
+                                  : 'bg-[#EFEFE8] text-[#526B65]'
+                              }`}
+                            >
+                              {hasPrice ? 'Tampil di Kasir' : 'Konversi / Kulakan'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#6F866C] tabular-nums">
+                            Dasar: {u.baseReferenceLabel ?? u.conversion}
+                          </p>
+                        </td>
+                        <td className="py-3 px-3.5">
+                          {u.barcode ? (
+                            <span className="font-mono text-xs px-2 py-1 rounded-md bg-[#EFEFE8] text-[#1C342C]">
+                              {u.barcode}
+                            </span>
+                          ) : (
+                            <span className="text-[#6F866C]">-</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-3.5 text-right tabular-nums">
+                          <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-bold">
+                            {product.costStatus === 'pending' || u.costPrice <= 0
+                              ? 'Belum diatur'
+                              : formatCostRupiah(u.costPrice)}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3.5 text-right font-extrabold text-[#1C342C] tabular-nums">
+                          {hasPrice ? formatRupiah(u.price) : '-'}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </div>
+
+          {/* Daftar Varian & Barcode (jika ada varian) */}
+          {product.hasVariants && product.variants && product.variants.length > 0 && (
+            <div className="space-y-2.5">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#435B4D] inline-flex items-center gap-1.5">
+                <Tags className="w-4 h-4 text-[#506F57]" />
+                <span>Daftar Varian &amp; Barcode</span>
+              </h3>
+              <div className="rounded-xl border border-[#DFE5DC] overflow-hidden">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#F6F5F0] border-b border-[#DFE5DC] text-[11px] font-bold uppercase tracking-wider text-[#526B65]">
+                      <th className="py-2.5 px-3.5">Varian</th>
+                      <th className="py-2.5 px-3.5">Satuan</th>
+                      <th className="py-2.5 px-3.5">Barcode</th>
+                      <th className="py-2.5 px-3.5 text-right">Harga Jual</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#ECEFE9] bg-[#FCFBF8]">
+                    {product.variants.map((v) => (
+                      <tr key={v.id}>
+                        <td className="py-2.5 px-3.5 font-bold text-[#1C342C]">
+                          {v.variantName}
+                        </td>
+                        <td className="py-2.5 px-3.5 text-[#435B4D] font-semibold">
+                          {v.unitLabel}
+                        </td>
+                        <td className="py-2.5 px-3.5">
+                          {v.barcode ? (
+                            <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#EFEFE8] text-[#1C342C]">
+                              {v.barcode}
+                            </span>
+                          ) : (
+                            <span className="text-[#6F866C]">-</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3.5 text-right font-extrabold text-[#1C342C] tabular-nums">
+                          {v.price > 0 ? formatRupiah(v.price) : '-'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* Stok Per Cabang */}
           <div className="space-y-2.5">

@@ -36,6 +36,7 @@ export function DiscountModal({
   const [errorMsg, setErrorMsg] = useState('');
 
   const baseTotals = calculateCartTotals(items, null);
+  const hasPendingCostItem = items.some((item) => item.isPendingCost);
 
   // Live preview based on manual input (or fallback to current discount)
   const numericManual = Number(manualValue.replace(/[^\d.]/g, '')) || 0;
@@ -130,6 +131,15 @@ export function DiscountModal({
         </div>
 
         <div className="p-6 space-y-5 max-h-[70vh] overflow-y-auto">
+          {hasPendingCostItem && (
+            <div className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 text-xs font-semibold text-amber-900 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <span>
+                Diskon transaksi dikunci karena ada barang di keranjang yang Harga Modalnya belum diatur Admin.
+              </span>
+            </div>
+          )}
+
           {/* Quick Presets from StoreContext with Proportional Margin Guard */}
           <div>
             <p className="text-xs font-bold text-[#435B4D] mb-2">

@@ -1,8 +1,12 @@
-import { Tag } from 'lucide-react';
+import { Tags } from 'lucide-react';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
 import type { BranchId } from '@/src/types/auth';
 import type { Product } from '@/src/types/pos';
-import { formatMultiUnitStock, formatRupiah } from '@/src/utils/posHelpers';
+import {
+  formatMultiUnitStock,
+  formatRupiah,
+  getPrimaryDisplayUnit,
+} from '@/src/utils/posHelpers';
 
 interface CatalogProductCardProps {
   product: Product;
@@ -17,11 +21,16 @@ export function CatalogProductCard({
   isOnline,
   onSelect,
 }: CatalogProductCardProps) {
-  const baseUnit = product.units[0];
+  const primaryUnit = getPrimaryDisplayUnit(product);
   const branchStock = product.stockByBranch[activeBranchId] ?? 0;
   const isOutOfStock = branchStock <= 0;
   const isDisabled = isOutOfStock && isOnline;
   const stockText = formatMultiUnitStock(product, activeBranchId);
+  const variantCount = product.hasVariants
+    ? new Set((product.variants ?? []).map((v) => v.variantName).filter(Boolean))
+        .size
+    : 0;
+  const isPendingCost = product.costStatus === 'pending';
 
   return (
     <button
@@ -43,16 +52,21 @@ export function CatalogProductCard({
           size="sm"
         />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#6F866C] mb-1">
+          <div className="flex items-center justify-between gap-1.5 text-[11px] font-medium text-[#6F866C] mb-1">
             <span className="truncate">{product.category}</span>
-            {!product.isBulk &&
-              product.bundles &&
-              product.bundles.length > 0 && (
-                <span className="inline-flex items-center gap-1 text-[#506F57] font-semibold shrink-0">
-                  <Tag className="w-3 h-3" aria-hidden="true" />
-                  Paket
+            <div className="flex items-center gap-1 shrink-0">
+              {variantCount > 0 && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#EAF3E7] text-[#1C342C] text-[10px] font-bold">
+                  <Tags className="w-2.5 h-2.5 text-[#506F57]" aria-hidden="true" />
+                  {variantCount} Varian
                 </span>
               )}
+              {isPendingCost && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
+                  Harga Pas
+                </span>
+              )}
+            </div>
           </div>
 
           <h3 className="text-[14.5px] font-bold text-[#1C342C] leading-snug line-clamp-2">
@@ -83,10 +97,10 @@ export function CatalogProductCard({
         </div>
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-sm font-extrabold text-[#506F57] tabular-nums">
-            {formatRupiah(baseUnit.price)}
+            {formatRupiah(primaryUnit.price)}
           </span>
           <span className="text-[11px] text-[#6F866C] whitespace-nowrap">
-            / {baseUnit.shortLabel}
+            / {primaryUnit.shortLabel}
           </span>
         </div>
       </div>

@@ -104,9 +104,13 @@ export function PosDeviceSettingsModal({
 
     const match = findProductAndUnitByBarcode(products, cleaned);
     if (match) {
-      const msg = `Terbaca: ${match.product.name} — Satuan ${match.unit.label} (${cleaned})`;
+      const variantLabel = match.variant ? ` [${match.variant.variantName}]` : '';
+      const msg = `Terbaca: ${match.product.name}${variantLabel} — Satuan ${match.unit.label} (${cleaned})`;
       setScanTestResult({ ok: true, text: msg });
-      showToast('success', `Tes scan berhasil: ${match.product.name} (${match.unit.label}).`);
+      showToast(
+        'success',
+        `Tes scan berhasil: ${match.product.name}${variantLabel} (${match.unit.label}).`
+      );
     } else {
       const msg = `Kode "${cleaned}" terbaca oleh scanner, namun belum terdaftar di katalog produk.`;
       setScanTestResult({ ok: true, text: msg });
@@ -115,7 +119,11 @@ export function PosDeviceSettingsModal({
     setTestBarcode('');
   };
 
-  const sampleBarcode = products[0]?.units[0]?.barcode ?? '8996001301012';
+  const sampleBarcode =
+    products[0]?.variants?.[0]?.barcode ||
+    products[0]?.barcode ||
+    products[0]?.units[0]?.barcode ||
+    '8996001301012';
 
   return (
     <div
