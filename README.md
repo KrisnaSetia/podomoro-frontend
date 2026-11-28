@@ -1,6 +1,6 @@
-# PODOMORO TK — Sistem POS & ERP Warung Grosir
+# PODOMORO APP — Sistem POS & ERP Warung Grosir
 
-Prototype frontend aplikasi **Kasir / POS** dan **Pengelolaan & Laporan** multi-cabang untuk warung grosir **PODOMORO TK** (Cabang 1 Bantargebang, Cabang 2 Cikarang, Cabang 3 Bekasi).
+Prototype frontend aplikasi **Kasir / POS** dan **Pengelolaan & Laporan** multi-cabang untuk warung grosir **PODOMORO APP** (Cabang 1 Bantargebang, Cabang 2 Cikarang, Cabang 3 Bekasi).
 
 > **Catatan Arsitektur:** Seluruh data dan interaksi saat ini berjalan **100% client-side (in-memory)** menggunakan React Context (`StoreContext`) dengan seed data lokal. Refresh browser akan mengembalikan data ke kondisi awal.
 
