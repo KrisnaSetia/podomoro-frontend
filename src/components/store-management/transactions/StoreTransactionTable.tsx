@@ -40,43 +40,28 @@ export const StoreTransactionTable = memo(function StoreTransactionTable({
       },
       {
         id: 'receipt',
-        header: 'Nota & Waktu',
-        renderCell: (trx) => (
-          <>
-            <p className="font-bold text-[#1C342C] tabular-nums">
-              {trx.receiptNumber}
-            </p>
-            <p className="text-xs text-[#6F866C]">{trx.createdAt}</p>
-          </>
-        ),
+        header: 'Nota',
+        cellClassName: 'font-bold text-[#1C342C] tabular-nums whitespace-nowrap',
+        renderCell: (trx) => trx.receiptNumber,
+      },
+      {
+        id: 'time',
+        header: 'Waktu',
+        cellClassName: 'text-xs text-[#526B65] tabular-nums whitespace-nowrap',
+        renderCell: (trx) => trx.createdAt,
       },
       {
         id: 'customer',
-        header: 'Kasir & Pelanggan',
-        renderCell: (trx) => {
-          const hasNego = trx.items.some((i) => i.isNegotiated);
-          return (
-            <>
-              <p className="font-semibold text-[#1C342C]">
-                {trx.customer ? trx.customer.name : 'Pelanggan Umum'}
-              </p>
-              <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                <span className="text-xs text-[#526B65]">
-                  Kasir: {trx.cashierName}
-                  {trx.loggedInCashierName &&
-                  trx.loggedInCashierName !== trx.cashierName
-                    ? ` (Login: ${trx.loggedInCashierName})`
-                    : ''}
-                </span>
-                {hasNego && (
-                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
-                    Harga Nego
-                  </span>
-                )}
-              </div>
-            </>
-          );
-        },
+        header: 'Pelanggan',
+        cellClassName: 'font-semibold text-[#1C342C]',
+        renderCell: (trx) =>
+          trx.customer ? trx.customer.name : 'Pelanggan Umum',
+      },
+      {
+        id: 'cashier',
+        header: 'Kasir',
+        cellClassName: 'text-xs font-medium text-[#435B4D] whitespace-nowrap',
+        renderCell: (trx) => trx.cashierName,
       },
       {
         id: 'total',
@@ -146,16 +131,21 @@ export const StoreTransactionTable = memo(function StoreTransactionTable({
               : ''}
           </>
         ),
-        getHeaderActions: (trx) => (
-          <button
-            type="button"
-            onClick={() => onReprintReceipt(trx)}
-            className="min-h-[36px] px-3 rounded-xl border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>Cetak Salinan</span>
-          </button>
-        ),
+        getHeaderActions: (trx) => {
+          if (trx.status === 'void' || trx.status === 'retur_sebagian') {
+            return null;
+          }
+          return (
+            <button
+              type="button"
+              onClick={() => onReprintReceipt(trx)}
+              className="min-h-[36px] px-3 rounded-xl border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Cetak Salinan</span>
+            </button>
+          );
+        },
         renderBody: (trx) => <StoreTransactionDetailCard transaction={trx} />,
       }}
     />

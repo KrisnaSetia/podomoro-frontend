@@ -1,9 +1,5 @@
 import type { Transaction } from '@/src/types/pos';
-import {
-  formatRupiah,
-  formatUnitConversionDetail,
-  formatWeightKg,
-} from '@/src/utils/posHelpers';
+import { formatRupiah, formatWeightKg } from '@/src/utils/posHelpers';
 
 interface StoreTransactionDetailCardProps {
   transaction: Transaction;
@@ -20,7 +16,6 @@ export function StoreTransactionDetailCard({
         </p>
         <div className="divide-y divide-[#ECEFE9] rounded-xl border border-[#DFE5DC] bg-[#FFFFFF]">
           {transaction.items.map((item) => {
-            const conv = formatUnitConversionDetail(item);
             const lineSubtotal = Math.round(item.qty * item.unitPrice);
 
             return (
@@ -36,11 +31,6 @@ export function StoreTransactionDetailCard({
                         : `${item.qty} ${item.unitLabel}`}{' '}
                       × {formatRupiah(item.unitPrice)}
                     </p>
-                    {conv && (
-                      <p className="text-[11px] font-medium text-[#506F57]">
-                        Konversi: {conv}
-                      </p>
-                    )}
                   </div>
                   <span className="text-sm font-extrabold text-[#1C342C] tabular-nums shrink-0">
                     {formatRupiah(lineSubtotal)}
