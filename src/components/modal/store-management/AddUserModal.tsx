@@ -45,7 +45,7 @@ export function AddUserModal({ onClose }: AddUserModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#1C342C]/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#1C342C]/50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
     >

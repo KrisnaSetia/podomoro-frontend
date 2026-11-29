@@ -37,7 +37,7 @@ export function ToastContainer() {
       {/* 2. Center-Screen Error Modal (Requires OK / Tutup click) */}
       {activeErrorModal && !confirmDialog && (
         <div
-          className="fixed inset-0 z-[95] bg-[#1C342C]/50 backdrop-blur-[2px] flex items-center justify-center p-4 no-print"
+          className="fixed inset-0 z-[95] bg-[#1C342C]/50 flex items-center justify-center p-4 no-print"
           role="alertdialog"
           aria-modal="true"
           onClick={() => dismissToast(activeErrorModal.id)}

@@ -12,7 +12,7 @@ export function ConfirmDialogModal({
 }: ConfirmDialogModalProps) {
   return (
     <div
-      className="fixed inset-0 z-[100] bg-[#1C342C]/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[100] bg-[#1C342C]/55 flex items-center justify-center p-4"
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"

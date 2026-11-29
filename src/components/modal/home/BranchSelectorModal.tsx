@@ -17,7 +17,7 @@ export function BranchSelectorModal({
 }: BranchSelectorModalProps) {
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#1C342C]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#1C342C]/50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="branch-selector-title"
@@ -60,7 +60,7 @@ export function BranchSelectorModal({
                 key={branch.id}
                 type="button"
                 onClick={() => onSelectBranch(branch.id)}
-                className={`group w-full min-h-[72px] px-5 py-4 rounded-2xl border text-left flex items-center justify-between gap-4 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#506F57] ${
+                className={`group w-full min-h-[72px] px-5 py-4 rounded-2xl border text-left flex items-center justify-between gap-4 transition-colors duration-100 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#506F57] ${
                   isCurrent
                     ? 'border-[#506F57] bg-[#EAF3E7]'
                     : 'border-[#DFE5DC] bg-[#F6F5F0] hover:bg-[#EAF3E7] hover:border-[#506F57]'
@@ -96,7 +96,7 @@ export function BranchSelectorModal({
                   </div>
                 </div>
                 <ChevronRight
-                  className="w-5 h-5 text-[#6F866C] group-hover:text-[#1C342C] group-hover:translate-x-0.5 transition-all shrink-0"
+                  className="w-5 h-5 text-[#6F866C] group-hover:text-[#1C342C] group-hover:translate-x-0.5 transition-[color,transform] duration-100 shrink-0"
                   aria-hidden="true"
                 />
               </button>
