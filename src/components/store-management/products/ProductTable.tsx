@@ -6,7 +6,7 @@ import {
 } from '@/src/components/DataTable';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
 import { ProductDetailPanelContent } from '@/src/components/store-management/products/ProductDetailPanelContent';
-import type { Product, Supplier } from '@/src/types/pos';
+import type { Product, Supplier, SupplierCompany } from '@/src/types/pos';
 import {
   formatRupiah,
   formatStockBaseWithUnits,
@@ -17,6 +17,7 @@ import {
 interface ProductTableProps {
   products: Product[];
   suppliers: Supplier[];
+  supplierCompanies: SupplierCompany[];
   selectedProductId: string | null;
   selectedProduct: Product | null;
   onSelectProduct: (productId: string | null) => void;
@@ -27,6 +28,7 @@ interface ProductTableProps {
 export const ProductTable = memo(function ProductTable({
   products,
   suppliers,
+  supplierCompanies,
   selectedProductId,
   selectedProduct,
   onSelectProduct,
@@ -231,7 +233,10 @@ export const ProductTable = memo(function ProductTable({
             <strong className="text-[#1C342C]">{prod.category}</strong> •
             Supplier{' '}
             <strong className="text-[#1C342C]">
-              {suppliers.find((s) => s.id === prod.supplierId)?.companyName ??
+              {supplierCompanies.find((c) => c.id === prod.supplierId)?.name ??
+                suppliers.find(
+                  (s) => (s.companyId ?? s.id) === prod.supplierId
+                )?.companyName ??
                 'Supplier Utama'}
             </strong>
             {prod.parentUnitConfig && (

@@ -13,6 +13,7 @@ import {
   INITIAL_MAX_CUSTOM_AMOUNT,
   INITIAL_PRODUCTS,
   INITIAL_STOCK_MOVEMENTS,
+  INITIAL_SUPPLIER_COMPANIES,
   INITIAL_SUPPLIERS,
   INITIAL_TRANSACTIONS,
   INITIAL_TRANSFERS,
@@ -37,6 +38,7 @@ import type {
   StockMovementType,
   StockTransfer,
   Supplier,
+  SupplierCompany,
   ToastNotification,
   ToastType,
   Transaction,
@@ -125,6 +127,7 @@ interface StoreContextValue {
   stockMovements: StockMovement[];
   stockTransfers: StockTransfer[];
   suppliers: Supplier[];
+  supplierCompanies: SupplierCompany[];
   users: UserAccount[];
   branchSettings: Record<BranchId, BranchSettings>;
   maxCustomAmount: number;
@@ -230,6 +233,13 @@ interface StoreContextValue {
     loggedInActorName?: string
   ) => { ok: boolean; shortageQty?: number; error?: string };
   addSupplier: (supplier: Omit<Supplier, 'id'>) => Supplier;
+  updateSupplier: (supplierId: string, updated: Omit<Supplier, 'id'>) => void;
+  deleteSupplier: (supplierId: string) => void;
+  addSupplierCompany: (name: string) => {
+    ok: boolean;
+    company?: SupplierCompany;
+    error?: string;
+  };
 
   // Settings, Users & PINs (Menu ke-8)
   addUser: (input: AddUserInput) => { ok: boolean; error?: string; user?: UserAccount };
@@ -270,6 +280,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [stockTransfers, setStockTransfers] =
     useState<StockTransfer[]>(INITIAL_TRANSFERS);
   const [suppliers, setSuppliers] = useState<Supplier[]>(INITIAL_SUPPLIERS);
+  const [supplierCompanies, setSupplierCompanies] = useState<SupplierCompany[]>(
+    INITIAL_SUPPLIER_COMPANIES
+  );
 
   // Menu ke-8 & Centralized Operational States
   const [users, setUsers] = useState<UserAccount[]>(DEMO_ACCOUNTS);
@@ -1363,6 +1376,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: true, shortageQty };
   };
 
+  const addSupplierCompany = useCallback(
+    (name: string): { ok: boolean; company?: SupplierCompany; error?: string } => {
+      const cleaned = name.trim();
+      if (!cleaned) {
+        return { ok: false, error: 'Nama perusahaan tidak boleh kosong.' };
+      }
+      const existing = supplierCompanies.find(
+        (c) => c.name.toLowerCase() === cleaned.toLowerCase()
+      );
+      if (existing) {
+        return {
+          ok: false,
+          error: `Perusahaan "${existing.name}" sudah terdaftar.`,
+        };
+      }
+      const created: SupplierCompany = {
+        id: `comp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        name: cleaned,
+      };
+      setSupplierCompanies((prev) => [...prev, created]);
+      return { ok: true, company: created };
+    },
+    [supplierCompanies]
+  );
+
   const addSupplier = (supplierInput: Omit<Supplier, 'id'>): Supplier => {
     const created: Supplier = {
       ...supplierInput,
@@ -1370,6 +1408,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
     setSuppliers((prev) => [created, ...prev]);
     return created;
+  };
+
+  const updateSupplier = (
+    supplierId: string,
+    updated: Omit<Supplier, 'id'>
+  ) => {
+    setSuppliers((prev) =>
+      prev.map((sup) => (sup.id === supplierId ? { ...updated, id: supplierId } : sup))
+    );
+  };
+
+  const deleteSupplier = (supplierId: string) => {
+    setSuppliers((prev) => prev.filter((sup) => sup.id !== supplierId));
   };
 
   const recordDebtInstallment = (payload: {
@@ -1569,6 +1620,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         stockMovements,
         stockTransfers,
         suppliers,
+        supplierCompanies,
         users,
         branchSettings,
         maxCustomAmount,
@@ -1603,6 +1655,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         createAndShipTransfer,
         receiveTransfer,
         addSupplier,
+        updateSupplier,
+        deleteSupplier,
+        addSupplierCompany,
         recordDebtInstallment,
         addUser,
         toggleUserActive,

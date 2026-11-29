@@ -32,8 +32,8 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Pengelolaan & L
    - Komponen (`src/components/store-management/transfer/`): `TransferFilterBar.tsx`, `TransferMutationCard.tsx`.
 6. **Supplier & Tim Sales**:
    - Halaman: `src/pages/store-management/SuppliersPage.tsx`
-   - Komponen (`src/components/store-management/suppliers/`): `SupplierCard.tsx`.
-   - Modal (`src/components/modal/store-management/`): `AddSupplierModal.tsx`, `WhatsAppPreviewModal.tsx`.
+   - Komponen (`src/components/store-management/suppliers/`): `SupplierTable.tsx` (`DataTable` mode `with-detail`), `SupplierDetailPanelContent.tsx` (konten panel slide-in).
+   - Modal (`src/components/modal/store-management/`): `AddSupplierModal.tsx` (tambah & edit sales beserta dropdown/tambah langsung master perusahaan `supplierCompanies`).
 7. **Pelanggan, Piutang & Top Spender**:
    - Halaman: `src/pages/store-management/CustomersDebtPage.tsx`
    - Komponen (`src/components/store-management/customers/`): `CustomerDirectoryTable.tsx`, `CustomerDebtList.tsx`, `TopSpenderList.tsx`.
