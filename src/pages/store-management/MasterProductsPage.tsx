@@ -2,10 +2,19 @@ import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { FolderCog, Plus } from 'lucide-react';
 import { CategoryManagerModal } from '@/src/components/modal/store-management/CategoryManagerModal';
 import { ProductFormModal } from '@/src/components/modal/store-management/ProductFormModal';
-import { ProductFilterBar } from '@/src/components/store-management/products/ProductFilterBar';
+import {
+  ProductFilterBar,
+  type ProductStatusFilter,
+} from '@/src/components/store-management/products/ProductFilterBar';
 import { ProductTable } from '@/src/components/store-management/products/ProductTable';
 import { useStore } from '@/src/context/StoreContext';
 import type { Product, ProductCategory } from '@/src/types/pos';
+
+function getProductStatusFilterValue(prod: Product): ProductStatusFilter {
+  if (prod.isActive === false) return 'inactive';
+  if (prod.costStatus === 'pending') return 'pending_cost';
+  return 'active';
+}
 
 export function MasterProductsPage() {
   const {
@@ -19,9 +28,12 @@ export function MasterProductsPage() {
 
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
-  const [categoryFilter, setCategoryFilter] = useState<'ALL' | ProductCategory>(
-    'ALL'
-  );
+  const [selectedCategories, setSelectedCategories] = useState<
+    ProductCategory[]
+  >([]);
+  const [selectedStatuses, setSelectedStatuses] = useState<
+    ProductStatusFilter[]
+  >([]);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [detailProductId, setDetailProductId] = useState<string | null>(null);
   const [showProductModal, setShowProductModal] = useState(false);
@@ -38,7 +50,16 @@ export function MasterProductsPage() {
   const filteredProducts = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
     return products.filter((prod) => {
-      if (categoryFilter !== 'ALL' && prod.category !== categoryFilter) {
+      if (
+        selectedCategories.length > 0 &&
+        !selectedCategories.includes(prod.category)
+      ) {
+        return false;
+      }
+      if (
+        selectedStatuses.length > 0 &&
+        !selectedStatuses.includes(getProductStatusFilterValue(prod))
+      ) {
         return false;
       }
       if (!q) return true;
@@ -59,20 +80,36 @@ export function MasterProductsPage() {
         matchesVariant
       );
     });
-  }, [products, deferredSearch, categoryFilter]);
+  }, [products, deferredSearch, selectedCategories, selectedStatuses]);
 
   const handleSearchChange = useCallback((next: string) => {
     setSearch(next);
     setDetailProductId(null);
   }, []);
 
-  const handleCategoryFilterChange = useCallback(
-    (next: 'ALL' | ProductCategory) => {
-      setCategoryFilter(next);
-      setDetailProductId(null);
-    },
-    []
-  );
+  const handleToggleCategory = useCallback((category: ProductCategory) => {
+    setSelectedCategories((prev) =>
+      prev.includes(category)
+        ? prev.filter((item) => item !== category)
+        : [...prev, category]
+    );
+    setDetailProductId(null);
+  }, []);
+
+  const handleToggleStatus = useCallback((status: ProductStatusFilter) => {
+    setSelectedStatuses((prev) =>
+      prev.includes(status)
+        ? prev.filter((item) => item !== status)
+        : [...prev, status]
+    );
+    setDetailProductId(null);
+  }, []);
+
+  const handleResetFilters = useCallback(() => {
+    setSelectedCategories([]);
+    setSelectedStatuses([]);
+    setDetailProductId(null);
+  }, []);
 
   const handleOpenAddModal = () => {
     setEditingProduct(null);
@@ -148,11 +185,15 @@ export function MasterProductsPage() {
 
       <ProductFilterBar
         search={search}
-        categoryFilter={categoryFilter}
+        selectedCategories={selectedCategories}
+        selectedStatuses={selectedStatuses}
         categories={categories}
+        filteredProductCount={filteredProducts.length}
         totalProductCount={products.length}
         onSearchChange={handleSearchChange}
-        onCategoryFilterChange={handleCategoryFilterChange}
+        onToggleCategory={handleToggleCategory}
+        onToggleStatus={handleToggleStatus}
+        onResetFilters={handleResetFilters}
       />
 
       <ProductTable
@@ -179,15 +220,16 @@ export function MasterProductsPage() {
         <CategoryManagerModal
           onClose={() => setShowCategoryModal(false)}
           onCategoryRenamed={(oldName, newName) => {
-            if (categoryFilter === oldName) {
-              setCategoryFilter(newName);
-            }
+            setSelectedCategories((prev) =>
+              prev.map((cat) => (cat === oldName ? newName : cat))
+            );
           }}
           onCategoryDeleted={(deletedName) => {
-            if (categoryFilter === deletedName) {
-              setCategoryFilter('ALL');
+            setSelectedCategories((prev) => {
+              if (!prev.includes(deletedName)) return prev;
               setDetailProductId(null);
-            }
+              return prev.filter((cat) => cat !== deletedName);
+            });
           }}
         />
       )}

@@ -40,54 +40,18 @@ export const ProductTable = memo(function ProductTable({
         header: 'Produk',
         headerClassName: 'py-3.5 px-5',
         cellClassName: 'py-3.5 px-5',
-        renderCell: (prod) => {
-          const isInactive = prod.isActive === false;
-          const isPendingCost = prod.costStatus === 'pending';
-          const variantNames = Array.from(
-            new Set(
-              (prod.variants ?? []).map((v) => v.variantName).filter(Boolean)
-            )
-          );
-
-          return (
-            <div className="flex items-center gap-3.5 min-w-[210px]">
-              <ProductThumbnail
-                imageUrl={prod.imageUrl}
-                name={prod.name}
-                size="sm"
-              />
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <p className="font-bold text-[#1C342C] leading-snug">
-                    {prod.name}
-                  </p>
-                  {isPendingCost && (
-                    <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold">
-                      Modal Belum Diatur
-                    </span>
-                  )}
-                  {prod.hasVariants && variantNames.length > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-[10px] font-bold">
-                      {variantNames.length} Varian
-                    </span>
-                  )}
-                  {isInactive && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#EFEFE8] border border-[#D4DDD1] text-[#526B65] text-[10px] font-bold">
-                      Nonaktif
-                    </span>
-                  )}
-                </div>
-                {prod.parentUnitConfig && (
-                  <p className="text-xs text-[#6F866C] mt-0.5">
-                    Kulakan: {prod.parentUnitConfig.parentUnitName} (
-                    {prod.parentUnitConfig.containedQtyPerParent}{' '}
-                    {prod.parentUnitConfig.containedUnitLabel})
-                  </p>
-                )}
-              </div>
-            </div>
-          );
-        },
+        renderCell: (prod) => (
+          <div className="flex items-center gap-3.5 min-w-[200px]">
+            <ProductThumbnail
+              imageUrl={prod.imageUrl}
+              name={prod.name}
+              size="sm"
+            />
+            <p className="font-bold text-[#1C342C] leading-snug">
+              {prod.name}
+            </p>
+          </div>
+        ),
       },
       {
         id: 'category',
@@ -101,10 +65,52 @@ export const ProductTable = memo(function ProductTable({
         ),
       },
       {
+        id: 'parentUnit',
+        header: 'Satuan Kulakan',
+        headerClassName: 'py-3.5 px-4 whitespace-nowrap',
+        cellClassName: 'py-3.5 px-4 whitespace-nowrap',
+        renderCell: (prod) =>
+          prod.parentUnitConfig ? (
+            <div>
+              <p className="text-xs font-bold text-[#1C342C]">
+                {prod.parentUnitConfig.parentUnitName}
+              </p>
+              <p className="text-[11px] text-[#6F866C] tabular-nums">
+                {prod.parentUnitConfig.containedQtyPerParent}{' '}
+                {prod.parentUnitConfig.containedUnitLabel}
+              </p>
+            </div>
+          ) : (
+            <span className="text-xs text-[#6F866C]">-</span>
+          ),
+      },
+      {
+        id: 'variants',
+        header: 'Jumlah Varian',
+        align: 'center',
+        headerClassName: 'py-3.5 px-4 whitespace-nowrap',
+        cellClassName: 'py-3.5 px-4 whitespace-nowrap',
+        renderCell: (prod) => {
+          const variantNames = Array.from(
+            new Set(
+              (prod.variants ?? []).map((v) => v.variantName).filter(Boolean)
+            )
+          );
+          if (!prod.hasVariants || variantNames.length === 0) {
+            return <span className="text-xs text-[#6F866C]">-</span>;
+          }
+          return (
+            <span className="inline-flex px-2.5 py-0.5 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-xs font-bold tabular-nums">
+              {variantNames.length} Varian
+            </span>
+          );
+        },
+      },
+      {
         id: 'price',
         header: 'Harga Jual Utama',
         align: 'right',
-        headerClassName: 'py-3.5 px-4',
+        headerClassName: 'py-3.5 px-4 whitespace-nowrap',
         cellClassName: 'py-3.5 px-4 tabular-nums whitespace-nowrap',
         renderCell: (prod) => {
           const primaryUnit = getPrimaryDisplayUnit(prod);
@@ -131,7 +137,7 @@ export const ProductTable = memo(function ProductTable({
       {
         id: 'stock',
         header: 'Total Stok Gabungan',
-        headerClassName: 'py-3.5 px-4',
+        headerClassName: 'py-3.5 px-4 whitespace-nowrap',
         cellClassName: 'py-3.5 px-4 whitespace-nowrap',
         renderCell: (prod) => {
           const totalBase = getTotalStockAllBranches(prod);
@@ -144,6 +150,34 @@ export const ProductTable = memo(function ProductTable({
                 Gabungan 3 cabang
               </p>
             </>
+          );
+        },
+      },
+      {
+        id: 'status',
+        header: 'Status',
+        align: 'right',
+        headerClassName: 'py-3.5 px-4',
+        cellClassName: 'py-3.5 px-4 whitespace-nowrap',
+        renderCell: (prod) => {
+          if (prod.isActive === false) {
+            return (
+              <span className="inline-flex px-2.5 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-700 text-[11px] font-bold">
+                Non Aktif
+              </span>
+            );
+          }
+          if (prod.costStatus === 'pending') {
+            return (
+              <span className="inline-flex px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-bold">
+                Modal Belum Diatur
+              </span>
+            );
+          }
+          return (
+            <span className="inline-flex px-2.5 py-0.5 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-[11px] font-bold">
+              Aktif
+            </span>
           );
         },
       },
