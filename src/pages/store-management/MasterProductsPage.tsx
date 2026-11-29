@@ -21,6 +21,7 @@ export function MasterProductsPage() {
     products,
     categories,
     suppliers,
+    supplierCompanies,
     toggleProductActive,
     openConfirmDialog,
     showToast,
@@ -199,6 +200,7 @@ export function MasterProductsPage() {
       <ProductTable
         products={filteredProducts}
         suppliers={suppliers}
+        supplierCompanies={supplierCompanies}
         selectedProductId={detailProductId}
         selectedProduct={detailProduct}
         onSelectProduct={setDetailProductId}

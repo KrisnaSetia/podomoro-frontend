@@ -96,14 +96,14 @@ export function ProductFormModal({
 }: ProductFormModalProps) {
   const {
     categories,
-    suppliers,
+    supplierCompanies,
     addCategory,
     addProduct,
     updateProduct,
     showToast,
   } = useStore();
 
-  const defaultSupplierId = suppliers[0]?.id ?? 'sup-indofood';
+  const defaultSupplierId = supplierCompanies[0]?.id ?? 'sup-indofood';
   const initial = useMemo(
     () =>
       buildInitial4SectionState(editingProduct, categories, defaultSupplierId),
@@ -663,9 +663,9 @@ export function ProductFormModal({
                       onChange={(e) => setSupplierId(e.target.value)}
                       className="w-full min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C]"
                     >
-                      {suppliers.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.companyName}
+                      {supplierCompanies.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
                         </option>
                       ))}
                     </select>

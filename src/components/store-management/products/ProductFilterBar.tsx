@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react';
-import type { ProductCategory } from '@/src/types/pos';
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
+import type { ProductCategory } from "@/src/types/pos";
 
-export type ProductStatusFilter = 'active' | 'inactive' | 'pending_cost';
+export type ProductStatusFilter = "active" | "inactive" | "pending_cost";
 
 const STATUS_FILTER_OPTIONS: {
   id: ProductStatusFilter;
@@ -11,22 +11,22 @@ const STATUS_FILTER_OPTIONS: {
   chipClass: string;
 }[] = [
   {
-    id: 'active',
-    label: 'Aktif',
-    dotClass: 'bg-[#506F57]',
-    chipClass: 'bg-[#EAF3E7] border-[#A9CD9E] text-[#1C342C]',
+    id: "active",
+    label: "Aktif",
+    dotClass: "bg-[#506F57]",
+    chipClass: "bg-[#EAF3E7] border-[#A9CD9E] text-[#1C342C]",
   },
   {
-    id: 'inactive',
-    label: 'Non Aktif',
-    dotClass: 'bg-red-600',
-    chipClass: 'bg-red-50 border-red-200 text-red-700',
+    id: "inactive",
+    label: "Non Aktif",
+    dotClass: "bg-red-600",
+    chipClass: "bg-red-50 border-red-200 text-red-700",
   },
   {
-    id: 'pending_cost',
-    label: 'Modal Belum Diatur',
-    dotClass: 'bg-amber-500',
-    chipClass: 'bg-amber-50 border-amber-300 text-amber-900',
+    id: "pending_cost",
+    label: "Modal Belum Diatur",
+    dotClass: "bg-amber-500",
+    chipClass: "bg-amber-50 border-amber-300 text-amber-900",
   },
 ];
 
@@ -56,14 +56,14 @@ export function ProductFilterBar({
   onResetFilters,
 }: ProductFilterBarProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [categorySearch, setCategorySearch] = useState('');
+  const [categorySearch, setCategorySearch] = useState("");
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
   const activeFilterCount = selectedCategories.length + selectedStatuses.length;
 
   useEffect(() => {
     if (!isOpen) {
-      setCategorySearch('');
+      setCategorySearch("");
       return;
     }
 
@@ -77,16 +77,16 @@ export function ProductFilterBar({
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === "Escape") {
         setIsOpen(false);
       }
     };
 
-    document.addEventListener('mousedown', handleMouseDown);
-    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener("mousedown", handleMouseDown);
+    window.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handleMouseDown);
-      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener("mousedown", handleMouseDown);
+      window.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen]);
 
@@ -115,7 +115,7 @@ export function ProductFilterBar({
           {search && (
             <button
               type="button"
-              onClick={() => onSearchChange('')}
+              onClick={() => onSearchChange("")}
               aria-label="Hapus pencarian barang"
               className="w-8 h-8 rounded-lg text-[#526B65] hover:bg-[#EFEFE8] flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
             >
@@ -133,8 +133,8 @@ export function ProductFilterBar({
             aria-haspopup="dialog"
             className={`min-h-[44px] px-4 rounded-xl border text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-colors ${
               activeFilterCount > 0 || isOpen
-                ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
-                : 'bg-[#FCFBF8] border-[#D4DDD1] text-[#1C342C] hover:bg-[#EAF3E7]'
+                ? "bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]"
+                : "bg-[#FCFBF8] border-[#D4DDD1] text-[#1C342C] hover:bg-[#EAF3E7]"
             }`}
           >
             <SlidersHorizontal className="w-4 h-4 shrink-0" />
@@ -146,7 +146,7 @@ export function ProductFilterBar({
             )}
             <ChevronDown
               className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
-                isOpen ? 'rotate-180' : ''
+                isOpen ? "rotate-180" : ""
               }`}
             />
           </button>
@@ -190,19 +190,21 @@ export function ProductFilterBar({
                           aria-pressed={checked}
                           className={`w-full px-2.5 py-2 rounded-xl text-left text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                             checked
-                              ? 'bg-[#EAF3E7]/85 text-[#1C342C]'
-                              : 'hover:bg-[#F6F5F0] text-[#435B4D]'
+                              ? "bg-[#EAF3E7]/85 text-[#1C342C]"
+                              : "hover:bg-[#F6F5F0] text-[#435B4D]"
                           }`}
                         >
                           <span className="inline-flex items-center gap-2 min-w-0">
                             <span
                               className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
                                 checked
-                                  ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
-                                  : 'bg-[#FFFFFF] border-[#C9D3C5]'
+                                  ? "bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]"
+                                  : "bg-[#FFFFFF] border-[#C9D3C5]"
                               }`}
                             >
-                              {checked && <Check className="w-3 h-3" strokeWidth={3} />}
+                              {checked && (
+                                <Check className="w-3 h-3" strokeWidth={3} />
+                              )}
                             </span>
                             <span
                               className={`w-2 h-2 rounded-full shrink-0 ${opt.dotClass}`}
@@ -250,18 +252,20 @@ export function ProductFilterBar({
                             aria-pressed={checked}
                             className={`w-full px-2.5 py-2 rounded-xl text-left text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors ${
                               checked
-                                ? 'bg-[#EAF3E7]/85 text-[#1C342C]'
-                                : 'hover:bg-[#F6F5F0] text-[#435B4D]'
+                                ? "bg-[#EAF3E7]/85 text-[#1C342C]"
+                                : "hover:bg-[#F6F5F0] text-[#435B4D]"
                             }`}
                           >
                             <span
                               className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
                                 checked
-                                  ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
-                                  : 'bg-[#FFFFFF] border-[#C9D3C5]'
+                                  ? "bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]"
+                                  : "bg-[#FFFFFF] border-[#C9D3C5]"
                               }`}
                             >
-                              {checked && <Check className="w-3 h-3" strokeWidth={3} />}
+                              {checked && (
+                                <Check className="w-3 h-3" strokeWidth={3} />
+                              )}
                             </span>
                             <span className="truncate">{cat}</span>
                           </button>
@@ -275,16 +279,9 @@ export function ProductFilterBar({
               {/* Popover Footer */}
               <div className="px-4 py-2.5 bg-[#F6F5F0] border-t border-[#DFE5DC] flex items-center justify-between gap-2">
                 <span className="text-[11px] text-[#526B65] tabular-nums">
-                  Menampilkan <strong>{filteredProductCount}</strong> dari{' '}
+                  Menampilkan <strong>{filteredProductCount}</strong> dari{" "}
                   {totalProductCount} barang
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setIsOpen(false)}
-                  className="min-h-[32px] px-3 rounded-lg bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-xs font-bold cursor-pointer transition-colors"
-                >
-                  Selesai
-                </button>
               </div>
             </div>
           )}

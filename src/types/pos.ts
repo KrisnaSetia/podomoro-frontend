@@ -265,8 +265,14 @@ export interface StockTransfer {
   note?: string;
 }
 
+export interface SupplierCompany {
+  id: string;
+  name: string;
+}
+
 export interface Supplier {
   id: string;
+  companyId?: string;
   companyName: string;
   salesName: string;
   whatsapp: string;

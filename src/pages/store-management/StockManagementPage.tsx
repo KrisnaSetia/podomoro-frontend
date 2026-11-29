@@ -40,6 +40,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
   const {
     products,
     suppliers,
+    supplierCompanies,
     stockMovements,
     receiveGoods,
     updateProductUnitPrices,
@@ -131,7 +132,10 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
     const list: LowStockAlertItem[] = [];
 
     for (const prod of products) {
-      const sup = suppliers.find((s) => s.id === prod.supplierId);
+      const comp = supplierCompanies.find((c) => c.id === prod.supplierId);
+      const sup = suppliers.find(
+        (s) => (s.companyId ?? s.id) === prod.supplierId
+      );
       for (const b of BRANCHES) {
         if ((prod.stockByBranch[b.id] ?? 0) <= prod.minStockBase) {
           list.push({
@@ -139,15 +143,15 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
             productName: prod.name,
             branchId: b.id,
             stockText: formatMultiUnitStock(prod, b.id),
-            supplierName: sup?.companyName ?? 'Supplier Utama',
+            supplierName: comp?.name ?? sup?.companyName ?? 'Supplier Utama',
             salesName: sup?.salesName ?? 'Tim Sales',
-            whatsapp: sup?.whatsapp ?? '+62 812-0000-0000',
+            whatsapp: sup?.whatsapp || '+62 812-0000-0000',
           });
         }
       }
     }
     return list;
-  }, [products, suppliers]);
+  }, [products, suppliers, supplierCompanies]);
 
   const filteredOverviewProducts = useMemo(
     () => products.filter((prod) => matchesSearch(prod, deferredOverviewSearch)),
@@ -286,12 +290,14 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
       );
       return;
     }
-    const sup = suppliers.find((s) => s.id === rcvSupplierId);
+    const comp = supplierCompanies.find((c) => c.id === rcvSupplierId);
+    const sup = suppliers.find((s) => (s.companyId ?? s.id) === rcvSupplierId);
+    const supplierDisplayName = comp?.name ?? sup?.companyName ?? 'Supplier';
     const branchName = getBranchById(rcvBranchId).name;
 
     openConfirmDialog({
       title: 'Konfirmasi Posting Penerimaan Barang',
-      message: `Posting penerimaan ${parsedRcvQty} ${rcvUnit.label} ${rcvProduct.name} dari ${sup?.companyName ?? 'Supplier'} ke ${branchName}? Stok cabang dan HPP Moving Average akan langsung diperbarui.`,
+      message: `Posting penerimaan ${parsedRcvQty} ${rcvUnit.label} ${rcvProduct.name} dari ${supplierDisplayName} ke ${branchName}? Stok cabang dan HPP Moving Average akan langsung diperbarui.`,
       confirmLabel: 'Ya, Posting Penerimaan',
       cancelLabel: 'Batal',
       tone: 'primary',
@@ -299,7 +305,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
         const res = receiveGoods({
           branchId: rcvBranchId,
           productId: rcvProduct.id,
-          supplierName: sup?.companyName ?? 'Supplier',
+          supplierName: supplierDisplayName,
           unitId: rcvUnit.id,
           qtyInUnit: parsedRcvQty,
           purchasePricePerUnit: parsedRcvPrice,
@@ -526,7 +532,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
       {subTab === 'receive' && rcvProduct && rcvUnit && (
         <StockReceiveForm
           products={products}
-          suppliers={suppliers}
+          supplierCompanies={supplierCompanies}
           receiveUnits={receiveUnits}
           rcvBranchId={rcvBranchId}
           rcvSupplierId={rcvSupplierId}

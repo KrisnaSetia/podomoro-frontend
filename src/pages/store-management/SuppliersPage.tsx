@@ -1,23 +1,40 @@
-import { useMemo, useState } from 'react';
-import { Building2, Plus, Search, X } from 'lucide-react';
+import { useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { Plus, Search, X } from 'lucide-react';
 import { AddSupplierModal } from '@/src/components/modal/store-management/AddSupplierModal';
-import { WhatsAppPreviewModal } from '@/src/components/modal/store-management/WhatsAppPreviewModal';
-import { SupplierCard } from '@/src/components/store-management/suppliers/SupplierCard';
+import { SupplierTable } from '@/src/components/store-management/suppliers/SupplierTable';
 import { useStore } from '@/src/context/StoreContext';
 import type { Supplier } from '@/src/types/pos';
 
 export function SuppliersPage() {
-  const { suppliers, products } = useStore();
+  const { suppliers, products, deleteSupplier, openConfirmDialog, showToast } =
+    useStore();
+
   const [searchQuery, setSearchQuery] = useState('');
-  const [showAddModal, setShowAddModal] = useState(false);
+  const deferredSearch = useDeferredValue(searchQuery);
+  const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(
+    null
+  );
+  const [showSupplierModal, setShowSupplierModal] = useState(false);
+  const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+
+  const selectedSupplier = useMemo(
+    () =>
+      selectedSupplierId
+        ? suppliers.find((s) => s.id === selectedSupplierId) ?? null
+        : null,
+    [suppliers, selectedSupplierId]
+  );
 
   const filteredSuppliers = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     if (!q) return suppliers;
     const digitsQuery = q.replace(/\D/g, '');
 
     return suppliers.filter((sup) => {
-      const suppliedProducts = products.filter((p) => p.supplierId === sup.id);
+      const companyKey = sup.companyId ?? sup.id;
+      const suppliedProducts = products.filter(
+        (p) => p.supplierId === companyKey
+      );
       const matchesSupplier =
         sup.companyName.toLowerCase().includes(q) ||
         sup.salesName.toLowerCase().includes(q) ||
@@ -25,8 +42,7 @@ export function SuppliersPage() {
         (digitsQuery.length > 0 &&
           sup.whatsapp.replace(/\D/g, '').includes(digitsQuery)) ||
         sup.visitDays.toLowerCase().includes(q) ||
-        (sup.notes?.toLowerCase().includes(q) ?? false) ||
-        sup.categories.some((cat) => cat.toLowerCase().includes(q));
+        (sup.notes?.toLowerCase().includes(q) ?? false);
 
       if (matchesSupplier) return true;
 
@@ -37,31 +53,44 @@ export function SuppliersPage() {
           p.category.toLowerCase().includes(q)
       );
     });
-  }, [suppliers, products, searchQuery]);
+  }, [suppliers, products, deferredSearch]);
 
-  const [waTarget, setWaTarget] = useState<{
-    supplier: Supplier;
-    message: string;
-  } | null>(null);
+  const handleSearchChange = useCallback((next: string) => {
+    setSearchQuery(next);
+    setSelectedSupplierId(null);
+  }, []);
 
-  const handleOpenWhatsApp = (supplier: Supplier) => {
-    const suppliedProducts = products.filter((p) => p.supplierId === supplier.id);
-    const lowStockNames = suppliedProducts
-      .filter(
-        (p) =>
-          p.stockByBranch.C1 <= p.minStockBase ||
-          p.stockByBranch.C2 <= p.minStockBase ||
-          p.stockByBranch.C3 <= p.minStockBase
-      )
-      .map((p) => `- ${p.name}`);
+  const handleOpenAddModal = useCallback(() => {
+    setEditingSupplier(null);
+    setShowSupplierModal(true);
+  }, []);
 
-    const draft =
-      lowStockNames.length > 0
-        ? `Halo Pak/Bu ${supplier.salesName} (${supplier.companyName}),\n\nDari PODOMORO TK. Mohon info harga & jadwal kirim untuk restok barang berikut yang mulai menipis:\n${lowStockNames.join('\n')}\n\nTerima kasih.`
-        : `Halo Pak/Bu ${supplier.salesName} (${supplier.companyName}),\n\nDari PODOMORO TK. Apakah jadwal kunjungan ${supplier.visitDays} minggu ini jadi? Kami berencana order stok grosir. Terima kasih.`;
+  const handleOpenEditModal = useCallback((supplier: Supplier) => {
+    setEditingSupplier(supplier);
+    setShowSupplierModal(true);
+  }, []);
 
-    setWaTarget({ supplier, message: draft });
-  };
+  const handleDeleteSupplier = useCallback(
+    (supplier: Supplier) => {
+      openConfirmDialog({
+        title: 'Hapus Data Supplier / Sales?',
+        message: `Kontak sales "${supplier.salesName}" dari ${supplier.companyName} akan dihapus dari daftar supplier. Data perusahaan di Master Barang tetap aman.`,
+        confirmLabel: 'Ya, Hapus',
+        cancelLabel: 'Batal',
+        tone: 'danger',
+        onConfirm: () => {
+          deleteSupplier(supplier.id);
+          setSelectedSupplierId(null);
+          showToast(
+            'success',
+            `Data sales "${supplier.salesName}" (${supplier.companyName}) telah dihapus.`,
+            'Supplier Dihapus'
+          );
+        },
+      });
+    },
+    [deleteSupplier, openConfirmDialog, showToast]
+  );
 
   return (
     <div className="space-y-5">
@@ -71,14 +100,15 @@ export function SuppliersPage() {
             Supplier &amp; Tim Sales
           </h1>
           <p className="text-sm text-[#526B65] mt-0.5">
-            Daftar distributor grosir, jadwal kunjungan kanvas, produk pasokan, dan akses cepat WhatsApp
+            Daftar distributor grosir &amp; kontak sales — klik baris untuk
+            melihat jadwal kunjungan, barang pasokan, dan ubah data
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => setShowAddModal(true)}
-          className="min-h-[44px] px-4 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+          onClick={handleOpenAddModal}
+          className="min-h-[44px] px-4 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-colors"
         >
           <Plus className="w-4 h-4" />
           <span>Tambah Supplier</span>
@@ -94,14 +124,14 @@ export function SuppliersPage() {
         <input
           type="text"
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Cari nama supplier, nama sales, nomor HP, hari kunjungan, atau nama barang yang dipasok..."
+          onChange={(e) => handleSearchChange(e.target.value)}
+          placeholder="Cari nama sales, nama perusahaan, nomor WhatsApp, hari kunjungan, atau barang pasokan..."
           className="w-full min-h-[46px] pl-11 pr-11 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] placeholder:text-[#6F866C]/80 focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57] transition-colors"
         />
         {searchQuery && (
           <button
             type="button"
-            onClick={() => setSearchQuery('')}
+            onClick={() => handleSearchChange('')}
             aria-label="Hapus pencarian supplier"
             className="w-9 h-9 rounded-lg text-[#526B65] hover:bg-[#EFEFE8] flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
           >
@@ -110,51 +140,24 @@ export function SuppliersPage() {
         )}
       </div>
 
-      {filteredSuppliers.length === 0 ? (
-        <div className="bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] p-12 text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-[#EFEFE8] border border-[#DFE5DC] text-[#6F866C] flex items-center justify-center mx-auto">
-            <Building2 className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-sm font-bold text-[#1C342C]">
-              Tidak ada supplier yang cocok dengan &ldquo;{searchQuery.trim()}&rdquo;
-            </p>
-            <p className="text-xs text-[#6F866C] mt-1">
-              Coba kata kunci lain seperti nama PT/CV, nama sales, hari kunjungan, atau nama barang yang dipasok.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSearchQuery('')}
-            className="min-h-[42px] px-4 rounded-xl border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C] text-xs font-bold cursor-pointer"
-          >
-            Tampilkan Semua Supplier ({suppliers.length})
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {filteredSuppliers.map((sup) => (
-            <SupplierCard
-              key={sup.id}
-              supplier={sup}
-              suppliedProducts={products.filter((p) => p.supplierId === sup.id)}
-              onChatWhatsApp={handleOpenWhatsApp}
-            />
-          ))}
-        </div>
-      )}
+      <SupplierTable
+        suppliers={filteredSuppliers}
+        products={products}
+        selectedSupplierId={selectedSupplierId}
+        selectedSupplier={selectedSupplier}
+        searchQuery={searchQuery}
+        onSelectSupplier={setSelectedSupplierId}
+        onEditSupplier={handleOpenEditModal}
+        onDeleteSupplier={handleDeleteSupplier}
+      />
 
-      {showAddModal && (
-        <AddSupplierModal onClose={() => setShowAddModal(false)} />
-      )}
-
-      {waTarget && (
-        <WhatsAppPreviewModal
-          recipientName={waTarget.supplier.salesName}
-          companyName={waTarget.supplier.companyName}
-          phoneNumber={waTarget.supplier.whatsapp}
-          initialMessage={waTarget.message}
-          onClose={() => setWaTarget(null)}
+      {showSupplierModal && (
+        <AddSupplierModal
+          editingSupplier={editingSupplier}
+          onClose={() => {
+            setShowSupplierModal(false);
+            setEditingSupplier(null);
+          }}
         />
       )}
     </div>

@@ -11,6 +11,7 @@ import type {
   StockMovement,
   StockTransfer,
   Supplier,
+  SupplierCompany,
   Transaction,
 } from '../types/pos';
 import type { BranchId } from '../types/auth';
@@ -110,9 +111,21 @@ export const PACKAGING_PRESETS: PackagingPreset[] = [
   },
 ];
 
+export const INITIAL_SUPPLIER_COMPANIES: SupplierCompany[] = [
+  { id: 'sup-wings', name: 'PT. Sayap Mas Utama (Wings Distribusi)' },
+  { id: 'sup-indofood', name: 'PT. Indomarco Adi Prima (Indofood)' },
+  { id: 'sup-djarum', name: 'PT. Djarum Distribusi Bekasi' },
+  { id: 'sup-pangan', name: 'CV. Berkah Pangan Karawang' },
+  { id: 'sup-bumbu', name: 'CV. Rasa Nusantara Bekasi' },
+  { id: 'comp-unilever', name: 'PT. Unilever Indonesia Distribusi' },
+  { id: 'comp-mayora', name: 'PT. Mayora Indah Tbk' },
+  { id: 'comp-sosro', name: 'PT. Sinar Sosro Bekasi' },
+];
+
 export const INITIAL_SUPPLIERS: Supplier[] = [
   {
     id: 'sup-wings',
+    companyId: 'sup-wings',
     companyName: 'PT. Sayap Mas Utama (Wings Distribusi)',
     salesName: 'Dedi Kurniawan',
     whatsapp: '+62 812-7740-1122',
@@ -122,6 +135,7 @@ export const INITIAL_SUPPLIERS: Supplier[] = [
   },
   {
     id: 'sup-indofood',
+    companyId: 'sup-indofood',
     companyName: 'PT. Indomarco Adi Prima (Indofood)',
     salesName: 'Rina Kusuma',
     whatsapp: '+62 813-8821-4409',
@@ -131,6 +145,7 @@ export const INITIAL_SUPPLIERS: Supplier[] = [
   },
   {
     id: 'sup-djarum',
+    companyId: 'sup-djarum',
     companyName: 'PT. Djarum Distribusi Bekasi',
     salesName: 'Hendra Wijaya',
     whatsapp: '+62 811-9055-3310',
@@ -140,6 +155,7 @@ export const INITIAL_SUPPLIERS: Supplier[] = [
   },
   {
     id: 'sup-pangan',
+    companyId: 'sup-pangan',
     companyName: 'CV. Berkah Pangan Karawang',
     salesName: 'Ujang Suryana',
     whatsapp: '+62 857-2201-9980',
@@ -149,6 +165,7 @@ export const INITIAL_SUPPLIERS: Supplier[] = [
   },
   {
     id: 'sup-bumbu',
+    companyId: 'sup-bumbu',
     companyName: 'CV. Rasa Nusantara Bekasi',
     salesName: 'Taufik Hidayat',
     whatsapp: '+62 819-4432-7781',

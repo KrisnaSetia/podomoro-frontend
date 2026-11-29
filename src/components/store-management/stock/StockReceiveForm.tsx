@@ -5,7 +5,7 @@ import type {
   MarginWarningItem,
   Product,
   ProductUnit,
-  Supplier,
+  SupplierCompany,
 } from '@/src/types/pos';
 import { formatCostRupiah, formatRupiah } from '@/src/utils/posHelpers';
 
@@ -21,7 +21,7 @@ interface MovingAveragePreview {
 
 interface StockReceiveFormProps {
   products: Product[];
-  suppliers: Supplier[];
+  supplierCompanies: SupplierCompany[];
   receiveUnits: ProductUnit[];
   rcvBranchId: BranchId;
   rcvSupplierId: string;
@@ -51,7 +51,7 @@ interface StockReceiveFormProps {
 
 export function StockReceiveForm({
   products,
-  suppliers,
+  supplierCompanies,
   receiveUnits,
   rcvBranchId,
   rcvSupplierId,
@@ -125,9 +125,9 @@ export function StockReceiveForm({
               onChange={(e) => onSupplierChange(e.target.value)}
               className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
             >
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.companyName}
+              {supplierCompanies.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
                 </option>
               ))}
             </select>
