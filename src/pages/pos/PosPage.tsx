@@ -538,7 +538,8 @@ export function PosPage({
       'success',
       result.bannerLabel
         ? `Revisi nota ${result.transaction.receiptNumber} berhasil disimpan.`
-        : `Transaksi ${result.transaction.receiptNumber} berhasil dibayar.`
+        : `Transaksi ${result.transaction.receiptNumber} berhasil dibayar.`,
+      result.bannerLabel ? 'Revisi Nota Berhasil' : 'Transaksi Berhasil'
     );
   };
 
@@ -562,7 +563,8 @@ export function PosPage({
       'success',
       res.isFullVoid
         ? `Nota ${res.receiptNumber} berhasil di-Void, ${stockMsg}`
-        : `Retur ${res.returnedCount} item diproses, ${stockMsg}`
+        : `Retur ${res.returnedCount} item diproses, ${stockMsg}`,
+      res.isFullVoid ? 'Nota Di-Void' : 'Retur Berhasil'
     );
   };
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import {
   ArrowDownToLine,
   Bell,
@@ -10,7 +10,6 @@ import {
   type LowStockAlertItem,
 } from '@/src/components/modal/store-management/LowStockAlarmModal';
 import { WhatsAppPreviewModal } from '@/src/components/modal/store-management/WhatsAppPreviewModal';
-import { StockMovementHistoryCard } from '@/src/components/store-management/stock/StockMovementHistoryCard';
 import {
   getOpnameUnitsForProduct,
   StockOpnameSection,
@@ -51,9 +50,8 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
 
   const [subTab, setSubTab] = useState<SubTab>('overview');
   const [overviewSearch, setOverviewSearch] = useState('');
-  const [selectedProductId, setSelectedProductId] = useState<string>(
-    products[0]?.id ?? ''
-  );
+  const deferredOverviewSearch = useDeferredValue(overviewSearch);
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [ledgerBranchFilter, setLedgerBranchFilter] = useState<'ALL' | BranchId>('ALL');
 
   // Penerimaan Barang state
@@ -92,6 +90,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
   const [opnameMode, setOpnameMode] = useState<'opname' | 'saldo_awal'>('opname');
   const [opnameBranchId, setOpnameBranchId] = useState<BranchId>('C1');
   const [opnameSearch, setOpnameSearch] = useState('');
+  const deferredOpnameSearch = useDeferredValue(opnameSearch);
   const [opnameMultiValues, setOpnameMultiValues] = useState<
     Record<string, Record<string, string>>
   >({});
@@ -151,22 +150,23 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
   }, [products, suppliers]);
 
   const filteredOverviewProducts = useMemo(
-    () => products.filter((prod) => matchesSearch(prod, overviewSearch)),
-    [products, overviewSearch]
+    () => products.filter((prod) => matchesSearch(prod, deferredOverviewSearch)),
+    [products, deferredOverviewSearch]
   );
 
   const filteredOpnameProducts = useMemo(
-    () => products.filter((prod) => matchesSearch(prod, opnameSearch)),
-    [products, opnameSearch]
+    () => products.filter((prod) => matchesSearch(prod, deferredOpnameSearch)),
+    [products, deferredOpnameSearch]
   );
 
-  // Selected product & ledger for Kartu Stok
-  const selectedProduct =
-    filteredOverviewProducts.find((p) => p.id === selectedProductId) ??
-    filteredOverviewProducts[0] ??
-    products.find((p) => p.id === selectedProductId) ??
-    products[0] ??
-    null;
+  // Selected product & ledger for Kartu Stok (stays closed until clicked; stays open if filtered out)
+  const selectedProduct = useMemo(
+    () =>
+      selectedProductId
+        ? products.find((p) => p.id === selectedProductId) ?? null
+        : null,
+    [products, selectedProductId]
+  );
 
   const productMovements = useMemo(() => {
     if (!selectedProduct) return [];
@@ -507,22 +507,20 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
       </div>
 
       {subTab === 'overview' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-          <StockOverviewTable
-            products={filteredOverviewProducts}
-            selectedProductId={selectedProduct?.id}
-            searchQuery={overviewSearch}
-            onSearchChange={setOverviewSearch}
-            onSelectProduct={setSelectedProductId}
-          />
-
-          <StockMovementHistoryCard
-            selectedProduct={selectedProduct}
-            movements={productMovements}
-            ledgerBranchFilter={ledgerBranchFilter}
-            onChangeBranchFilter={setLedgerBranchFilter}
-          />
-        </div>
+        <StockOverviewTable
+          products={filteredOverviewProducts}
+          selectedProductId={selectedProductId}
+          selectedProduct={selectedProduct}
+          movements={productMovements}
+          ledgerBranchFilter={ledgerBranchFilter}
+          searchQuery={overviewSearch}
+          onSearchChange={(q) => {
+            setOverviewSearch(q);
+            setSelectedProductId(null);
+          }}
+          onSelectProduct={setSelectedProductId}
+          onChangeBranchFilter={setLedgerBranchFilter}
+        />
       )}
 
       {subTab === 'receive' && rcvProduct && rcvUnit && (

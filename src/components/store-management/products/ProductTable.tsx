@@ -1,7 +1,12 @@
-import { memo } from 'react';
-import { Eye } from 'lucide-react';
+import { memo, useMemo } from 'react';
+import { Pencil, Power } from 'lucide-react';
+import {
+  DataTable,
+  type DataTableColumn,
+} from '@/src/components/DataTable';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
-import type { Product } from '@/src/types/pos';
+import { ProductDetailPanelContent } from '@/src/components/store-management/products/ProductDetailPanelContent';
+import type { Product, Supplier } from '@/src/types/pos';
 import {
   formatRupiah,
   formatStockBaseWithUnits,
@@ -11,142 +16,234 @@ import {
 
 interface ProductTableProps {
   products: Product[];
-  onSelectDetail: (productId: string) => void;
+  suppliers: Supplier[];
+  selectedProductId: string | null;
+  selectedProduct: Product | null;
+  onSelectProduct: (productId: string | null) => void;
+  onToggleActive: (product: Product) => void;
+  onEdit: (product: Product) => void;
 }
 
-export const ProductTable = memo(function ProductTable({ products, onSelectDetail }: ProductTableProps) {
-  return (
-    <div className="bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] overflow-hidden shadow-[0_8px_24px_-14px_rgba(28,52,44,0.1)]">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-[#F6F5F0] border-b border-[#DFE5DC] text-[11px] font-bold uppercase tracking-wider text-[#526B65]">
-              <th className="py-3.5 px-5">Produk</th>
-              <th className="py-3.5 px-4">Kategori</th>
-              <th className="py-3.5 px-4 text-right">Harga Jual Utama</th>
-              <th className="py-3.5 px-4">Total Stok Gabungan</th>
-              <th className="py-3.5 px-5 text-right">Detail</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#ECEFE9] text-sm">
-            {products.map((prod) => {
-              const primaryUnit = getPrimaryDisplayUnit(prod);
-              const totalBase = getTotalStockAllBranches(prod);
-              const isInactive = prod.isActive === false;
-              const isPendingCost = prod.costStatus === 'pending';
-              const variantNames = Array.from(
-                new Set((prod.variants ?? []).map((v) => v.variantName).filter(Boolean))
-              );
+export const ProductTable = memo(function ProductTable({
+  products,
+  suppliers,
+  selectedProductId,
+  selectedProduct,
+  onSelectProduct,
+  onToggleActive,
+  onEdit,
+}: ProductTableProps) {
+  const columns = useMemo<DataTableColumn<Product>[]>(
+    () => [
+      {
+        id: 'product',
+        header: 'Produk',
+        headerClassName: 'py-3.5 px-5',
+        cellClassName: 'py-3.5 px-5',
+        renderCell: (prod) => {
+          const isInactive = prod.isActive === false;
+          const isPendingCost = prod.costStatus === 'pending';
+          const variantNames = Array.from(
+            new Set(
+              (prod.variants ?? []).map((v) => v.variantName).filter(Boolean)
+            )
+          );
 
-              return (
-                <tr
-                  key={prod.id}
-                  onClick={() => onSelectDetail(prod.id)}
-                  className={`hover:bg-[#EAF3E7]/45 transition-colors cursor-pointer ${
-                    isInactive ? 'opacity-60' : ''
-                  }`}
-                >
-                  <td className="py-3.5 px-5">
-                    <div className="flex items-center gap-3.5 min-w-[230px]">
-                      <ProductThumbnail
-                        imageUrl={prod.imageUrl}
-                        name={prod.name}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="font-bold text-[#1C342C] leading-snug">
-                            {prod.name}
-                          </p>
-                          {isPendingCost && (
-                            <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold">
-                              Modal Belum Diatur
-                            </span>
-                          )}
-                          {prod.hasVariants && variantNames.length > 0 && (
-                            <span className="px-2 py-0.5 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-[10px] font-bold">
-                              {variantNames.length} Varian
-                            </span>
-                          )}
-                          {isInactive && (
-                            <span className="px-2 py-0.5 rounded-full bg-[#EFEFE8] border border-[#D4DDD1] text-[#526B65] text-[10px] font-bold">
-                              Nonaktif
-                            </span>
-                          )}
-                        </div>
-                        {prod.parentUnitConfig && (
-                          <p className="text-xs text-[#6F866C] mt-0.5">
-                            Kulakan: {prod.parentUnitConfig.parentUnitName} (
-                            {prod.parentUnitConfig.containedQtyPerParent}{' '}
-                            {prod.parentUnitConfig.containedUnitLabel})
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-
-                  <td className="py-3.5 px-4 whitespace-nowrap">
-                    <span className="px-2.5 py-1 rounded-lg bg-[#EFEFE8] text-[#435B4D] text-xs font-semibold">
-                      {prod.category}
+          return (
+            <div className="flex items-center gap-3.5 min-w-[210px]">
+              <ProductThumbnail
+                imageUrl={prod.imageUrl}
+                name={prod.name}
+                size="sm"
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <p className="font-bold text-[#1C342C] leading-snug">
+                    {prod.name}
+                  </p>
+                  {isPendingCost && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold">
+                      Modal Belum Diatur
                     </span>
-                  </td>
+                  )}
+                  {prod.hasVariants && variantNames.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-[10px] font-bold">
+                      {variantNames.length} Varian
+                    </span>
+                  )}
+                  {isInactive && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#EFEFE8] border border-[#D4DDD1] text-[#526B65] text-[10px] font-bold">
+                      Nonaktif
+                    </span>
+                  )}
+                </div>
+                {prod.parentUnitConfig && (
+                  <p className="text-xs text-[#6F866C] mt-0.5">
+                    Kulakan: {prod.parentUnitConfig.parentUnitName} (
+                    {prod.parentUnitConfig.containedQtyPerParent}{' '}
+                    {prod.parentUnitConfig.containedUnitLabel})
+                  </p>
+                )}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        id: 'category',
+        header: 'Kategori',
+        headerClassName: 'py-3.5 px-4',
+        cellClassName: 'py-3.5 px-4 whitespace-nowrap',
+        renderCell: (prod) => (
+          <span className="px-2.5 py-1 rounded-lg bg-[#EFEFE8] text-[#435B4D] text-xs font-semibold">
+            {prod.category}
+          </span>
+        ),
+      },
+      {
+        id: 'price',
+        header: 'Harga Jual Utama',
+        align: 'right',
+        headerClassName: 'py-3.5 px-4',
+        cellClassName: 'py-3.5 px-4 tabular-nums whitespace-nowrap',
+        renderCell: (prod) => {
+          const primaryUnit = getPrimaryDisplayUnit(prod);
+          return (
+            <>
+              <p className="font-extrabold text-[#1C342C]">
+                {formatRupiah(primaryUnit.price)}
+                <span className="text-xs font-medium text-[#6F866C]">
+                  {' '}
+                  / {primaryUnit.shortLabel}
+                </span>
+              </p>
+              <p className="text-[11px] text-[#506F57] font-semibold mt-0.5">
+                {prod.isBulk
+                  ? `Curah (${prod.units.length} Satuan)`
+                  : prod.units.length > 1
+                  ? `${prod.units.length} Tingkat Satuan`
+                  : 'Satuan Tunggal'}
+              </p>
+            </>
+          );
+        },
+      },
+      {
+        id: 'stock',
+        header: 'Total Stok Gabungan',
+        headerClassName: 'py-3.5 px-4',
+        cellClassName: 'py-3.5 px-4 whitespace-nowrap',
+        renderCell: (prod) => {
+          const totalBase = getTotalStockAllBranches(prod);
+          return (
+            <>
+              <p className="text-sm font-bold text-[#1C342C] tabular-nums">
+                {formatStockBaseWithUnits(totalBase, prod)}
+              </p>
+              <p className="text-[11px] text-[#6F866C] mt-0.5">
+                Gabungan 3 cabang
+              </p>
+            </>
+          );
+        },
+      },
+    ],
+    []
+  );
 
-                  <td className="py-3.5 px-4 text-right tabular-nums whitespace-nowrap">
-                    <p className="font-extrabold text-[#1C342C]">
-                      {formatRupiah(primaryUnit.price)}
-                      <span className="text-xs font-medium text-[#6F866C]">
-                        {' '}
-                        / {primaryUnit.shortLabel}
-                      </span>
-                    </p>
-                    <p className="text-[11px] text-[#506F57] font-semibold mt-0.5">
-                      {prod.isBulk
-                        ? `Curah (${prod.units.length} Satuan)`
-                        : prod.units.length > 1
-                        ? `${prod.units.length} Tingkat Satuan`
-                        : 'Satuan Tunggal'}
-                    </p>
-                  </td>
-
-                  <td className="py-3.5 px-4 whitespace-nowrap">
-                    <p className="text-sm font-bold text-[#1C342C] tabular-nums">
-                      {formatStockBaseWithUnits(totalBase, prod)}
-                    </p>
-                    <p className="text-[11px] text-[#6F866C] mt-0.5">
-                      Gabungan 3 cabang
-                    </p>
-                  </td>
-
-                  <td
-                    className="py-3.5 px-5 text-right whitespace-nowrap"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSelectDetail(prod.id)}
-                      className="min-h-[40px] px-4 rounded-xl border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                    >
-                      <Eye className="w-3.5 h-3.5 text-[#506F57]" />
-                      <span>Detail</span>
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-
-            {products.length === 0 && (
-              <tr>
-                <td
-                  colSpan={5}
-                  className="py-10 px-4 text-center text-sm text-[#6F866C]"
-                >
-                  Tidak ada barang yang cocok dengan pencarian Anda.
-                </td>
-              </tr>
+  return (
+    <DataTable
+      tableType="with-detail"
+      data={products}
+      columns={columns}
+      getRowKey={(prod) => prod.id}
+      getRowClassName={(prod) => (prod.isActive === false ? 'opacity-60' : '')}
+      emptyState="Tidak ada barang yang cocok dengan pencarian Anda."
+      detail={{
+        selectedRowKey: selectedProductId,
+        selectedItem: selectedProduct,
+        onSelectRowKey: onSelectProduct,
+        panelWidth: 520,
+        panelAriaLabel: 'Detail Produk',
+        getHeaderLeading: (prod) => (
+          <ProductThumbnail
+            imageUrl={prod.imageUrl}
+            name={prod.name}
+            size="sm"
+          />
+        ),
+        getTitle: (prod) => prod.name,
+        getHeaderBadges: (prod) => (
+          <>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                prod.isActive === false
+                  ? 'bg-[#EFEFE8] text-[#526B65] border border-[#D4DDD1]'
+                  : 'bg-[#EAF3E7] text-[#1C342C] border border-[#A9CD9E]'
+              }`}
+            >
+              {prod.isActive === false ? 'Nonaktif' : 'Aktif di Kasir'}
+            </span>
+            {prod.costStatus === 'pending' && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold">
+                Modal Belum Diatur
+              </span>
             )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+          </>
+        ),
+        getSubtitle: (prod) => (
+          <>
+            Kategori{' '}
+            <strong className="text-[#1C342C]">{prod.category}</strong> •
+            Supplier{' '}
+            <strong className="text-[#1C342C]">
+              {suppliers.find((s) => s.id === prod.supplierId)?.companyName ??
+                'Supplier Utama'}
+            </strong>
+            {prod.parentUnitConfig && (
+              <>
+                {' '}
+                • Kulakan{' '}
+                <strong className="text-[#1C342C]">
+                  {prod.parentUnitConfig.parentUnitName} (
+                  {prod.parentUnitConfig.containedQtyPerParent}{' '}
+                  {prod.parentUnitConfig.containedUnitLabel})
+                </strong>
+              </>
+            )}
+          </>
+        ),
+        renderBody: (prod) => <ProductDetailPanelContent product={prod} />,
+        renderFooter: (prod) => (
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <button
+              type="button"
+              onClick={() => onToggleActive(prod)}
+              className={`min-h-[42px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                prod.isActive === false
+                  ? 'border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C]'
+                  : 'border-red-200 bg-red-50 hover:bg-red-100 text-red-700'
+              }`}
+            >
+              <Power className="w-3.5 h-3.5" />
+              <span>
+                {prod.isActive === false
+                  ? 'Aktifkan Kembali'
+                  : 'Nonaktifkan Barang'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onEdit(prod)}
+              className="min-h-[42px] px-5 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Edit Barang</span>
+            </button>
+          </div>
+        ),
+      }}
+    />
   );
 });

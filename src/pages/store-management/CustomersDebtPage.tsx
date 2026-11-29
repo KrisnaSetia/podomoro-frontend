@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Award, Clock, Search, UserPlus, Users, X } from 'lucide-react';
 import { AddCustomerModal } from '@/src/components/modal/store-management/AddCustomerModal';
 import { RecordInstallmentModal } from '@/src/components/modal/store-management/RecordInstallmentModal';
@@ -23,6 +23,7 @@ export function CustomersDebtPage() {
   const [subTab, setSubTab] = useState<SubTab>('directory');
   const [branchFilter, setBranchFilter] = useState<'ALL' | BranchId>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearch = useDeferredValue(searchQuery);
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [installmentTarget, setInstallmentTarget] = useState<Transaction | null>(
@@ -49,7 +50,7 @@ export function CustomersDebtPage() {
   }, [customers, transactions]);
 
   const filteredDirectory = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     const digitsQuery = q.replace(/\D/g, '');
     return enrichedCustomers.filter((c) => {
       if (branchFilter !== 'ALL' && c.originBranchId !== branchFilter) {
@@ -67,10 +68,10 @@ export function CustomersDebtPage() {
         branchName.includes(q)
       );
     });
-  }, [enrichedCustomers, branchFilter, searchQuery]);
+  }, [enrichedCustomers, branchFilter, deferredSearch]);
 
   const activeDebtTransactions = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     const digitsQuery = q.replace(/\D/g, '');
     return transactions.filter((t) => {
       if (t.remainingDebt <= 0) return false;
@@ -85,7 +86,7 @@ export function CustomersDebtPage() {
           (t.customer?.phone.replace(/\D/g, '').includes(digitsQuery) ?? false))
       );
     });
-  }, [transactions, branchFilter, searchQuery]);
+  }, [transactions, branchFilter, deferredSearch]);
 
   const totalOutstandingDebt = useMemo(
     () => activeDebtTransactions.reduce((sum, t) => sum + t.remainingDebt, 0),
@@ -100,40 +101,39 @@ export function CustomersDebtPage() {
     return { list: sorted, maxSpend };
   }, [filteredDirectory]);
 
-  const handleRequestToggleCustomer = (
-    custId: string,
-    custName: string,
-    currentlyActive: boolean
-  ) => {
-    openConfirmDialog({
-      title: currentlyActive
-        ? 'Nonaktifkan Data Pelanggan?'
-        : 'Aktifkan Kembali Pelanggan?',
-      message: currentlyActive
-        ? `Pelanggan "${custName}" akan disembunyikan dari daftar pilihan kasir POS, namun riwayat belanja dan piutangnya tetap tersimpan.`
-        : `Pelanggan "${custName}" akan diaktifkan kembali dan dapat dipilih saat transaksi di Kasir / POS.`,
-      confirmLabel: currentlyActive ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan',
-      cancelLabel: 'Batal',
-      tone: currentlyActive ? 'danger' : 'primary',
-      onConfirm: () => {
-        toggleCustomerActive(custId);
-        showToast(
-          'success',
-          currentlyActive
-            ? `Pelanggan "${custName}" telah dinonaktifkan.`
-            : `Pelanggan "${custName}" berhasil diaktifkan kembali.`,
-          currentlyActive ? 'Pelanggan Dinonaktifkan' : 'Pelanggan Diaktifkan'
-        );
-      },
-    });
-  };
+  const handleRequestToggleCustomer = useCallback(
+    (custId: string, custName: string, currentlyActive: boolean) => {
+      openConfirmDialog({
+        title: currentlyActive
+          ? 'Nonaktifkan Data Pelanggan?'
+          : 'Aktifkan Kembali Pelanggan?',
+        message: currentlyActive
+          ? `Pelanggan "${custName}" akan disembunyikan dari daftar pilihan kasir POS, namun riwayat belanja dan piutangnya tetap tersimpan.`
+          : `Pelanggan "${custName}" akan diaktifkan kembali dan dapat dipilih saat transaksi di Kasir / POS.`,
+        confirmLabel: currentlyActive ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan',
+        cancelLabel: 'Batal',
+        tone: currentlyActive ? 'danger' : 'primary',
+        onConfirm: () => {
+          toggleCustomerActive(custId);
+          showToast(
+            'success',
+            currentlyActive
+              ? `Pelanggan "${custName}" telah dinonaktifkan.`
+              : `Pelanggan "${custName}" berhasil diaktifkan kembali.`,
+            currentlyActive ? 'Pelanggan Dinonaktifkan' : 'Pelanggan Diaktifkan'
+          );
+        },
+      });
+    },
+    [openConfirmDialog, toggleCustomerActive, showToast]
+  );
 
-  const getSegmentClass = (seg: string) => {
+  const getSegmentClass = useCallback((seg: string) => {
     if (seg === 'VIP') return 'bg-[#1C342C] text-[#FCFBF8]';
     if (seg === 'Langganan')
       return 'bg-[#EAF3E7] text-[#1C342C] border border-[#A9CD9E]';
     return 'bg-[#EFEFE8] text-[#435B4D]';
-  };
+  }, []);
 
   return (
     <div className="space-y-5">

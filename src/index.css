@@ -38,6 +38,15 @@
   }
 }
 
+@keyframes toast-shrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
 /* Cetak Struk Thermal 58mm & 80mm — Hanya area struk putih yang dicetak, tanpa terpotong */
 @media print {
   @page {

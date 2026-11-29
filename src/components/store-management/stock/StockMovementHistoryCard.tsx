@@ -1,22 +1,21 @@
-import { History } from 'lucide-react';
-import type { BranchId } from '@/src/types/auth';
+import { BRANCHES } from '@/src/data/accounts';
 import type { Product, StockMovement } from '@/src/types/pos';
 import {
+  formatMultiUnitStock,
   formatSignedDeltaWithUnits,
   formatStockBaseWithUnits,
 } from '@/src/utils/posHelpers';
 
 interface StockMovementHistoryCardProps {
-  selectedProduct: Product | null;
+  selectedProduct: Product;
   movements: StockMovement[];
-  ledgerBranchFilter: 'ALL' | BranchId;
-  onChangeBranchFilter: (branch: 'ALL' | BranchId) => void;
 }
 
 function getMovementBadge(type: string) {
   if (type === 'saldo_awal') return 'bg-sky-50 text-sky-800 border-sky-200';
   if (type === 'penjualan') return 'bg-red-50 text-red-700 border-red-200';
-  if (type === 'penerimaan') return 'bg-[#EAF3E7] text-[#1C342C] border-[#A9CD9E]';
+  if (type === 'penerimaan')
+    return 'bg-[#EAF3E7] text-[#1C342C] border-[#A9CD9E]';
   if (type === 'opname') return 'bg-amber-50 text-amber-800 border-amber-200';
   if (type === 'retur') return 'bg-[#E5EDF0] text-[#435B4D] border-[#C8D5D9]';
   return 'bg-[#EFEFE8] text-[#435B4D] border-[#DFE5DC]';
@@ -25,33 +24,38 @@ function getMovementBadge(type: string) {
 export function StockMovementHistoryCard({
   selectedProduct,
   movements,
-  ledgerBranchFilter,
-  onChangeBranchFilter,
 }: StockMovementHistoryCardProps) {
   return (
-    <div className="xl:col-span-5 bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] p-5 shadow-[0_8px_24px_-14px_rgba(28,52,44,0.1)] space-y-4">
-      <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#E8ECE5]">
-        <div>
-          <h2 className="text-base font-bold text-[#1C342C] inline-flex items-center gap-2">
-            <History className="w-4 h-4 text-[#506F57]" />
-            <span>Kartu Stok</span>
-          </h2>
-          <p className="text-xs font-semibold text-[#506F57] mt-0.5">
-            {selectedProduct?.name ?? '-'}
-          </p>
-        </div>
-        <select
-          value={ledgerBranchFilter}
-          onChange={(e) =>
-            onChangeBranchFilter(e.target.value as 'ALL' | BranchId)
-          }
-          className="min-h-[38px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C]"
-        >
-          <option value="ALL">Semua Cabang</option>
-          <option value="C1">Cabang 1</option>
-          <option value="C2">Cabang 2</option>
-          <option value="C3">Cabang 3</option>
-        </select>
+    <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-2">
+        {BRANCHES.map((branch) => {
+          const baseQty = selectedProduct.stockByBranch[branch.id] ?? 0;
+          const isLow = baseQty <= selectedProduct.minStockBase;
+          return (
+            <div
+              key={branch.id}
+              className={`rounded-xl border p-2.5 ${
+                isLow
+                  ? 'bg-amber-50/70 border-amber-200'
+                  : 'bg-[#F6F5F0] border-[#DFE5DC]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-bold text-[#435B4D]">
+                  {branch.shortCode}
+                </span>
+                {isLow && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-200 text-amber-950 text-[9px] font-bold">
+                    Menipis
+                  </span>
+                )}
+              </div>
+              <p className="text-xs font-extrabold text-[#1C342C] mt-1 tabular-nums">
+                {formatMultiUnitStock(selectedProduct, branch.id)}
+              </p>
+            </div>
+          );
+        })}
       </div>
 
       {movements.length === 0 ? (
@@ -59,15 +63,17 @@ export function StockMovementHistoryCard({
           Belum ada riwayat mutasi tercatat untuk filter ini.
         </p>
       ) : (
-        <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+        <div className="space-y-2.5">
           {movements.map((mov) => {
             const isPositive = mov.deltaBase >= 0;
-            const friendlyDelta = selectedProduct
-              ? formatSignedDeltaWithUnits(mov.deltaBase, selectedProduct)
-              : `${isPositive ? '+' : ''}${mov.deltaBase}`;
-            const friendlyBalance = selectedProduct
-              ? formatStockBaseWithUnits(mov.balanceAfterBase, selectedProduct)
-              : `${mov.balanceAfterBase}`;
+            const friendlyDelta = formatSignedDeltaWithUnits(
+              mov.deltaBase,
+              selectedProduct
+            );
+            const friendlyBalance = formatStockBaseWithUnits(
+              mov.balanceAfterBase,
+              selectedProduct
+            );
             return (
               <div
                 key={mov.id}

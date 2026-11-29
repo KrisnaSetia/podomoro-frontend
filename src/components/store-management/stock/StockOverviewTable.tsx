@@ -1,7 +1,13 @@
-import { Search, X } from 'lucide-react';
+import { memo, useMemo } from 'react';
+import { History, Search, X } from 'lucide-react';
+import {
+  DataTable,
+  type DataTableColumn,
+} from '@/src/components/DataTable';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
+import { StockMovementHistoryCard } from '@/src/components/store-management/stock/StockMovementHistoryCard';
 import type { BranchId } from '@/src/types/auth';
-import type { Product } from '@/src/types/pos';
+import type { Product, StockMovement } from '@/src/types/pos';
 import {
   formatMultiUnitStock,
   formatStockBaseWithUnits,
@@ -10,123 +16,164 @@ import {
 
 interface StockOverviewTableProps {
   products: Product[];
-  selectedProductId: string | undefined;
+  selectedProductId: string | null;
+  selectedProduct: Product | null;
+  movements: StockMovement[];
+  ledgerBranchFilter: 'ALL' | BranchId;
   searchQuery: string;
   onSearchChange: (query: string) => void;
-  onSelectProduct: (productId: string) => void;
+  onSelectProduct: (productId: string | null) => void;
+  onChangeBranchFilter: (branch: 'ALL' | BranchId) => void;
 }
 
-export function StockOverviewTable({
+export const StockOverviewTable = memo(function StockOverviewTable({
   products,
   selectedProductId,
+  selectedProduct,
+  movements,
+  ledgerBranchFilter,
   searchQuery,
   onSearchChange,
   onSelectProduct,
+  onChangeBranchFilter,
 }: StockOverviewTableProps) {
-  return (
-    <div className="xl:col-span-7 bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] overflow-hidden shadow-[0_8px_24px_-14px_rgba(28,52,44,0.1)]">
-      <div className="p-3.5 border-b border-[#DFE5DC] bg-[#F6F5F0] flex flex-wrap items-center justify-between gap-2.5">
-        <p className="text-xs font-bold text-[#1C342C]">
-          Klik baris barang untuk memeriksa Kartu Stok mutasi
-        </p>
-        <div className="relative flex-1 min-w-[220px] max-w-xs">
-          <Search className="w-4 h-4 text-[#6F866C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Cari nama barang, merek, kategori..."
-            className="w-full min-h-[40px] pl-9 pr-9 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-medium text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => onSearchChange('')}
-              aria-label="Hapus pencarian stok"
-              className="w-7 h-7 rounded-lg text-[#526B65] hover:bg-[#F6F5F0] flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+  const columns = useMemo<DataTableColumn<Product>[]>(
+    () => [
+      {
+        id: 'product',
+        header: 'Produk',
+        headerClassName: 'py-3 px-4',
+        cellClassName: 'py-3 px-4',
+        renderCell: (prod) => (
+          <div className="flex items-center gap-2.5">
+            <ProductThumbnail
+              imageUrl={prod.imageUrl}
+              name={prod.name}
+              size="xs"
+            />
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-[#1C342C]">{prod.name}</p>
+              <p className="text-[11px] text-[#6F866C]">{prod.category}</p>
+            </div>
+          </div>
+        ),
+      },
+      ...(['C1', 'C2', 'C3'] as BranchId[]).map((bid, idx) => ({
+        id: `branch-${bid}`,
+        header: `Cabang ${idx + 1}`,
+        headerClassName: 'py-3 px-3',
+        cellClassName: 'py-3 px-3 whitespace-nowrap',
+        renderCell: (prod: Product) => {
+          const low = (prod.stockByBranch[bid] ?? 0) <= prod.minStockBase;
+          return (
+            <span
+              className={`font-semibold ${
+                low ? 'text-amber-800 font-bold' : 'text-[#1C342C]'
+              }`}
             >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-      </div>
+              {formatMultiUnitStock(prod, bid)}
+            </span>
+          );
+        },
+      })),
+      {
+        id: 'total',
+        header: 'Total',
+        align: 'right',
+        headerClassName: 'py-3 px-4',
+        cellClassName:
+          'py-3 px-4 text-right font-extrabold text-[#506F57] whitespace-nowrap',
+        renderCell: (prod) =>
+          formatStockBaseWithUnits(getTotalStockAllBranches(prod), prod),
+      },
+    ],
+    []
+  );
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-[#FCFBF8] border-b border-[#DFE5DC] text-[11px] font-bold uppercase tracking-wider text-[#526B65]">
-              <th className="py-3 px-4">Produk</th>
-              <th className="py-3 px-3">Cabang 1</th>
-              <th className="py-3 px-3">Cabang 2</th>
-              <th className="py-3 px-3">Cabang 3</th>
-              <th className="py-3 px-4 text-right">Total</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#ECEFE9] text-xs">
-            {products.map((prod) => {
-              const isSelected = selectedProductId === prod.id;
-              const totalBase = getTotalStockAllBranches(prod);
-              return (
-                <tr
-                  key={prod.id}
-                  onClick={() => onSelectProduct(prod.id)}
-                  className={`cursor-pointer transition-colors ${
-                    isSelected
-                      ? 'bg-[#EAF3E7]/85'
-                      : 'hover:bg-[#F6F5F0]/75'
-                  }`}
-                >
-                  <td className="py-3 px-4">
-                    <div className="flex items-center gap-2.5">
-                      <ProductThumbnail
-                        imageUrl={prod.imageUrl}
-                        name={prod.name}
-                        size="xs"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-[#1C342C]">
-                          {prod.name}
-                        </p>
-                        <p className="text-[11px] text-[#6F866C]">
-                          {prod.category}
-                        </p>
-                      </div>
-                    </div>
-                  </td>
-                  {(['C1', 'C2', 'C3'] as BranchId[]).map((bid) => {
-                    const low = (prod.stockByBranch[bid] ?? 0) <= prod.minStockBase;
-                    return (
-                      <td key={bid} className="py-3 px-3 whitespace-nowrap">
-                        <span
-                          className={`font-semibold ${
-                            low ? 'text-amber-800 font-bold' : 'text-[#1C342C]'
-                          }`}
-                        >
-                          {formatMultiUnitStock(prod, bid)}
-                        </span>
-                      </td>
-                    );
-                  })}
-                  <td className="py-3 px-4 text-right font-extrabold text-[#506F57] whitespace-nowrap">
-                    {formatStockBaseWithUnits(totalBase, prod)}
-                  </td>
-                </tr>
-              );
-            })}
-
-            {products.length === 0 && (
-              <tr>
-                <td
-                  colSpan={5}
-                  className="py-10 px-4 text-center text-sm text-[#6F866C]"
-                >
-                  Tidak ada barang yang cocok dengan &ldquo;{searchQuery.trim()}&rdquo;.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+  const toolbar = (
+    <div className="p-3.5 border-b border-[#DFE5DC] bg-[#F6F5F0] flex flex-wrap items-center justify-between gap-2.5">
+      <p className="text-xs font-bold text-[#1C342C]">
+        Klik baris barang untuk memeriksa Kartu Stok mutasi
+      </p>
+      <div className="relative flex-1 min-w-[220px] max-w-xs">
+        <Search className="w-4 h-4 text-[#6F866C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => onSearchChange(e.target.value)}
+          placeholder="Cari nama barang, merek, kategori..."
+          className="w-full min-h-[40px] pl-9 pr-9 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-medium text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => onSearchChange('')}
+            aria-label="Hapus pencarian stok"
+            className="w-7 h-7 rounded-lg text-[#526B65] hover:bg-[#F6F5F0] flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
     </div>
   );
-}
+
+  return (
+    <DataTable
+      tableType="with-detail"
+      data={products}
+      columns={columns}
+      getRowKey={(prod) => prod.id}
+      toolbar={toolbar}
+      headerRowClassName="bg-[#FCFBF8] border-b border-[#DFE5DC] text-[11px] font-bold uppercase tracking-wider text-[#526B65]"
+      bodyClassName="divide-y divide-[#ECEFE9] text-xs"
+      emptyState={
+        <>
+          Tidak ada barang yang cocok dengan &ldquo;{searchQuery.trim()}&rdquo;.
+        </>
+      }
+      detail={{
+        selectedRowKey: selectedProductId,
+        selectedItem: selectedProduct,
+        onSelectRowKey: onSelectProduct,
+        panelWidth: 440,
+        panelAriaLabel: 'Kartu Stok Mutasi',
+        getHeaderLeading: (prod) => (
+          <ProductThumbnail
+            imageUrl={prod.imageUrl}
+            name={prod.name}
+            size="xs"
+          />
+        ),
+        getTitle: () => (
+          <span className="inline-flex items-center gap-1.5">
+            <History className="w-4 h-4 text-[#506F57]" />
+            <span>Kartu Stok</span>
+          </span>
+        ),
+        getSubtitle: (prod) => `${prod.name} · ${prod.category}`,
+        getHeaderActions: () => (
+          <select
+            value={ledgerBranchFilter}
+            onChange={(e) =>
+              onChangeBranchFilter(e.target.value as 'ALL' | BranchId)
+            }
+            aria-label="Filter cabang kartu stok"
+            className="min-h-[36px] px-2.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C]"
+          >
+            <option value="ALL">Semua Cabang</option>
+            <option value="C1">Cabang 1</option>
+            <option value="C2">Cabang 2</option>
+            <option value="C3">Cabang 3</option>
+          </select>
+        ),
+        renderBody: (prod) => (
+          <StockMovementHistoryCard
+            selectedProduct={prod}
+            movements={movements}
+          />
+        ),
+      }}
+    />
+  );
+});

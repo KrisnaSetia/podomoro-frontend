@@ -44,6 +44,7 @@ Dokumen acuan arsitektur data, state management, autentikasi, cabang, dan helper
   - Memilih **Kasir / POS** membuka `src/components/modal/home/BranchSelectorModal.tsx` untuk menentukan cabang operasional awal sebelum masuk ke `PosPage`.
   - Memilih **Pengelolaan & Laporan** hanya tersedia untuk `role === 'admin'` dan saat `isOnline === true`.
 - **Komponen Lintas Modul (`src/components/`)**:
-  - `ToastContainer.tsx` — Pop-up hasil sukses/error di tengah layar dan merender `src/components/modal/ConfirmDialogModal.tsx` untuk dialog konfirmasi aksi kritis.
+  - `ToastNotificationItem.tsx` — Komponen *toast banner* reusable dengan 4 varian (`success`, `info`, `warning`, `error`), progress bar durasi (default 3 detik), dan *pause-on-hover*.
+  - `ToastContainer.tsx` — Merender stack toast kanan-atas (`success`/`info`/`warning`), modal pop-up `error` di tengah layar (klik `OK / Tutup`), dan `src/components/modal/ConfirmDialogModal.tsx` untuk konfirmasi aksi kritis.
   - `DateRangeFilterBar.tsx` — Filter tanggal cepat (*Hari Ini*, *Kemarin*, *Minggu Ini*, *Bulan Ini*) + pemilih rentang tanggal kustom.
   - `ProductThumbnail.tsx` — Thumbnail gambar produk dengan fallback ikon paket jika URL kosong atau gagal dimuat.
