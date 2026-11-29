@@ -20,7 +20,7 @@ export function TopProductsCard({
   onChangeTopMetric,
 }: TopProductsCardProps) {
   return (
-    <section className="xl:col-span-5 bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] p-5 shadow-[0_8px_24px_-14px_rgba(28,52,44,0.1)] flex flex-col">
+    <section className="xl:col-span-4 bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] p-5 shadow-[0_8px_24px_-14px_rgba(28,52,44,0.1)] flex flex-col">
       <div className="flex items-center justify-between gap-2 mb-4">
         <div>
           <h2 className="text-base font-bold text-[#1C342C]">
