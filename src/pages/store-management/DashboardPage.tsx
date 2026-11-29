@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react';
 import type { DatePresetId } from '@/src/components/DateRangeFilterBar';
-import { AdminReviewSection } from '@/src/components/store-management/dashboard/AdminReviewSection';
-import { BranchComparisonCard } from '@/src/components/store-management/dashboard/BranchComparisonCard';
+import {
+  BranchComparisonCard,
+  type BranchComparisonRow,
+  type BranchTimeSeriesPoint,
+} from '@/src/components/store-management/dashboard/BranchComparisonCard';
 import {
   DashboardFilterBar,
   type DashboardBranchFilter,
@@ -11,16 +14,87 @@ import { TopProductsCard } from '@/src/components/store-management/dashboard/Top
 import { useStore } from '@/src/context/StoreContext';
 import { BRANCHES } from '@/src/data/accounts';
 import type { BranchId } from '@/src/types/auth';
+import type { Transaction } from '@/src/types/pos';
 import {
-  formatMultiUnitStock,
   getMonthStartIsoDate,
   getTodayIsoDate,
   matchesDateRange,
+  parseTransactionDateIso,
 } from '@/src/utils/posHelpers';
 
+const SHORT_MONTHS_ID = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+];
+
+function parseLocalIsoDate(iso: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function toIsoDate(d: Date): string {
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function formatShortDateLabel(iso: string): string {
+  const d = parseLocalIsoDate(iso);
+  if (!d) return iso;
+  return `${String(d.getDate()).padStart(2, '0')} ${SHORT_MONTHS_ID[d.getMonth()]}`;
+}
+
+function formatFullDateLabel(iso: string): string {
+  const d = parseLocalIsoDate(iso);
+  if (!d) return iso;
+  return `${String(d.getDate()).padStart(2, '0')} ${SHORT_MONTHS_ID[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function extractTransactionHour(createdAt: string): number {
+  const match = createdAt.match(/,\s*(\d{1,2}):\d{2}/);
+  if (!match) return 12;
+  const hour = Number(match[1]);
+  return Number.isFinite(hour) && hour >= 0 && hour <= 23 ? hour : 12;
+}
+
+// Strictly separates Penjualan Custom from product Laba Bersih,
+// with proportional transaction discount allocation & exact return/HPP deduction per FR-DSH-02.
+function computeTransactionBreakdown(trx: Transaction) {
+  let trxRegularRev = 0;
+  let trxRegularCost = 0;
+  let trxCustomRev = 0;
+
+  for (const item of trx.items) {
+    if (item.returnedQty) continue;
+    const lineRevenue = Math.round(item.qty * item.unitPrice);
+    if (item.isCustom) {
+      trxCustomRev += lineRevenue;
+    } else {
+      trxRegularRev += lineRevenue;
+      trxRegularCost += Math.round(item.qty * item.internalUnitCost);
+    }
+  }
+
+  const trxActiveSubtotal = trxRegularRev + trxCustomRev;
+  const regularDiscountShare =
+    trxActiveSubtotal > 0
+      ? Math.round((trxRegularRev / trxActiveSubtotal) * trx.discountAmount)
+      : 0;
+
+  return {
+    regularOmzet: Math.max(0, trxRegularRev - regularDiscountShare),
+    customSalesTotal: trxCustomRev,
+    netProductProfit: Math.max(
+      0,
+      trxRegularRev - regularDiscountShare - trxRegularCost
+    ),
+  };
+}
+
 export function DashboardPage() {
-  const { products, transactions, reviewFlags, resolveReviewFlag, showToast } =
-    useStore();
+  const { products, transactions } = useStore();
   const [branchFilter, setBranchFilter] = useState<DashboardBranchFilter>('ALL');
   const [dateRange, setDateRange] = useState<{
     preset: DatePresetId;
@@ -31,6 +105,9 @@ export function DashboardPage() {
     startDate: getMonthStartIsoDate(),
     endDate: getTodayIsoDate(),
   }));
+  const [branchChartMetric, setBranchChartMetric] = useState<'omzet' | 'profit'>(
+    'omzet'
+  );
   const [topMetric, setTopMetric] = useState<'qty' | 'omzet'>('omzet');
 
   const filteredTransactions = useMemo(() => {
@@ -50,8 +127,6 @@ export function DashboardPage() {
     [filteredTransactions]
   );
 
-  // KPI computations (strictly separating Penjualan Custom from product Laba Bersih,
-  // with proportional transaction discount allocation & exact return/HPP deduction per FR-DSH-02)
   const kpi = useMemo(() => {
     let totalOmzet = 0;
     let regularOmzet = 0;
@@ -60,34 +135,10 @@ export function DashboardPage() {
 
     for (const trx of activeTransactions) {
       totalOmzet += trx.total;
-
-      let trxRegularRev = 0;
-      let trxRegularCost = 0;
-      let trxCustomRev = 0;
-
-      for (const item of trx.items) {
-        if (item.returnedQty) continue;
-        const lineRevenue = Math.round(item.qty * item.unitPrice);
-        if (item.isCustom) {
-          trxCustomRev += lineRevenue;
-        } else {
-          trxRegularRev += lineRevenue;
-          trxRegularCost += Math.round(item.qty * item.internalUnitCost);
-        }
-      }
-
-      const trxActiveSubtotal = trxRegularRev + trxCustomRev;
-      const regularDiscountShare =
-        trxActiveSubtotal > 0
-          ? Math.round((trxRegularRev / trxActiveSubtotal) * trx.discountAmount)
-          : 0;
-
-      regularOmzet += Math.max(0, trxRegularRev - regularDiscountShare);
-      customSalesTotal += trxCustomRev;
-      netProductProfit += Math.max(
-        0,
-        trxRegularRev - regularDiscountShare - trxRegularCost
-      );
+      const breakdown = computeTransactionBreakdown(trx);
+      regularOmzet += breakdown.regularOmzet;
+      customSalesTotal += breakdown.customSalesTotal;
+      netProductProfit += breakdown.netProductProfit;
     }
 
     const trxCount = activeTransactions.length;
@@ -103,62 +154,154 @@ export function DashboardPage() {
     };
   }, [activeTransactions]);
 
-  // 3-Branch Comparison (uses exact same proportional regular-discount profit formula)
-  const branchComparison = useMemo(() => {
-    const periodTrx = transactions.filter(
-      (t) =>
-        t.status !== 'void' &&
-        matchesDateRange(t, dateRange.startDate, dateRange.endDate)
-    );
+  const branchAnalytics = useMemo(() => {
+    const visibleBranchIds: BranchId[] =
+      branchFilter === 'ALL' ? ['C1', 'C2', 'C3'] : [branchFilter];
 
-    const rows = BRANCHES.map((branch) => {
-      const bTrx = periodTrx.filter((t) => t.branchId === branch.id);
-      let omzet = 0;
-      let profit = 0;
-      let custom = 0;
+    const startObj = parseLocalIsoDate(dateRange.startDate);
+    const endObj = parseLocalIsoDate(dateRange.endDate);
 
-      for (const trx of bTrx) {
-        omzet += trx.total;
-        let trxRegularRev = 0;
-        let trxRegularCost = 0;
-        let trxCustomRev = 0;
+    let granularity: 'hour' | 'day' | 'month' = 'day';
+    const seriesData: BranchTimeSeriesPoint[] = [];
 
-        for (const item of trx.items) {
-          if (item.returnedQty) continue;
-          const rev = Math.round(item.qty * item.unitPrice);
-          if (item.isCustom) {
-            trxCustomRev += rev;
-          } else {
-            trxRegularRev += rev;
-            trxRegularCost += Math.round(item.qty * item.internalUnitCost);
+    if (
+      dateRange.startDate &&
+      dateRange.endDate &&
+      dateRange.startDate === dateRange.endDate
+    ) {
+      granularity = 'hour';
+      const hoursInData = activeTransactions.map((t) =>
+        extractTransactionHour(t.createdAt)
+      );
+      const minHour = Math.min(8, ...hoursInData);
+      const maxHour = Math.max(21, ...hoursInData);
+      const dayLabel = formatFullDateLabel(dateRange.startDate);
+
+      for (let h = minHour; h <= maxHour; h++) {
+        const hh = String(h).padStart(2, '0');
+        seriesData.push({
+          key: hh,
+          label: `${hh}:00`,
+          fullLabel: `${dayLabel} · ${hh}:00`,
+          C1: 0,
+          C2: 0,
+          C3: 0,
+        });
+      }
+    } else if (startObj && endObj && startObj <= endObj) {
+      const diffDays =
+        Math.floor((endObj.getTime() - startObj.getTime()) / 86_400_000) + 1;
+
+      if (diffDays <= 31) {
+        granularity = 'day';
+        const cursor = new Date(startObj.getTime());
+        while (cursor <= endObj) {
+          const iso = toIsoDate(cursor);
+          seriesData.push({
+            key: iso,
+            label: formatShortDateLabel(iso),
+            fullLabel: formatFullDateLabel(iso),
+            C1: 0,
+            C2: 0,
+            C3: 0,
+          });
+          cursor.setDate(cursor.getDate() + 1);
+        }
+      } else {
+        granularity = 'month';
+        let year = startObj.getFullYear();
+        let month = startObj.getMonth();
+        const endYear = endObj.getFullYear();
+        const endMonth = endObj.getMonth();
+
+        while (year < endYear || (year === endYear && month <= endMonth)) {
+          const mm = String(month + 1).padStart(2, '0');
+          const key = `${year}-${mm}`;
+          const shortYear = String(year).slice(-2);
+          seriesData.push({
+            key,
+            label: `${SHORT_MONTHS_ID[month]} ${shortYear}`,
+            fullLabel: `${SHORT_MONTHS_ID[month]} ${year}`,
+            C1: 0,
+            C2: 0,
+            C3: 0,
+          });
+          month += 1;
+          if (month > 11) {
+            month = 0;
+            year += 1;
           }
         }
+      }
+    } else {
+      granularity = 'day';
+      const uniqueDates = Array.from(
+        new Set(activeTransactions.map((t) => parseTransactionDateIso(t)))
+      ).sort();
+      for (const iso of uniqueDates) {
+        seriesData.push({
+          key: iso,
+          label: formatShortDateLabel(iso),
+          fullLabel: formatFullDateLabel(iso),
+          C1: 0,
+          C2: 0,
+          C3: 0,
+        });
+      }
+    }
 
-        const trxActiveSubtotal = trxRegularRev + trxCustomRev;
-        const regularDiscountShare =
-          trxActiveSubtotal > 0
-            ? Math.round((trxRegularRev / trxActiveSubtotal) * trx.discountAmount)
-            : 0;
+    const bucketMap = new Map<string, BranchTimeSeriesPoint>();
+    for (const point of seriesData) {
+      bucketMap.set(point.key, point);
+    }
 
-        custom += trxCustomRev;
-        profit += Math.max(
-          0,
-          trxRegularRev - regularDiscountShare - trxRegularCost
-        );
+    const summaryMap = new Map<BranchId, BranchComparisonRow>();
+    for (const branch of BRANCHES) {
+      if (!visibleBranchIds.includes(branch.id)) continue;
+      summaryMap.set(branch.id, {
+        branch,
+        trxCount: 0,
+        omzet: 0,
+        profit: 0,
+        custom: 0,
+      });
+    }
+
+    for (const trx of activeTransactions) {
+      const breakdown = computeTransactionBreakdown(trx);
+      const summary = summaryMap.get(trx.branchId);
+      if (summary) {
+        summary.trxCount += 1;
+        summary.omzet += trx.total;
+        summary.profit += breakdown.netProductProfit;
+        summary.custom += breakdown.customSalesTotal;
       }
 
-      return {
-        branch,
-        trxCount: bTrx.length,
-        omzet,
-        profit,
-        custom,
-      };
-    });
+      let bucketKey = '';
+      if (granularity === 'hour') {
+        bucketKey = String(extractTransactionHour(trx.createdAt)).padStart(2, '0');
+      } else if (granularity === 'day') {
+        bucketKey = parseTransactionDateIso(trx);
+      } else {
+        bucketKey = parseTransactionDateIso(trx).slice(0, 7);
+      }
 
-    const maxOmzet = Math.max(...rows.map((r) => r.omzet), 1);
-    return { rows, maxOmzet };
-  }, [transactions, dateRange]);
+      const bucket = bucketMap.get(bucketKey);
+      if (bucket) {
+        bucket[trx.branchId] +=
+          branchChartMetric === 'omzet'
+            ? trx.total
+            : breakdown.netProductProfit;
+      }
+    }
+
+    return {
+      visibleBranchIds,
+      granularity,
+      seriesData,
+      rows: Array.from(summaryMap.values()),
+    };
+  }, [activeTransactions, branchFilter, dateRange, branchChartMetric]);
 
   // Top 5 Best-Selling Products
   const topProducts = useMemo(() => {
@@ -193,37 +336,6 @@ export function DashboardPage() {
     return sorted.slice(0, 5);
   }, [activeTransactions, products, topMetric]);
 
-  // Daftar Tinjauan Admin
-  const reviewItems = useMemo(() => {
-    const negoTrx = filteredTransactions.filter(
-      (t) => t.status !== 'void' && t.items.some((i) => i.isNegotiated)
-    );
-    const returnVoidTrx = filteredTransactions.filter(
-      (t) => t.status === 'void' || t.status === 'retur_sebagian'
-    );
-    const tempoTrx = filteredTransactions.filter((t) => t.remainingDebt > 0);
-
-    const lowStocks: { productName: string; branchId: BranchId; stockText: string }[] = [];
-    for (const prod of products) {
-      for (const branch of BRANCHES) {
-        if (branchFilter !== 'ALL' && branch.id !== branchFilter) continue;
-        if ((prod.stockByBranch[branch.id] ?? 0) <= prod.minStockBase) {
-          lowStocks.push({
-            productName: prod.name,
-            branchId: branch.id,
-            stockText: formatMultiUnitStock(prod, branch.id),
-          });
-        }
-      }
-    }
-
-    const offlineFlags = reviewFlags.filter(
-      (f) => branchFilter === 'ALL' || f.branchId === branchFilter
-    );
-
-    return { negoTrx, returnVoidTrx, tempoTrx, lowStocks, offlineFlags };
-  }, [filteredTransactions, products, branchFilter, reviewFlags]);
-
   return (
     <div className="space-y-6">
       <DashboardFilterBar
@@ -244,8 +356,12 @@ export function DashboardPage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         <BranchComparisonCard
-          rows={branchComparison.rows}
-          maxOmzet={branchComparison.maxOmzet}
+          rows={branchAnalytics.rows}
+          seriesData={branchAnalytics.seriesData}
+          visibleBranchIds={branchAnalytics.visibleBranchIds}
+          metric={branchChartMetric}
+          onMetricChange={setBranchChartMetric}
+          granularity={branchAnalytics.granularity}
         />
 
         <TopProductsCard
@@ -254,24 +370,6 @@ export function DashboardPage() {
           onChangeTopMetric={setTopMetric}
         />
       </div>
-
-      <AdminReviewSection
-        negoTrx={reviewItems.negoTrx}
-        returnVoidTrx={reviewItems.returnVoidTrx}
-        tempoTrx={reviewItems.tempoTrx}
-        lowStocks={reviewItems.lowStocks}
-        offlineFlags={reviewItems.offlineFlags}
-        onToggleFlagResolved={(flag) => {
-          resolveReviewFlag(flag.id);
-          showToast(
-            'success',
-            flag.resolved
-              ? 'Peringatan dikembalikan ke daftar belum ditinjau.'
-              : 'Peringatan operasional ditandai sudah ditinjau.',
-            flag.resolved ? 'Dikembalikan ke Daftar' : 'Sudah Ditinjau'
-          );
-        }}
-      />
     </div>
   );
 }

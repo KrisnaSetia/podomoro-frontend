@@ -7,14 +7,14 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Pengelolaan & L
 ## 1. Struktur File
 
 ### Shell & Layout
-- `src/pages/store-management/StoreManagementPage.tsx` — Shell utama dengan 8 menu sidebar dan penghitung badge notifikasi (*unresolved review flags*, *low stock*, *IN_TRANSIT transfers*).
+- `src/pages/store-management/StoreManagementPage.tsx` — Shell utama dengan 8 menu sidebar dan penghitung badge notifikasi (*low stock*, *IN_TRANSIT transfers*).
 - `src/components/top-bar/StoreManagementTopBar.tsx` — Top bar Admin Pusat (**tanpa** badge cabang), tombol Menu Utama, toggle Online/Offline, info akun, dan tombol Keluar.
 - `src/components/store-management/layout/StoreManagementSidebar.tsx` — Navigasi 8 menu sidebar beserta badge.
 
 ### Halaman & Komponen per Menu
 1. **Dashboard Analitik**:
    - Halaman: `src/pages/store-management/DashboardPage.tsx`
-   - Komponen (`src/components/store-management/dashboard/`): `DashboardFilterBar.tsx`, `DashboardKpiCards.tsx`, `BranchComparisonCard.tsx`, `TopProductsCard.tsx`, `AdminReviewSection.tsx`.
+   - Komponen (`src/components/store-management/dashboard/`): `DashboardFilterBar.tsx`, `DashboardKpiCards.tsx`, `BranchComparisonCard.tsx`, `TopProductsCard.tsx`.
 2. **Riwayat Transaksi 3 Cabang**:
    - Halaman: `src/pages/store-management/StoreTransactionsPage.tsx`
    - Komponen (`src/components/store-management/transactions/`): `StoreTransactionFilterBar.tsx`, `StoreTransactionTable.tsx`, `StoreTransactionDetailCard.tsx` (cetak salinan memakai `@/src/components/modal/pos/ReceiptModal`).
@@ -46,11 +46,11 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Pengelolaan & L
 
 ## 2. Aturan Bisnis Kritis
 
-1. **Kalkulasi KPI Dashboard (`DashboardPage.tsx`)**:
+1. **Kalkulasi KPI & Grafik Dashboard (`DashboardPage.tsx`)**:
    - Transaksi berstatus `void` dikecualikan.
    - **Penjualan Item Custom** dipisahkan dari **Omzet Reguler** dan **Laba Bersih Produk** agar margin barang tidak terdistorsi.
    - Diskon nota dialokasikan secara proporsional ke pendapatan reguler sebelum dikurangi HPP item yang tidak diretur.
-   - *Daftar Tinjauan Admin* menampilkan transaksi harga nego, retur/void, piutang tempo, stok menipis, serta `reviewFlags` (mode Offline & selisih transfer) yang dapat ditandai selesai (`resolveReviewFlag`).
+   - **Perbandingan Performa 3 Cabang (`BranchComparisonCard.tsx`)** ditampilkan sebagai *Line Area Chart* (`recharts`) dengan toggle metrik **Omzet** vs **Laba Bersih**, sumbu waktu otomatis (per jam untuk 1 hari, harian `<= 31` hari, bulanan `> 31` hari), serta menyesuaikan cabang yang dipilih pada filter atas.
 2. **Master Produk & Kategori**:
    - Setiap satuan pada tangga konversi wajib memiliki **barcode unik** (tidak boleh ganda dalam satu produk) dan harga jual `>=` modal otomatis.
    - `CategoryManagerModal.tsx` mengekspor `hasDistributorPrefix` untuk memperingatkan jika nama kategori diawali `PT`/`CV`/`UD`.

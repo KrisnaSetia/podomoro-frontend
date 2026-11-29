@@ -42,7 +42,7 @@ export function StoreManagementPage({
   onBackToMenu,
   onLogout,
 }: StoreManagementPageProps) {
-  const { products, stockTransfers, reviewFlags, openConfirmDialog } = useStore();
+  const { products, stockTransfers, openConfirmDialog } = useStore();
   const [activeMenu, setActiveMenu] = useState<StoreManagementMenuId>('dashboard');
 
   const handleLogoutClick = () => {
@@ -73,17 +73,11 @@ export function StoreManagementPage({
     [stockTransfers]
   );
 
-  const unresolvedOfflineFlags = useMemo(
-    () => reviewFlags.filter((f) => !f.resolved).length,
-    [reviewFlags]
-  );
-
   const navItems: StoreManagementNavItem[] = [
     {
       id: 'dashboard',
       label: 'Dashboard Analitik',
       icon: BarChart3,
-      badge: unresolvedOfflineFlags > 0 ? unresolvedOfflineFlags : undefined,
     },
     { id: 'transactions', label: 'Riwayat Transaksi', icon: ClipboardList },
     { id: 'products', label: 'Manajemen Barang & Harga', icon: Package },

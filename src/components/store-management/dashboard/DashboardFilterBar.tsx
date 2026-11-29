@@ -35,7 +35,7 @@ export function DashboardFilterBar({
             Dashboard Analitik 3 Cabang
           </h1>
           <p className="text-sm text-[#526B65] mt-0.5">
-            Ringkasan omzet, laba bersih, dan pengawasan operasional secara langsung
+            Ringkasan omzet, laba bersih, dan perbandingan performa cabang secara langsung
           </p>
         </div>
 
