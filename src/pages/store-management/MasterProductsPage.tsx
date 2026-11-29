@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { FolderCog, Plus } from 'lucide-react';
 import { CategoryManagerModal } from '@/src/components/modal/store-management/CategoryManagerModal';
-import { ProductDetailModal } from '@/src/components/modal/store-management/ProductDetailModal';
 import { ProductFormModal } from '@/src/components/modal/store-management/ProductFormModal';
 import { ProductFilterBar } from '@/src/components/store-management/products/ProductFilterBar';
 import { ProductTable } from '@/src/components/store-management/products/ProductTable';
@@ -19,6 +18,7 @@ export function MasterProductsPage() {
   } = useStore();
 
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | ProductCategory>(
     'ALL'
   );
@@ -36,7 +36,7 @@ export function MasterProductsPage() {
   );
 
   const filteredProducts = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return products.filter((prod) => {
       if (categoryFilter !== 'ALL' && prod.category !== categoryFilter) {
         return false;
@@ -59,43 +59,45 @@ export function MasterProductsPage() {
         matchesVariant
       );
     });
-  }, [products, search, categoryFilter]);
+  }, [products, deferredSearch, categoryFilter]);
 
   const handleOpenAddModal = () => {
     setEditingProduct(null);
     setShowProductModal(true);
   };
 
-  const handleOpenEditModal = (prod: Product) => {
-    setDetailProductId(null);
+  const handleOpenEditModal = useCallback((prod: Product) => {
     setEditingProduct(prod);
     setShowProductModal(true);
-  };
+  }, []);
 
-  const handleRequestToggleActive = (prod: Product) => {
-    const currentlyActive = prod.isActive !== false;
-    openConfirmDialog({
-      title: currentlyActive
-        ? 'Nonaktifkan Barang dari Katalog?'
-        : 'Aktifkan Kembali Barang?',
-      message: currentlyActive
-        ? `"${prod.name}" akan disembunyikan dari layar Kasir / POS agar tidak bisa dijual sementara, namun riwayat stok & transaksi tetap aman.`
-        : `"${prod.name}" akan diaktifkan kembali dan langsung muncul di katalog Kasir / POS 3 cabang.`,
-      confirmLabel: currentlyActive ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan',
-      cancelLabel: 'Batal',
-      tone: currentlyActive ? 'danger' : 'primary',
-      onConfirm: () => {
-        toggleProductActive(prod.id);
-        showToast(
-          'success',
-          currentlyActive
-            ? `Barang "${prod.name}" telah dinonaktifkan dari kasir.`
-            : `Barang "${prod.name}" berhasil diaktifkan kembali.`,
-          currentlyActive ? 'Barang Dinonaktifkan' : 'Barang Diaktifkan'
-        );
-      },
-    });
-  };
+  const handleRequestToggleActive = useCallback(
+    (prod: Product) => {
+      const currentlyActive = prod.isActive !== false;
+      openConfirmDialog({
+        title: currentlyActive
+          ? 'Nonaktifkan Barang dari Katalog?'
+          : 'Aktifkan Kembali Barang?',
+        message: currentlyActive
+          ? `"${prod.name}" akan disembunyikan dari layar Kasir / POS agar tidak bisa dijual sementara, namun riwayat stok & transaksi tetap aman.`
+          : `"${prod.name}" akan diaktifkan kembali dan langsung muncul di katalog Kasir / POS 3 cabang.`,
+        confirmLabel: currentlyActive ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan',
+        cancelLabel: 'Batal',
+        tone: currentlyActive ? 'danger' : 'primary',
+        onConfirm: () => {
+          toggleProductActive(prod.id);
+          showToast(
+            'success',
+            currentlyActive
+              ? `Barang "${prod.name}" telah dinonaktifkan dari kasir.`
+              : `Barang "${prod.name}" berhasil diaktifkan kembali.`,
+            currentlyActive ? 'Barang Dinonaktifkan' : 'Barang Diaktifkan'
+          );
+        },
+      });
+    },
+    [openConfirmDialog, toggleProductActive, showToast]
+  );
 
   return (
     <div className="space-y-5">
@@ -105,7 +107,8 @@ export function MasterProductsPage() {
             Manajemen Barang &amp; Harga
           </h1>
           <p className="text-sm text-[#526B65] mt-0.5">
-            Daftar katalog ringkas 3 cabang — klik baris atau tombol Detail untuk melihat tangga satuan, barcode, HPP rahasia, dan stok per cabang
+            Daftar katalog ringkas 3 cabang — klik baris untuk melihat tangga
+            satuan, barcode, HPP rahasia, dan stok per cabang di panel kanan
           </p>
         </div>
 
@@ -141,18 +144,13 @@ export function MasterProductsPage() {
 
       <ProductTable
         products={filteredProducts}
-        onSelectDetail={setDetailProductId}
+        suppliers={suppliers}
+        selectedProductId={detailProductId}
+        selectedProduct={detailProduct}
+        onSelectProduct={setDetailProductId}
+        onToggleActive={handleRequestToggleActive}
+        onEdit={handleOpenEditModal}
       />
-
-      {detailProduct && (
-        <ProductDetailModal
-          product={detailProduct}
-          suppliers={suppliers}
-          onClose={() => setDetailProductId(null)}
-          onToggleActive={handleRequestToggleActive}
-          onEdit={handleOpenEditModal}
-        />
-      )}
 
       {showProductModal && (
         <ProductFormModal

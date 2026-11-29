@@ -1,105 +1,163 @@
+import { memo, useMemo } from 'react';
+import { Printer } from 'lucide-react';
+import {
+  DataTable,
+  type DataTableColumn,
+} from '@/src/components/DataTable';
+import { StoreTransactionDetailCard } from '@/src/components/store-management/transactions/StoreTransactionDetailCard';
+import { getBranchById } from '@/src/data/accounts';
 import type { Transaction } from '@/src/types/pos';
 import { formatRupiah } from '@/src/utils/posHelpers';
 
 interface StoreTransactionTableProps {
   transactions: Transaction[];
-  selectedTransactionId: string | undefined;
+  selectedTransactionId: string | null;
+  selectedTransaction: Transaction | null;
   getStatusBadge: (trx: Transaction) => { label: string; cls: string };
-  onSelectTransaction: (transactionId: string) => void;
+  onSelectTransaction: (transactionId: string | null) => void;
+  onReprintReceipt: (trx: Transaction) => void;
 }
 
-export function StoreTransactionTable({
+export const StoreTransactionTable = memo(function StoreTransactionTable({
   transactions,
   selectedTransactionId,
+  selectedTransaction,
   getStatusBadge,
   onSelectTransaction,
+  onReprintReceipt,
 }: StoreTransactionTableProps) {
-  return (
-    <div className="xl:col-span-7 bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] overflow-hidden shadow-[0_8px_24px_-14px_rgba(28,52,44,0.1)]">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-[#F6F5F0] border-b border-[#DFE5DC] text-[11px] font-bold uppercase tracking-wider text-[#526B65]">
-              <th className="py-3 px-4">Cabang</th>
-              <th className="py-3 px-4">Nota &amp; Waktu</th>
-              <th className="py-3 px-4">Kasir &amp; Pelanggan</th>
-              <th className="py-3 px-4 text-right">Total</th>
-              <th className="py-3 px-4 text-right">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#ECEFE9] text-sm">
-            {transactions.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={5}
-                  className="py-10 text-center text-sm text-[#6F866C]"
-                >
-                  Tidak ada transaksi ditemukan.
-                </td>
-              </tr>
-            ) : (
-              transactions.map((trx) => {
-                const isSelected = selectedTransactionId === trx.id;
-                const badge = getStatusBadge(trx);
-                const hasNego = trx.items.some((i) => i.isNegotiated);
-
-                return (
-                  <tr
-                    key={trx.id}
-                    onClick={() => onSelectTransaction(trx.id)}
-                    className={`cursor-pointer transition-colors ${
-                      isSelected
-                        ? 'bg-[#EAF3E7]/85'
-                        : 'hover:bg-[#F6F5F0]/75'
-                    }`}
-                  >
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#1C342C] text-[#FCFBF8] text-xs font-extrabold">
-                        {trx.branchId}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <p className="font-bold text-[#1C342C] tabular-nums">
-                        {trx.receiptNumber}
-                      </p>
-                      <p className="text-xs text-[#6F866C]">{trx.createdAt}</p>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <p className="font-semibold text-[#1C342C]">
-                        {trx.customer ? trx.customer.name : 'Pelanggan Umum'}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                        <span className="text-xs text-[#526B65]">
-                          Kasir: {trx.cashierName}
-                          {trx.loggedInCashierName &&
-                          trx.loggedInCashierName !== trx.cashierName
-                            ? ` (Login: ${trx.loggedInCashierName})`
-                            : ''}
-                        </span>
-                        {hasNego && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
-                            Harga Nego
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-extrabold text-[#1C342C] tabular-nums whitespace-nowrap">
-                      {formatRupiah(trx.total)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${badge.cls}`}
-                      >
-                        {badge.label}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+  const columns = useMemo<DataTableColumn<Transaction>[]>(
+    () => [
+      {
+        id: 'branch',
+        header: 'Cabang',
+        cellClassName: 'whitespace-nowrap',
+        renderCell: (trx) => (
+          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#1C342C] text-[#FCFBF8] text-xs font-extrabold">
+            {trx.branchId}
+          </span>
+        ),
+      },
+      {
+        id: 'receipt',
+        header: 'Nota & Waktu',
+        renderCell: (trx) => (
+          <>
+            <p className="font-bold text-[#1C342C] tabular-nums">
+              {trx.receiptNumber}
+            </p>
+            <p className="text-xs text-[#6F866C]">{trx.createdAt}</p>
+          </>
+        ),
+      },
+      {
+        id: 'customer',
+        header: 'Kasir & Pelanggan',
+        renderCell: (trx) => {
+          const hasNego = trx.items.some((i) => i.isNegotiated);
+          return (
+            <>
+              <p className="font-semibold text-[#1C342C]">
+                {trx.customer ? trx.customer.name : 'Pelanggan Umum'}
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                <span className="text-xs text-[#526B65]">
+                  Kasir: {trx.cashierName}
+                  {trx.loggedInCashierName &&
+                  trx.loggedInCashierName !== trx.cashierName
+                    ? ` (Login: ${trx.loggedInCashierName})`
+                    : ''}
+                </span>
+                {hasNego && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
+                    Harga Nego
+                  </span>
+                )}
+              </div>
+            </>
+          );
+        },
+      },
+      {
+        id: 'total',
+        header: 'Total',
+        align: 'right',
+        cellClassName:
+          'font-extrabold text-[#1C342C] tabular-nums whitespace-nowrap',
+        renderCell: (trx) => formatRupiah(trx.total),
+      },
+      {
+        id: 'status',
+        header: 'Status',
+        align: 'right',
+        cellClassName: 'whitespace-nowrap',
+        renderCell: (trx) => {
+          const badge = getStatusBadge(trx);
+          return (
+            <span
+              className={`inline-flex px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${badge.cls}`}
+            >
+              {badge.label}
+            </span>
+          );
+        },
+      },
+    ],
+    [getStatusBadge]
   );
-}
+
+  return (
+    <DataTable
+      tableType="with-detail"
+      data={transactions}
+      columns={columns}
+      getRowKey={(trx) => trx.id}
+      emptyState="Tidak ada transaksi ditemukan."
+      detail={{
+        selectedRowKey: selectedTransactionId,
+        selectedItem: selectedTransaction,
+        onSelectRowKey: onSelectTransaction,
+        panelWidth: 460,
+        panelAriaLabel: 'Detail Transaksi',
+        getTitle: (trx) => (
+          <span className="tabular-nums">{trx.receiptNumber}</span>
+        ),
+        getHeaderBadges: (trx) => {
+          const badge = getStatusBadge(trx);
+          return (
+            <>
+              <span className="inline-flex px-2 py-0.5 rounded-md bg-[#EFEFE8] border border-[#DFE5DC] text-[#435B4D] text-[11px] font-bold">
+                {getBranchById(trx.branchId).name}
+              </span>
+              <span
+                className={`inline-flex px-2 py-0.5 rounded-full border text-[11px] font-bold ${badge.cls}`}
+              >
+                {badge.label}
+              </span>
+            </>
+          );
+        },
+        getSubtitle: (trx) => (
+          <>
+            {trx.createdAt} · Kasir {trx.cashierName}
+            {trx.loggedInCashierName &&
+            trx.loggedInCashierName !== trx.cashierName
+              ? ` (Akun Login: ${trx.loggedInCashierName})`
+              : ''}
+          </>
+        ),
+        getHeaderActions: (trx) => (
+          <button
+            type="button"
+            onClick={() => onReprintReceipt(trx)}
+            className="min-h-[36px] px-3 rounded-xl border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Cetak Salinan</span>
+          </button>
+        ),
+        renderBody: (trx) => <StoreTransactionDetailCard transaction={trx} />,
+      }}
+    />
+  );
+});

@@ -116,7 +116,7 @@ export function StoreManagementPage({
         />
 
         <main className="flex-1 overflow-y-auto p-6">
-          <div className="max-w-[1160px] mx-auto">
+          <div className="max-w-[1440px] mx-auto">
             {activeMenu === 'dashboard' && <DashboardPage />}
             {activeMenu === 'transactions' && <StoreTransactionsPage />}
             {activeMenu === 'products' && <MasterProductsPage />}

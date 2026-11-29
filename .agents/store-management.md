@@ -7,9 +7,10 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Pengelolaan & L
 ## 1. Struktur File
 
 ### Shell & Layout
-- `src/pages/store-management/StoreManagementPage.tsx` — Shell utama dengan 8 menu sidebar dan penghitung badge notifikasi (*low stock*, *IN_TRANSIT transfers*).
+- `src/pages/store-management/StoreManagementPage.tsx` — Shell utama (`max-w-[1440px]`) dengan 8 menu sidebar dan penghitung badge notifikasi (*low stock*, *IN_TRANSIT transfers*).
 - `src/components/top-bar/StoreManagementTopBar.tsx` — Top bar Admin Pusat (**tanpa** badge cabang), tombol Menu Utama, toggle Online/Offline, info akun, dan tombol Keluar.
 - `src/components/store-management/layout/StoreManagementSidebar.tsx` — Navigasi 8 menu sidebar beserta badge.
+- `src/components/DataTable.tsx` & `src/components/DetailSlidePanel.tsx` — Komponen tabel generik 2 mode (`table-only` dan `with-detail`) beserta panel detail slide-in kanan (push/split sticky di desktop `lg+`, overlay drawer di layar sempit).
 
 ### Halaman & Komponen per Menu
 1. **Dashboard Analitik**:
@@ -17,14 +18,14 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Pengelolaan & L
    - Komponen (`src/components/store-management/dashboard/`): `DashboardFilterBar.tsx`, `DashboardKpiCards.tsx`, `BranchComparisonCard.tsx`, `TopProductsCard.tsx`.
 2. **Riwayat Transaksi 3 Cabang**:
    - Halaman: `src/pages/store-management/StoreTransactionsPage.tsx`
-   - Komponen (`src/components/store-management/transactions/`): `StoreTransactionFilterBar.tsx`, `StoreTransactionTable.tsx`, `StoreTransactionDetailCard.tsx` (cetak salinan memakai `@/src/components/modal/pos/ReceiptModal`).
+   - Komponen (`src/components/store-management/transactions/`): `StoreTransactionFilterBar.tsx`, `StoreTransactionTable.tsx` (`DataTable` mode `with-detail`), `StoreTransactionDetailCard.tsx` (konten panel slide-in; cetak salinan memakai `@/src/components/modal/pos/ReceiptModal`).
 3. **Manajemen Barang & Harga**:
    - Halaman: `src/pages/store-management/MasterProductsPage.tsx`
-   - Komponen (`src/components/store-management/products/`): `ProductFilterBar.tsx`, `ProductTable.tsx`, `ProductUnitTierEditor.tsx`, `productFormHelpers.ts`.
-   - Modal (`src/components/modal/store-management/`): `ProductDetailModal.tsx`, `ProductFormModal.tsx`, `CategoryManagerModal.tsx`.
+   - Komponen (`src/components/store-management/products/`): `ProductFilterBar.tsx`, `ProductTable.tsx` (`DataTable` mode `with-detail`), `ProductDetailPanelContent.tsx` (konten panel slide-in), `ProductUnitTierEditor.tsx`, `productFormHelpers.ts`.
+   - Modal (`src/components/modal/store-management/`): `ProductFormModal.tsx`, `CategoryManagerModal.tsx`.
 4. **Stok, Terima & Opname**:
    - Halaman: `src/pages/store-management/StockManagementPage.tsx`
-   - Komponen (`src/components/store-management/stock/`): `StockOverviewTable.tsx`, `StockMovementHistoryCard.tsx`, `StockReceiveForm.tsx`, `StockOpnameSection.tsx`.
+   - Komponen (`src/components/store-management/stock/`): `StockOverviewTable.tsx` (`DataTable` mode `with-detail`), `StockMovementHistoryCard.tsx` (konten panel slide-in Kartu Stok), `StockReceiveForm.tsx`, `StockOpnameSection.tsx` (`DataTable` mode `table-only`).
    - Modal (`src/components/modal/store-management/`): `LowStockAlarmModal.tsx`, `WhatsAppPreviewModal.tsx`.
 5. **Transfer Antar-Cabang**:
    - Halaman: `src/pages/store-management/TransferStockPage.tsx`
