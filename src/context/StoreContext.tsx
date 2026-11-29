@@ -2,7 +2,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -133,7 +132,12 @@ interface StoreContextValue {
   heldCarts: HeldCart[];
   reviewFlags: AdminReviewFlag[];
   toasts: ToastNotification[];
-  showToast: (type: ToastType, message: string, title?: string) => void;
+  showToast: (
+    type: ToastType,
+    message: string,
+    title?: string,
+    durationMs?: number
+  ) => void;
   dismissToast: (id: string) => void;
   confirmDialog: ConfirmDialogConfig | null;
   openConfirmDialog: (config: ConfirmDialogConfig) => void;
@@ -296,31 +300,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
   const [confirmDialog, setConfirmDialog] =
     useState<ConfirmDialogConfig | null>(null);
-  const popupTimerRef = useRef<number | null>(null);
 
   const dismissToast = useCallback((id: string) => {
-    if (popupTimerRef.current) {
-      window.clearTimeout(popupTimerRef.current);
-      popupTimerRef.current = null;
-    }
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
   const showToast = useCallback(
-    (type: ToastType, message: string, title?: string) => {
-      if (popupTimerRef.current) {
-        window.clearTimeout(popupTimerRef.current);
-        popupTimerRef.current = null;
-      }
+    (
+      type: ToastType,
+      message: string,
+      title?: string,
+      durationMs?: number
+    ) => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
-      setToasts([{ id, type, title, message }]);
-      popupTimerRef.current = window.setTimeout(
-        () => {
-          setToasts((prev) => prev.filter((t) => t.id !== id));
-          popupTimerRef.current = null;
-        },
-        type === 'success' ? 2000 : 3200
-      );
+      const nextToast: ToastNotification = {
+        id,
+        type,
+        title,
+        message,
+        durationMs: type === 'error' ? durationMs : durationMs ?? 3000,
+      };
+
+      setToasts((prev) => {
+        if (type === 'error') {
+          const nonErrorToasts = prev.filter((t) => t.type !== 'error');
+          return [...nonErrorToasts, nextToast];
+        }
+        const errorToasts = prev.filter((t) => t.type === 'error');
+        const bannerToasts = prev
+          .filter((t) => t.type !== 'error')
+          .slice(0, 2);
+        return [nextToast, ...bannerToasts, ...errorToasts];
+      });
     },
     []
   );

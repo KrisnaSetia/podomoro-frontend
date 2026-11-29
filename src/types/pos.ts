@@ -295,13 +295,14 @@ export interface BranchSettings {
   scannerConnected: boolean;
 }
 
-export type ToastType = 'success' | 'error';
+export type ToastType = 'success' | 'info' | 'warning' | 'error';
 
 export interface ToastNotification {
   id: string;
   type: ToastType;
   title?: string;
   message: string;
+  durationMs?: number;
 }
 
 export interface ConfirmDialogConfig {
