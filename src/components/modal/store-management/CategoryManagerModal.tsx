@@ -223,7 +223,7 @@ export function CategoryManagerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#1C342C]/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#1C342C]/55 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="category-manager-title"
