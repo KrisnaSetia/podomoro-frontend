@@ -514,7 +514,10 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
           movements={productMovements}
           ledgerBranchFilter={ledgerBranchFilter}
           searchQuery={overviewSearch}
-          onSearchChange={setOverviewSearch}
+          onSearchChange={(q) => {
+            setOverviewSearch(q);
+            setSelectedProductId(null);
+          }}
           onSelectProduct={setSelectedProductId}
           onChangeBranchFilter={setLedgerBranchFilter}
         />

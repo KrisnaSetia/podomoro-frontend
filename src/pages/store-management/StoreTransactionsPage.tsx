@@ -80,15 +80,36 @@ export function StoreTransactionsPage() {
     };
   }, []);
 
+  const handleBranchFilterChange = useCallback(
+    (next: TransactionsBranchFilter) => {
+      setBranchFilter(next);
+      setSelectedId(null);
+    },
+    []
+  );
+
+  const handleSearchQueryChange = useCallback((next: string) => {
+    setSearchQuery(next);
+    setSelectedId(null);
+  }, []);
+
+  const handleDateRangeChange = useCallback(
+    (next: { preset: DatePresetId; startDate: string; endDate: string }) => {
+      setDateRange(next);
+      setSelectedId(null);
+    },
+    []
+  );
+
   return (
     <div className="space-y-5">
       <StoreTransactionFilterBar
         branchFilter={branchFilter}
         searchQuery={searchQuery}
         dateRange={dateRange}
-        onBranchFilterChange={setBranchFilter}
-        onSearchQueryChange={setSearchQuery}
-        onDateRangeChange={setDateRange}
+        onBranchFilterChange={handleBranchFilterChange}
+        onSearchQueryChange={handleSearchQueryChange}
+        onDateRangeChange={handleDateRangeChange}
       />
 
       <StoreTransactionTable

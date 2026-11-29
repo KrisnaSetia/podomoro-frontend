@@ -61,6 +61,19 @@ export function MasterProductsPage() {
     });
   }, [products, deferredSearch, categoryFilter]);
 
+  const handleSearchChange = useCallback((next: string) => {
+    setSearch(next);
+    setDetailProductId(null);
+  }, []);
+
+  const handleCategoryFilterChange = useCallback(
+    (next: 'ALL' | ProductCategory) => {
+      setCategoryFilter(next);
+      setDetailProductId(null);
+    },
+    []
+  );
+
   const handleOpenAddModal = () => {
     setEditingProduct(null);
     setShowProductModal(true);
@@ -138,8 +151,8 @@ export function MasterProductsPage() {
         categoryFilter={categoryFilter}
         categories={categories}
         totalProductCount={products.length}
-        onSearchChange={setSearch}
-        onCategoryFilterChange={setCategoryFilter}
+        onSearchChange={handleSearchChange}
+        onCategoryFilterChange={handleCategoryFilterChange}
       />
 
       <ProductTable
@@ -173,6 +186,7 @@ export function MasterProductsPage() {
           onCategoryDeleted={(deletedName) => {
             if (categoryFilter === deletedName) {
               setCategoryFilter('ALL');
+              setDetailProductId(null);
             }
           }}
         />
