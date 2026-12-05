@@ -4,8 +4,8 @@ import { useStore } from '@/src/context/StoreContext';
 import { STORE_INFO, getBranchById } from '@/src/data/accounts';
 import type { Transaction } from '@/src/types/pos';
 import {
+  formatCartItemRateLabel,
   formatRupiah,
-  formatUnitConversionDetail,
   formatWeightKg,
 } from '@/src/utils/posHelpers';
 
@@ -143,14 +143,20 @@ export function ReceiptModal({
               </div>
             </div>
 
-            {/* Items with Unit Conversion & Negotiated Tag */}
+            {/* Items with Negotiated Tag */}
             <div className="py-2.5 border-b border-dashed border-[#6F866C] space-y-2">
               {transaction.items.map((item) => {
                 const lineTotal = Math.round(item.qty * item.unitPrice);
                 const qtyLabel = item.isBulk
                   ? formatWeightKg(item.qty)
                   : `${item.qty} ${item.unitLabel}`;
-                const conversionText = formatUnitConversionDetail(item);
+
+                const hasNegotiatedPack = Boolean(
+                  item.isNegotiated &&
+                    item.negotiatedPackQty &&
+                    item.negotiatedPackPrice &&
+                    (item.isBulk || item.negotiatedPackQty > 1)
+                );
 
                 return (
                   <div key={item.id}>
@@ -159,17 +165,14 @@ export function ReceiptModal({
                     </p>
                     <div className="flex justify-between text-[11px] text-[#435B4D] tabular-nums">
                       <span>
-                        {qtyLabel} x {item.unitPrice.toLocaleString('id-ID')}
+                        {hasNegotiatedPack
+                          ? `${qtyLabel} (${formatCartItemRateLabel(item)})`
+                          : `${qtyLabel} x ${Math.round(item.unitPrice).toLocaleString('id-ID')}`}
                       </span>
                       <span className="font-semibold text-[#1C342C]">
                         {lineTotal.toLocaleString('id-ID')}
                       </span>
                     </div>
-                    {conversionText && (
-                      <p className="text-[10px] text-[#526B65]">
-                        ({conversionText})
-                      </p>
-                    )}
                     {item.isNegotiated && (
                       <p className="text-[10px] font-semibold text-[#435B4D]">
                         [Harga Nego / Seadanya]

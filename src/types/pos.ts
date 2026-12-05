@@ -132,6 +132,8 @@ export interface CartItem {
   isBundle?: boolean;
   bundleLabel?: string;
   isNegotiated?: boolean;
+  negotiatedPackQty?: number; // base qty agreed in SEADANYA (e.g. 2 for 2 renceng, 0.5 for 0.5 kg)
+  negotiatedPackPrice?: number; // exact total price agreed for negotiatedPackQty
   locked?: boolean; // true for existing items during Revisi Nota
   returnedQty?: number;
   offlineStockExceeded?: boolean;

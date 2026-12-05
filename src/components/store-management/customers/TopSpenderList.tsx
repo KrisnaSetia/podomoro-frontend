@@ -43,8 +43,7 @@ export function TopSpenderList({ customers, maxSpend }: TopSpenderListProps) {
                     {cust.name}
                   </span>
                   <span className="px-2 py-0.5 rounded bg-[#EFEFE8] text-[11px] font-bold text-[#435B4D] shrink-0">
-                    {getBranchById(cust.originBranchId).shortCode} ·{' '}
-                    {cust.segment}
+                    {getBranchById(cust.originBranchId).shortCode}
                   </span>
                 </div>
                 <span className="text-sm font-extrabold text-[#506F57] tabular-nums shrink-0">

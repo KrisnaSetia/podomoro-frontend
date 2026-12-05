@@ -14,13 +14,11 @@ export interface EnrichedCustomer extends Customer {
 
 interface CustomerDirectoryTableProps {
   customers: EnrichedCustomer[];
-  getSegmentClass: (segment: string) => string;
   onToggleCustomer: (custId: string, custName: string, isActive: boolean) => void;
 }
 
 export const CustomerDirectoryTable = memo(function CustomerDirectoryTable({
   customers,
-  getSegmentClass,
   onToggleCustomer,
 }: CustomerDirectoryTableProps) {
   const columns = useMemo<DataTableColumn<EnrichedCustomer>[]>(
@@ -59,21 +57,12 @@ export const CustomerDirectoryTable = memo(function CustomerDirectoryTable({
       },
       {
         id: 'segment',
-        header: 'Tipe & Segmen',
+        header: 'Tipe',
         cellClassName: 'whitespace-nowrap',
         renderCell: (cust) => (
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-[#435B4D]">
-              {cust.type}
-            </span>
-            <span
-              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${getSegmentClass(
-                cust.segment
-              )}`}
-            >
-              {cust.segment}
-            </span>
-          </div>
+          <span className="text-xs font-semibold text-[#435B4D]">
+            {cust.type}
+          </span>
         ),
       },
       {
@@ -143,7 +132,7 @@ export const CustomerDirectoryTable = memo(function CustomerDirectoryTable({
         },
       },
     ],
-    [getSegmentClass, onToggleCustomer]
+    [onToggleCustomer]
   );
 
   return (

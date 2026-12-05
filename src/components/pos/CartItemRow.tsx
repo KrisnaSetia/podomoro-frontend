@@ -1,13 +1,19 @@
 import { Lock, Minus, Plus, Trash2 } from 'lucide-react';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
 import type { CartItem, Product } from '@/src/types/pos';
-import { formatRupiah, formatWeightKg, getSellableUnits } from '@/src/utils/posHelpers';
+import {
+  formatCartItemRateLabel,
+  formatRupiah,
+  formatWeightKg,
+  getSellableUnits,
+} from '@/src/utils/posHelpers';
 
 interface CartItemRowProps {
   item: CartItem;
   product: Product | undefined;
   isHighlighted: boolean;
   setRowRef: (el: HTMLDivElement | null) => void;
+  onEditItem: (item: CartItem) => void;
   onUpdateQty: (itemId: string, nextQty: number) => void;
   onChangeUnit: (itemId: string, nextUnitId: string) => void;
   onRemoveItem: (itemId: string) => void;
@@ -18,27 +24,39 @@ export function CartItemRow({
   product,
   isHighlighted,
   setRowRef,
+  onEditItem,
   onUpdateQty,
   onChangeUnit,
   onRemoveItem,
 }: CartItemRowProps) {
   const lineSubtotal = Math.round(item.qty * item.unitPrice);
   const sellableUnits = product ? getSellableUnits(product) : [];
+  const canEditInModal = !item.locked && !item.isCustom && Boolean(product);
   const canChangeUnit =
     !item.locked &&
     !item.isCustom &&
     !item.isBulk &&
     !item.isBundle &&
     sellableUnits.length > 1;
+  const qtyStep =
+    item.isNegotiated && item.negotiatedPackQty && item.negotiatedPackQty > 0
+      ? item.negotiatedPackQty
+      : item.isBulk
+      ? 0.25
+      : 1;
 
   return (
     <div
       ref={setRowRef}
-      className={`rounded-xl border p-3 transition-colors duration-300 ${
+      onClick={canEditInModal ? () => onEditItem(item) : undefined}
+      title={canEditInModal ? 'Klik untuk ubah satuan, jumlah, atau harga SEADANYA' : undefined}
+      className={`rounded-xl border p-3 transition-colors duration-200 ${
         isHighlighted
           ? 'bg-amber-100/90 border-amber-300 shadow-sm'
           : item.locked
           ? 'bg-[#EFEFE8]/80 border-[#D8E0D6]'
+          : canEditInModal
+          ? 'bg-[#FCFBF8] border-[#DFE5DC] shadow-[0_2px_8px_-4px_rgba(28,52,44,0.06)] hover:border-[#84AF78] hover:bg-[#F9FAF6] cursor-pointer'
           : 'bg-[#FCFBF8] border-[#DFE5DC] shadow-[0_2px_8px_-4px_rgba(28,52,44,0.06)]'
       }`}
     >
@@ -65,7 +83,7 @@ export function CartItemRow({
 
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#526B65]">
               <span className="tabular-nums">
-                {formatRupiah(item.unitPrice)} / {item.unitLabel}
+                {formatCartItemRateLabel(item)}
               </span>
               {item.isNegotiated && (
                 <span className="text-[#435B4D] font-semibold">
@@ -109,6 +127,7 @@ export function CartItemRow({
           {canChangeUnit ? (
             <select
               value={item.unitId}
+              onClick={(e) => e.stopPropagation()}
               onChange={(e) => onChangeUnit(item.id, e.target.value)}
               aria-label={`Ubah satuan ${item.name}`}
               className="h-9 px-2 rounded-lg border border-[#D4DDD1] bg-[#F6F5F0] text-xs font-semibold text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#506F57] cursor-pointer"
@@ -133,15 +152,18 @@ export function CartItemRow({
         </div>
 
         {!item.locked && (
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div
+            className="flex items-center gap-1.5 shrink-0"
+            onClick={(e) => e.stopPropagation()}
+          >
             <button
               type="button"
               onClick={() =>
                 onUpdateQty(
                   item.id,
                   item.isBulk
-                    ? Number(Math.max(0.25, item.qty - 0.25).toFixed(2))
-                    : Math.max(1, item.qty - 1)
+                    ? Number(Math.max(qtyStep, item.qty - qtyStep).toFixed(3))
+                    : Math.max(qtyStep, item.qty - qtyStep)
                 )
               }
               aria-label="Kurangi jumlah"
@@ -160,8 +182,8 @@ export function CartItemRow({
                 onUpdateQty(
                   item.id,
                   item.isBulk
-                    ? Number((item.qty + 0.25).toFixed(2))
-                    : item.qty + 1
+                    ? Number((item.qty + qtyStep).toFixed(3))
+                    : item.qty + qtyStep
                 )
               }
               aria-label="Tambah jumlah"

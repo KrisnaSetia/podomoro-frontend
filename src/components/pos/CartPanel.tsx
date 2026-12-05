@@ -28,6 +28,7 @@ interface CartPanelProps {
   onDeleteHeldCart: (heldId: string) => void;
   onClearCart: () => void;
   onCancelEditRevision: () => void;
+  onEditItem: (item: CartItem) => void;
   onUpdateQty: (itemId: string, nextQty: number) => void;
   onChangeUnit: (itemId: string, nextUnitId: string) => void;
   onRemoveItem: (itemId: string) => void;
@@ -49,6 +50,7 @@ export function CartPanel({
   onDeleteHeldCart,
   onClearCart,
   onCancelEditRevision,
+  onEditItem,
   onUpdateQty,
   onChangeUnit,
   onRemoveItem,
@@ -233,6 +235,7 @@ export function CartPanel({
                 setRowRef={(el) => {
                   itemRefs.current[item.id] = el;
                 }}
+                onEditItem={onEditItem}
                 onUpdateQty={onUpdateQty}
                 onChangeUnit={onChangeUnit}
                 onRemoveItem={onRemoveItem}

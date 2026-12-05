@@ -2,8 +2,8 @@ import { PlusCircle, Printer, RotateCcw } from 'lucide-react';
 import { getBranchById } from '@/src/data/accounts';
 import type { Transaction } from '@/src/types/pos';
 import {
+  formatCartItemRateLabel,
   formatRupiah,
-  formatUnitConversionDetail,
   formatWeightKg,
 } from '@/src/utils/posHelpers';
 
@@ -128,7 +128,16 @@ export function TransactionDetailPanel({
                 {transaction.items.map((item) => {
                   const isReturned = Boolean(item.returnedQty);
                   const lineSubtotal = Math.round(item.qty * item.unitPrice);
-                  const conversionDetail = formatUnitConversionDetail(item);
+
+                  const hasNegotiatedPack = Boolean(
+                    item.isNegotiated &&
+                      item.negotiatedPackQty &&
+                      item.negotiatedPackPrice &&
+                      (item.isBulk || item.negotiatedPackQty > 1)
+                  );
+                  const qtyLabel = item.isBulk
+                    ? formatWeightKg(item.qty)
+                    : `${item.qty} ${item.unitLabel}`;
 
                   return (
                     <div
@@ -159,15 +168,9 @@ export function TransactionDetailPanel({
                           )}
                         </div>
                         <p className="text-xs text-[#526B65] tabular-nums mt-0.5">
-                          {item.isBulk
-                            ? formatWeightKg(item.qty)
-                            : `${item.qty} ${item.unitLabel}`}{' '}
-                          × {formatRupiah(item.unitPrice)}
-                          {conversionDetail && (
-                            <span className="ml-2 text-[#506F57] font-medium">
-                              · Konversi: {conversionDetail}
-                            </span>
-                          )}
+                          {hasNegotiatedPack
+                            ? `${qtyLabel} (${formatCartItemRateLabel(item)})`
+                            : `${qtyLabel} × ${formatRupiah(item.unitPrice)}`}
                         </p>
                       </div>
                       <p className="text-sm font-bold text-[#1C342C] tabular-nums shrink-0">

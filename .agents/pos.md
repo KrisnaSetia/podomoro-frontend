@@ -16,7 +16,7 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Kasir / POS** p
 ### Komponen UI (`src/components/pos/`)
 - **Keranjang Belanja**:
   - `CartPanel.tsx` — Toolbar pelanggan/diskon/tahan/hapus, banner mode revisi, daftar item, dan footer pembayaran.
-  - `CartItemRow.tsx` — Baris item keranjang (thumbnail, kontrol qty, dropdown ganti satuan, status `locked` saat revisi nota).
+  - `CartItemRow.tsx` — Baris item keranjang (thumbnail, kontrol qty dengan kelipatan paket SEADANYA, dropdown ganti satuan, klik kartu untuk edit via `UnitPriceModal`, status `locked` saat revisi nota).
   - `CartSummaryFooter.tsx` — Subtotal, diskon, total hemat, selisih tambahan bayar (saat revisi), dan tombol `BAYAR` / `BAYAR SELISIH`.
   - `HeldCartsPopover.tsx` — Popover daftar transaksi ditahan (*hold cart*) per cabang (lanjutkan / hapus).
 - **Katalog & Input Custom**:
@@ -30,7 +30,7 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Kasir / POS** p
   - `TransactionDetailPanel.tsx` — Rincian nota terpilih dan 3 aksi (*Cetak Struk*, *Tambah Barang*, *Retur / Void*).
 
 ### Modal POS (`src/components/modal/pos/`)
-- `UnitPriceModal.tsx` — Pilih satuan bertingkat, paket/bundle, timbangan curah (`isBulk`), dan input Harga Nego.
+- `UnitPriceModal.tsx` — Pilih satuan bertingkat, paket/bundle, timbangan curah (`isBulk`), input Harga Nego (total sesuai qty), serta mode edit (`Update Barang`) untuk item yang sudah ada di keranjang.
 - `DiscountModal.tsx` — Pilih preset diskon aktif atau input diskon manual (Nominal `Rp` / Persen `%`).
 - `PaymentModal.tsx` — Metode bayar *Tunai* (smart cash suggestions), *Transfer / QRIS* (nomor referensi), *Tempo / DP*, dan verifikasi **PIN**.
 - `CustomerModal.tsx` — Pilih pelanggan terdaftar atau tambah pelanggan baru cepat dari POS.
@@ -44,7 +44,7 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Kasir / POS** p
 ## 2. Aturan Bisnis Kritis POS
 
 1. **Kerahasiaan HPP (Hard Rule)**: Nilai modal (`costPrice` / `internalUnitCost`) **tidak boleh pernah** ditampilkan di seluruh UI POS. Validasi modal hanya berjalan diam-diam di background.
-2. **Harga Nego / "Seadanya"**: Kasir boleh menginput harga kesepakatan per unit, namun sistem memblokir jika harga nego lebih rendah dari `internalUnitCost`.
+2. **Harga Nego / "Seadanya"**: Kasir menginput harga kesepakatan **total** untuk jumlah satuan/berat yang dipilih (berlaku kelipatan paket kesepakatan saat tombol `+`/`-` di keranjang digunakan). Sistem memblokir jika harga nego **kurang dari atau sama dengan** total HPP (`<= internalUnitCost × qty`). Mengubah jumlah di modal otomatis mengosongkan input SEADANYA.
 3. **Pengaman Diskon (`evaluateCartDiscountGuard`)**:
    - Role `kasir` dibatasi maksimal **10%** (atau ekuivalen nominalnya); role `admin` bebas.
    - Diskon ditolak jika membuat total akhir lebih rendah dari total HPP internal item non-custom.

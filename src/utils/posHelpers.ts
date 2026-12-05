@@ -683,6 +683,31 @@ export function formatUnitConversionDetail(item: CartItem): string | null {
   return null;
 }
 
+export function formatCartItemRateLabel(
+  item: Pick<
+    CartItem,
+    | 'unitPrice'
+    | 'unitLabel'
+    | 'isBulk'
+    | 'isNegotiated'
+    | 'negotiatedPackQty'
+    | 'negotiatedPackPrice'
+  >
+): string {
+  if (
+    item.isNegotiated &&
+    item.negotiatedPackQty &&
+    item.negotiatedPackPrice &&
+    (item.isBulk || item.negotiatedPackQty > 1)
+  ) {
+    const packLabel = item.isBulk
+      ? formatWeightKg(item.negotiatedPackQty)
+      : `${item.negotiatedPackQty} ${item.unitLabel}`;
+    return `${formatRupiah(item.negotiatedPackPrice)} / ${packLabel}`;
+  }
+  return `${formatRupiah(item.unitPrice)} / ${item.unitLabel}`;
+}
+
 export type NegotiatedStatus = 'idle' | 'safe_high' | 'safe_warn' | 'blocked';
 
 export function evaluateNegotiatedPrice(
@@ -707,6 +732,13 @@ export function evaluateNegotiatedPrice(
     };
   }
 
+  if (negotiatedPrice <= internalCostPrice) {
+    return {
+      status: 'blocked',
+      message: 'Harga terlalu rendah',
+    };
+  }
+
   if (negotiatedPrice >= standardPrice) {
     return {
       status: 'safe_high',
@@ -714,16 +746,9 @@ export function evaluateNegotiatedPrice(
     };
   }
 
-  if (negotiatedPrice >= internalCostPrice) {
-    return {
-      status: 'safe_warn',
-      message: 'Di bawah patokan, masih dalam batas aman',
-    };
-  }
-
   return {
-    status: 'blocked',
-    message: 'Harga terlalu rendah',
+    status: 'safe_warn',
+    message: 'Di bawah patokan, masih dalam batas aman',
   };
 }
 

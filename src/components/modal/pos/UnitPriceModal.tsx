@@ -30,6 +30,7 @@ interface UnitPriceModalProps {
   product: Product;
   isOnline: boolean;
   alreadyInCartBase: number;
+  editingItem?: CartItem;
   onClose: () => void;
   onConfirmAdd: (item: Omit<CartItem, 'id'>) => void;
 }
@@ -39,6 +40,7 @@ export function UnitPriceModal({
   product,
   isOnline,
   alreadyInCartBase,
+  editingItem,
   onClose,
   onConfirmAdd,
 }: UnitPriceModalProps) {
@@ -51,24 +53,44 @@ export function UnitPriceModal({
       )
     : [];
   const [selectedVariantName, setSelectedVariantName] = useState<string>(
-    variantNames[0] ?? ''
+    editingItem?.variantName ?? variantNames[0] ?? ''
   );
 
   const sellableUnits = getSellableUnits(product);
-  const [selectedUnitId, setSelectedUnitId] = useState<string>(
-    sellableUnits[0]?.id ?? product.units[0].id
+  const initialUnitId =
+    editingItem &&
+    !editingItem.isBulk &&
+    sellableUnits.some((u) => u.id === editingItem.unitId)
+      ? editingItem.unitId
+      : sellableUnits[0]?.id ?? product.units[0].id;
+  const [selectedUnitId, setSelectedUnitId] = useState<string>(initialUnitId);
+  const [qty, setQty] = useState<number>(
+    editingItem && !editingItem.isBulk ? Math.max(1, Math.round(editingItem.qty)) : 1
   );
-  const [qty, setQty] = useState<number>(1);
 
   // Bulk weighable state: supports 'unit' (satuan jadi dari Section 3), 'weight', and 'rupiah'
   const [bulkMode, setBulkMode] = useState<'unit' | 'weight' | 'rupiah'>(
-    product.isBulk && sellableUnits.length > 0 ? 'unit' : 'weight'
+    product.isBulk
+      ? editingItem
+        ? editingItem.isBulk
+          ? 'weight'
+          : 'unit'
+        : sellableUnits.length > 0
+        ? 'unit'
+        : 'weight'
+      : 'weight'
   );
-  const [weightKgStr, setWeightKgStr] = useState<string>('1');
+  const [weightKgStr, setWeightKgStr] = useState<string>(
+    editingItem?.isBulk ? String(editingItem.qty) : '1'
+  );
   const [perRpStr, setPerRpStr] = useState<string>('10000');
 
-  // Negotiated / SEADANYA price input
-  const [seadanyaInput, setSeadanyaInput] = useState<string>('');
+  // Negotiated / SEADANYA price input (always total Rp for selected qty / weight)
+  const [seadanyaInput, setSeadanyaInput] = useState<string>(
+    editingItem?.isNegotiated
+      ? String(Math.round(editingItem.qty * editingItem.unitPrice))
+      : ''
+  );
 
   const selectedUnit =
     sellableUnits.find((u) => u.id === selectedUnitId) ??
@@ -101,15 +123,16 @@ export function UnitPriceModal({
       : 0;
 
   // Standard vs Negotiated price evaluation (HPP is NEVER shown on POS!)
+  // SEADANYA is always total price for the selected qty / weight, and must be strictly > total HPP.
   const referenceStandardPrice = isWeighingBulkMode
     ? bulkMode === 'rupiah'
       ? Number(perRpStr) || 0
       : calculateBulkWeightPrice(parsedWeightKg, bulkPricePerKg)
-    : effectiveUnitPrice;
+    : Math.round(effectiveUnitPrice * qty);
 
   const referenceInternalCost = isWeighingBulkMode
-    ? Math.round(parsedWeightKg * bulkCostPerKg)
-    : selectedUnit.costPrice;
+    ? parsedWeightKg * bulkCostPerKg
+    : selectedUnit.costPrice * qty;
 
   const parsedSeadanya =
     isPendingCost || seadanyaInput.trim() === ''
@@ -132,13 +155,10 @@ export function UnitPriceModal({
   const exceedsStock = alreadyInCartBase + neededBaseUnits > branchStock;
   const blockedByStock = isOnline && exceedsStock;
 
-  const finalLineTotal = isWeighingBulkMode
-    ? parsedSeadanya !== null && parsedSeadanya > 0
+  const finalLineTotal =
+    parsedSeadanya !== null && parsedSeadanya > 0
       ? parsedSeadanya
-      : referenceStandardPrice
-    : (parsedSeadanya !== null && parsedSeadanya > 0
-        ? parsedSeadanya
-        : referenceStandardPrice) * qty;
+      : referenceStandardPrice;
 
   const isDisabled =
     blockedByStock ||
@@ -153,15 +173,16 @@ export function UnitPriceModal({
       ? `${product.name} - ${selectedVariantName}`
       : product.name;
 
+    const isNegotiated = parsedSeadanya !== null && parsedSeadanya > 0;
+
     if (isWeighingBulkMode) {
-      const effectiveTotal =
-        parsedSeadanya !== null && parsedSeadanya > 0
-          ? parsedSeadanya
-          : referenceStandardPrice;
+      const effectiveTotal = isNegotiated
+        ? parsedSeadanya
+        : referenceStandardPrice;
 
       const effectiveUnitPricePerKg =
         parsedWeightKg > 0
-          ? Math.round(effectiveTotal / parsedWeightKg)
+          ? effectiveTotal / parsedWeightKg
           : bulkPricePerKg;
 
       onConfirmAdd({
@@ -178,16 +199,16 @@ export function UnitPriceModal({
         baseUnitsPerQty: 1000,
         isBulk: true,
         isPendingCost,
-        isNegotiated: parsedSeadanya !== null && parsedSeadanya > 0,
+        isNegotiated,
+        negotiatedPackQty: isNegotiated ? parsedWeightKg : undefined,
+        negotiatedPackPrice: isNegotiated ? effectiveTotal : undefined,
         offlineStockExceeded: !isOnline && exceedsStock,
       });
       return;
     }
 
     const effectivePrice =
-      parsedSeadanya !== null && parsedSeadanya > 0
-        ? parsedSeadanya
-        : effectiveUnitPrice;
+      isNegotiated && qty > 0 ? parsedSeadanya / qty : effectiveUnitPrice;
 
     onConfirmAdd({
       productId: product.id,
@@ -202,7 +223,9 @@ export function UnitPriceModal({
       internalUnitCost: selectedUnit.costPrice,
       baseUnitsPerQty: selectedUnit.conversion,
       isPendingCost,
-      isNegotiated: parsedSeadanya !== null && parsedSeadanya > 0,
+      isNegotiated,
+      negotiatedPackQty: isNegotiated ? qty : undefined,
+      negotiatedPackPrice: isNegotiated ? parsedSeadanya : undefined,
       offlineStockExceeded: !isOnline && exceedsStock,
     });
   };
@@ -282,7 +305,10 @@ export function UnitPriceModal({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setQty((prev) => Math.max(1, prev - 1))}
+            onClick={() => {
+              setQty((prev) => Math.max(1, prev - 1));
+              setSeadanyaInput('');
+            }}
             className="w-11 h-11 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#1C342C] flex items-center justify-center cursor-pointer"
           >
             <Minus className="w-4 h-4" />
@@ -291,12 +317,18 @@ export function UnitPriceModal({
             type="number"
             min="1"
             value={qty}
-            onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
+            onChange={(e) => {
+              setQty(Math.max(1, Number(e.target.value) || 1));
+              setSeadanyaInput('');
+            }}
             className="w-16 h-11 text-center rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-base font-bold text-[#1C342C] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#506F57]"
           />
           <button
             type="button"
-            onClick={() => setQty((prev) => prev + 1)}
+            onClick={() => {
+              setQty((prev) => prev + 1);
+              setSeadanyaInput('');
+            }}
             className="w-11 h-11 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#1C342C] flex items-center justify-center cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -561,10 +593,7 @@ export function UnitPriceModal({
                 {isPendingCost && (
                   <Lock className="w-3.5 h-3.5 text-amber-700" />
                 )}
-                <span>SEADANYA (Harga Kesepakatan)</span>
-                <span className="font-normal text-[#6F866C]">
-                  — opsional, {isWeighingBulkMode ? 'total Rp' : 'per satuan'}
-                </span>
+                <span>SEADANYA (HARGA TOTAL)</span>
               </label>
               <span className="text-xs font-medium text-[#526B65] tabular-nums">
                 Patokan: {formatRupiah(referenceStandardPrice)}
@@ -666,7 +695,7 @@ export function UnitPriceModal({
                   : 'bg-[#506F57] hover:bg-[#435B4D] active:bg-[#1C342C] text-[#FCFBF8] cursor-pointer'
               }`}
             >
-              Masukkan Keranjang
+              {editingItem ? 'Update Barang' : 'Masukkan Keranjang'}
             </button>
           </div>
         </div>

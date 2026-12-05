@@ -86,6 +86,7 @@ export function PosPage({
   // Active modals
   const [activeProductForUnitModal, setActiveProductForUnitModal] =
     useState<Product | null>(null);
+  const [editingCartItem, setEditingCartItem] = useState<CartItem | null>(null);
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [showDiscountModal, setShowDiscountModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -117,6 +118,7 @@ export function PosPage({
     setDiscount(null);
     setEditingTransaction(null);
     setActiveProductForUnitModal(null);
+    setEditingCartItem(null);
     setShowCustomerModal(false);
     setShowDiscountModal(false);
     setShowPaymentModal(false);
@@ -168,24 +170,88 @@ export function PosPage({
     return Array.from(ids);
   }, [transactions, activeBranchId]);
 
+  const canMergeCartItems = (
+    existing: CartItem,
+    incoming: Omit<CartItem, 'id'>
+  ): boolean => {
+    if (existing.locked || existing.isCustom || incoming.isCustom) return false;
+    if (existing.productId !== incoming.productId) return false;
+    if (existing.unitId !== incoming.unitId) return false;
+    if ((existing.variantName ?? '') !== (incoming.variantName ?? '')) return false;
+    if (Boolean(existing.isBulk) !== Boolean(incoming.isBulk)) return false;
+
+    if (incoming.isNegotiated) {
+      return (
+        Boolean(existing.isNegotiated) &&
+        Math.abs(existing.unitPrice - incoming.unitPrice) < 1e-4
+      );
+    }
+
+    return !existing.isNegotiated && !incoming.isBulk;
+  };
+
+  const mergeCartItemPair = (
+    existing: CartItem,
+    incoming: Omit<CartItem, 'id'>
+  ): CartItem => {
+    const nextQty = existing.isBulk
+      ? Number((existing.qty + incoming.qty).toFixed(3))
+      : existing.qty + incoming.qty;
+
+    if (!existing.isNegotiated) {
+      return {
+        ...existing,
+        qty: nextQty,
+        offlineStockExceeded: Boolean(
+          existing.offlineStockExceeded || incoming.offlineStockExceeded
+        ),
+      };
+    }
+
+    const existingPackQty = existing.negotiatedPackQty ?? existing.qty;
+    const incomingPackQty = incoming.negotiatedPackQty ?? incoming.qty;
+    const isSamePack = Math.abs(existingPackQty - incomingPackQty) < 1e-6;
+
+    let mergedPackQty: number;
+    let mergedPackPrice: number;
+
+    if (isSamePack) {
+      mergedPackQty = existingPackQty;
+      mergedPackPrice =
+        existing.negotiatedPackPrice ??
+        Math.round(existingPackQty * existing.unitPrice);
+    } else if (
+      !existing.isBulk &&
+      Math.abs(existing.unitPrice - Math.round(existing.unitPrice)) < 1e-4
+    ) {
+      mergedPackQty = 1;
+      mergedPackPrice = Math.round(existing.unitPrice);
+    } else {
+      mergedPackQty = Math.min(existingPackQty, incomingPackQty);
+      mergedPackPrice = Math.round(mergedPackQty * existing.unitPrice);
+    }
+
+    return {
+      ...existing,
+      qty: nextQty,
+      negotiatedPackQty: mergedPackQty,
+      negotiatedPackPrice: mergedPackPrice,
+      offlineStockExceeded: Boolean(
+        existing.offlineStockExceeded || incoming.offlineStockExceeded
+      ),
+    };
+  };
+
   const handleAddItemToCart = (newItem: Omit<CartItem, 'id'>) => {
-    const existingEditable =
-      !newItem.isCustom && !newItem.isNegotiated && !newItem.isBulk
-        ? cartItems.find(
-            (item) =>
-              !item.locked &&
-              !item.isNegotiated &&
-              item.productId === newItem.productId &&
-              item.unitId === newItem.unitId &&
-              (item.variantName ?? '') === (newItem.variantName ?? '')
-          )
-        : undefined;
+    const existingEditable = cartItems.find((item) =>
+      canMergeCartItems(item, newItem)
+    );
 
     if (existingEditable) {
       setCartItems((prev) =>
         prev.map((item) =>
           item.id === existingEditable.id
-            ? { ...item, qty: item.qty + newItem.qty }
+            ? mergeCartItemPair(item, newItem)
             : item
         )
       );
@@ -197,6 +263,50 @@ export function PosPage({
     }
 
     setActiveProductForUnitModal(null);
+    setEditingCartItem(null);
+  };
+
+  const handleOpenEditCartItem = (item: CartItem) => {
+    if (item.locked || item.isCustom || !item.productId) return;
+    const prod = products.find((p) => p.id === item.productId);
+    if (!prod) return;
+    setEditingCartItem(item);
+    setActiveProductForUnitModal(prod);
+  };
+
+  const handleSaveCartItem = (updatedItem: Omit<CartItem, 'id'>) => {
+    if (!editingCartItem) {
+      handleAddItemToCart(updatedItem);
+      return;
+    }
+
+    const editingId = editingCartItem.id;
+    const mergeTarget = cartItems.find(
+      (item) => item.id !== editingId && canMergeCartItems(item, updatedItem)
+    );
+
+    if (mergeTarget) {
+      setCartItems((prev) =>
+        prev
+          .filter((item) => item.id !== editingId)
+          .map((item) =>
+            item.id === mergeTarget.id
+              ? mergeCartItemPair(item, updatedItem)
+              : item
+          )
+      );
+      triggerHighlight(mergeTarget.id);
+    } else {
+      setCartItems((prev) =>
+        prev.map((item) =>
+          item.id === editingId ? { ...updatedItem, id: editingId } : item
+        )
+      );
+      triggerHighlight(editingId);
+    }
+
+    setActiveProductForUnitModal(null);
+    setEditingCartItem(null);
   };
 
   // Direct Barcode Scan per Unit / Variant (FR-POS-02 & FR-POS-03):
@@ -373,6 +483,8 @@ export function PosPage({
           baseUnitsPerQty: unit.conversion,
           isPendingCost: prod.costStatus === 'pending',
           isNegotiated: false,
+          negotiatedPackQty: undefined,
+          negotiatedPackPrice: undefined,
           offlineStockExceeded: needed > branchStock && !isOnline,
         };
       })
@@ -572,13 +684,16 @@ export function PosPage({
     if (!activeProductForUnitModal) return 0;
     return cartItems
       .filter(
-        (item) => !item.locked && item.productId === activeProductForUnitModal.id
+        (item) =>
+          !item.locked &&
+          item.id !== editingCartItem?.id &&
+          item.productId === activeProductForUnitModal.id
       )
       .reduce(
         (sum, item) => sum + Math.round(item.qty * item.baseUnitsPerQty),
         0
       );
-  }, [activeProductForUnitModal, cartItems]);
+  }, [activeProductForUnitModal, cartItems, editingCartItem]);
 
   return (
     <div className="h-screen w-full bg-[#F6F5F0] flex flex-col overflow-hidden">
@@ -616,6 +731,7 @@ export function PosPage({
             onDeleteHeldCart={handleDeleteHeldCart}
             onClearCart={handleClearCart}
             onCancelEditRevision={handleClearCart}
+            onEditItem={handleOpenEditCartItem}
             onUpdateQty={handleUpdateQty}
             onChangeUnit={handleChangeUnit}
             onRemoveItem={handleRemoveItem}
@@ -628,7 +744,10 @@ export function PosPage({
             products={activeProducts}
             selectedCustomer={selectedCustomer}
             recentlySoldProductIds={recentlySoldProductIds}
-            onSelectProduct={(product) => setActiveProductForUnitModal(product)}
+            onSelectProduct={(product) => {
+              setEditingCartItem(null);
+              setActiveProductForUnitModal(product);
+            }}
             onBarcodeUnitScan={handleBarcodeUnitScan}
             onAddCustomItem={handleAddCustomItem}
           />
@@ -652,12 +771,21 @@ export function PosPage({
       {/* Modals */}
       {activeProductForUnitModal && (
         <UnitPriceModal
+          key={
+            editingCartItem
+              ? `edit-${editingCartItem.id}`
+              : `add-${activeProductForUnitModal.id}`
+          }
           activeBranchId={activeBranchId}
           product={activeProductForUnitModal}
           isOnline={isOnline}
           alreadyInCartBase={activeProductAlreadyInCartBase}
-          onClose={() => setActiveProductForUnitModal(null)}
-          onConfirmAdd={handleAddItemToCart}
+          editingItem={editingCartItem ?? undefined}
+          onClose={() => {
+            setActiveProductForUnitModal(null);
+            setEditingCartItem(null);
+          }}
+          onConfirmAdd={handleSaveCartItem}
         />
       )}
 

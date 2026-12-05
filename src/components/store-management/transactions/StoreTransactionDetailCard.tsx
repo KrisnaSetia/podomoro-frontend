@@ -1,5 +1,9 @@
 import type { Transaction } from '@/src/types/pos';
-import { formatRupiah, formatWeightKg } from '@/src/utils/posHelpers';
+import {
+  formatCartItemRateLabel,
+  formatRupiah,
+  formatWeightKg,
+} from '@/src/utils/posHelpers';
 
 interface StoreTransactionDetailCardProps {
   transaction: Transaction;
@@ -17,6 +21,21 @@ export function StoreTransactionDetailCard({
         <div className="divide-y divide-[#ECEFE9] rounded-xl border border-[#DFE5DC] bg-[#FFFFFF]">
           {transaction.items.map((item) => {
             const lineSubtotal = Math.round(item.qty * item.unitPrice);
+            const hasNegotiatedPack = Boolean(
+              item.isNegotiated &&
+                item.negotiatedPackQty &&
+                item.negotiatedPackPrice &&
+                (item.isBulk || item.negotiatedPackQty > 1)
+            );
+            const qtyLabel = item.isBulk
+              ? formatWeightKg(item.qty)
+              : `${item.qty} ${item.unitLabel}`;
+            const packLabel =
+              hasNegotiatedPack && item.negotiatedPackQty
+                ? item.isBulk
+                  ? formatWeightKg(item.negotiatedPackQty)
+                  : `${item.negotiatedPackQty} ${item.unitLabel}`
+                : null;
 
             return (
               <div key={item.id} className="p-3 space-y-1">
@@ -26,10 +45,9 @@ export function StoreTransactionDetailCard({
                       {item.name}
                     </p>
                     <p className="text-xs text-[#526B65] tabular-nums">
-                      {item.isBulk
-                        ? formatWeightKg(item.qty)
-                        : `${item.qty} ${item.unitLabel}`}{' '}
-                      × {formatRupiah(item.unitPrice)}
+                      {hasNegotiatedPack
+                        ? `${qtyLabel} (${formatCartItemRateLabel(item)})`
+                        : `${qtyLabel} × ${formatRupiah(item.unitPrice)}`}
                     </p>
                   </div>
                   <span className="text-sm font-extrabold text-[#1C342C] tabular-nums shrink-0">
@@ -41,9 +59,25 @@ export function StoreTransactionDetailCard({
                   <div className="rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-900 flex flex-wrap items-center justify-between gap-2">
                     <span className="font-bold">Harga Nego / Seadanya</span>
                     <span className="tabular-nums">
-                      Patokan {formatRupiah(item.standardUnitPrice)} → Nego{' '}
-                      {formatRupiah(item.unitPrice)} (HPP{' '}
-                      {formatRupiah(item.internalUnitCost)})
+                      {hasNegotiatedPack && item.negotiatedPackQty && item.negotiatedPackPrice ? (
+                        <>
+                          Patokan{' '}
+                          {formatRupiah(
+                            Math.round(item.standardUnitPrice * item.negotiatedPackQty)
+                          )}{' '}
+                          → Nego {formatRupiah(item.negotiatedPackPrice)} (HPP{' '}
+                          {formatRupiah(
+                            Math.round(item.internalUnitCost * item.negotiatedPackQty)
+                          )}
+                          ) / {packLabel}
+                        </>
+                      ) : (
+                        <>
+                          Patokan {formatRupiah(item.standardUnitPrice)} → Nego{' '}
+                          {formatRupiah(item.unitPrice)} (HPP{' '}
+                          {formatRupiah(item.internalUnitCost)})
+                        </>
+                      )}
                     </span>
                   </div>
                 )}
