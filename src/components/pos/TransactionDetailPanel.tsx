@@ -25,7 +25,7 @@ export function TransactionDetailPanel({
   onOpenReturnModal,
 }: TransactionDetailPanelProps) {
   return (
-    <section className="flex-1 h-full overflow-y-auto p-6">
+    <section className="flex-1 lg:h-full lg:overflow-y-auto p-4 sm:p-6">
       {!transaction ? (
         <div className="h-full flex items-center justify-center text-[#6F866C] text-sm">
           Pilih salah satu transaksi di sebelah kiri untuk melihat detail nota.
@@ -124,7 +124,7 @@ export function TransactionDetailPanel({
               <p className="text-xs font-bold text-[#6F866C] mb-2.5">
                 Rincian Barang ({transaction.items.length} baris)
               </p>
-              <div className="divide-y divide-[#ECEFE9] border border-[#DFE5DC] rounded-xl overflow-hidden bg-[#FFFFFF]">
+              <div className="divide-y divide-[#ECEFE9] border border-[#DFE5DC] rounded-xl overflow-hidden bg-[#FCFBF8]">
                 {transaction.items.map((item) => {
                   const isReturned = Boolean(item.returnedQty);
                   const lineSubtotal = Math.round(item.qty * item.unitPrice);

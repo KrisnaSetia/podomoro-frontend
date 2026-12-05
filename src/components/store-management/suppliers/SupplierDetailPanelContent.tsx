@@ -30,7 +30,7 @@ export function SupplierDetailPanelContent({
             {suppliedProducts.map((p) => (
               <span
                 key={p.id}
-                className="px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-[#DFE5DC] text-xs font-medium text-[#1C342C]"
+                className="px-2.5 py-1 rounded-lg bg-[#FCFBF8] border border-[#DFE5DC] text-xs font-medium text-[#1C342C]"
               >
                 {p.name}
               </span>

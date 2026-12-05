@@ -288,7 +288,7 @@ export function CategoryManagerModal({
                     value={assignSearch}
                     onChange={(e) => setAssignSearch(e.target.value)}
                     placeholder="Cari nama barang, merek, atau kategori saat ini..."
-                    className="w-full min-h-[44px] pl-10 pr-10 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+                    className="w-full min-h-[44px] pl-10 pr-10 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
                   />
                   {assignSearch && (
                     <button
@@ -348,7 +348,7 @@ export function CategoryManagerModal({
                         ? 'bg-[#EAF3E7]/50 border-[#A9CD9E]/70 cursor-default'
                         : isChecked
                         ? 'bg-[#EAF3E7] border-[#506F57] cursor-pointer'
-                        : 'bg-[#FFFFFF] border-[#DFE5DC] hover:bg-[#F6F5F0] cursor-pointer'
+                        : 'bg-[#FCFBF8] border-[#DFE5DC] hover:bg-[#F6F5F0] cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
@@ -456,7 +456,7 @@ export function CategoryManagerModal({
                       }
                     }}
                     placeholder="Contoh: Sabun & Kebersihan, Jajanan, Obat Warung..."
-                    className="flex-1 min-w-[220px] min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+                    className="flex-1 min-w-[220px] min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
                   />
                   <button
                     type="button"
@@ -515,7 +515,7 @@ export function CategoryManagerModal({
                   </span>
                 </div>
 
-                <div className="rounded-2xl border border-[#DFE5DC] overflow-hidden bg-[#FFFFFF]">
+                <div className="rounded-2xl border border-[#DFE5DC] overflow-hidden bg-[#FCFBF8]">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                       <thead>
@@ -556,7 +556,7 @@ export function CategoryManagerModal({
                                           }
                                         }}
                                         autoFocus
-                                        className="flex-1 min-w-0 min-h-[38px] px-2.5 rounded-lg border border-[#506F57] bg-[#FFFFFF] text-sm font-bold text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40"
+                                        className="flex-1 min-w-0 min-h-[38px] px-2.5 rounded-lg border border-[#506F57] bg-[#FCFBF8] text-sm font-bold text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40"
                                       />
                                       <button
                                         type="button"

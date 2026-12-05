@@ -61,7 +61,7 @@ export function TransferMutationCard({ transfer }: TransferMutationCardProps) {
             )}
 
             {shortage && (
-              <span className="px-2.5 py-0.5 rounded-full border border-red-300 bg-red-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5">
+              <span className="px-2.5 py-0.5 rounded-full border border-red-300 bg-red-600 text-[#FCFBF8] text-xs font-extrabold inline-flex items-center gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5" />
                 <span>Selisih Barang</span>
               </span>

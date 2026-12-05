@@ -99,7 +99,7 @@ export const ProductVariantEditor = memo(function ProductVariantEditor({
             }
           }}
           placeholder="Ketik nama varian (mis. Vanila / Coklat) lalu Enter..."
-          className="flex-1 min-w-[220px] min-h-[42px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C]"
+          className="flex-1 min-w-[220px] min-h-[42px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C]"
         />
         <button
           type="button"
@@ -142,7 +142,7 @@ export const ProductVariantEditor = memo(function ProductVariantEditor({
                       })
                     }
                     placeholder="Vanila / Coklat"
-                    className="w-full min-h-[40px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C]"
+                    className="w-full min-h-[40px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-bold text-[#1C342C]"
                   />
                 </div>
 
@@ -154,7 +154,7 @@ export const ProductVariantEditor = memo(function ProductVariantEditor({
                         unitRowId: e.target.value,
                       })
                     }
-                    className="w-full min-h-[40px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-semibold text-[#1C342C]"
+                    className="w-full min-h-[40px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-semibold text-[#1C342C]"
                   >
                     {eligibleUnits.map((u) => (
                       <option key={u.rowId} value={u.rowId}>
@@ -174,7 +174,7 @@ export const ProductVariantEditor = memo(function ProductVariantEditor({
                       })
                     }
                     placeholder="Barcode varian"
-                    className="flex-1 min-w-0 min-h-[40px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] font-mono text-xs text-[#1C342C]"
+                    className="flex-1 min-w-0 min-h-[40px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] font-mono text-xs text-[#1C342C]"
                   />
                   <button
                     type="button"
@@ -208,7 +208,7 @@ export const ProductVariantEditor = memo(function ProductVariantEditor({
                           ? `Ikut ${formatRupiah(inheritedPrice)}`
                           : 'Harga jual'
                       }
-                      className="w-full min-h-[40px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C] tabular-nums"
+                      className="w-full min-h-[40px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-bold text-[#1C342C] tabular-nums"
                     />
                   </div>
                   {row.isPriceOverridden && inheritedPrice > 0 && (

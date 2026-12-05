@@ -1,31 +1,21 @@
-import { useState, type FormEvent } from 'react';
-import { Package } from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { Package, Plus } from 'lucide-react';
 import {
   CatalogCategorySidebar,
   type SideFilterMode,
 } from '@/src/components/pos/CatalogCategorySidebar';
-import {
-  CatalogFilterBar,
-  type RecommendationChip,
-} from '@/src/components/pos/CatalogFilterBar';
+import { CatalogFilterBar } from '@/src/components/pos/CatalogFilterBar';
 import { CatalogProductCard } from '@/src/components/pos/CatalogProductCard';
 import { CustomNominalNumpad } from '@/src/components/pos/CustomNominalNumpad';
 import { useStore } from '@/src/context/StoreContext';
 import type { BranchId } from '@/src/types/auth';
-import type {
-  Customer,
-  Product,
-  ProductUnit,
-  ProductVariantRow,
-} from '@/src/types/pos';
+import type { Product, ProductUnit, ProductVariantRow } from '@/src/types/pos';
 import { findProductAndUnitByBarcode } from '@/src/utils/posHelpers';
 
 interface CatalogPanelProps {
   activeBranchId: BranchId;
   isOnline: boolean;
   products: Product[];
-  selectedCustomer: Customer | null;
-  recentlySoldProductIds: string[];
   onSelectProduct: (product: Product) => void;
   onBarcodeUnitScan: (
     product: Product,
@@ -39,15 +29,12 @@ export function CatalogPanel({
   activeBranchId,
   isOnline,
   products,
-  selectedCustomer,
-  recentlySoldProductIds,
   onSelectProduct,
   onBarcodeUnitScan,
   onAddCustomItem,
 }: CatalogPanelProps) {
   const { categories, showToast } = useStore();
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeChip, setActiveChip] = useState<RecommendationChip>(null);
   const [sideFilter, setSideFilter] = useState<SideFilterMode>('all');
 
   const activeSideFilter: SideFilterMode =
@@ -56,6 +43,14 @@ export function CatalogPanel({
     categories.includes(sideFilter)
       ? sideFilter
       : 'all';
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const prod of products) {
+      counts[prod.category] = (counts[prod.category] ?? 0) + 1;
+    }
+    return counts;
+  }, [products]);
 
   // Custom Numpad State (FR-POS-07)
   const [customAmountStr, setCustomAmountStr] = useState('');
@@ -78,18 +73,8 @@ export function CatalogPanel({
     }
   };
 
-  const handleToggleChip = (chip: Exclude<RecommendationChip, null>) => {
-    if (sideFilter === 'custom') {
-      setSideFilter('all');
-    }
-    setActiveChip((prev) => (prev === chip ? null : chip));
-  };
-
   const handleSelectSideFilter = (mode: SideFilterMode) => {
     setSideFilter(mode);
-    if (mode !== 'all') {
-      setActiveChip(null);
-    }
   };
 
   const filteredProducts = products.filter((product) => {
@@ -115,22 +100,6 @@ export function CatalogPanel({
 
     if (activeSideFilter !== 'all' && activeSideFilter !== 'custom') {
       if (product.category !== activeSideFilter) return false;
-    }
-
-    if (activeChip === 'best_seller') {
-      return Boolean(product.isBestSeller);
-    }
-
-    if (activeChip === 'recently_sold') {
-      if (recentlySoldProductIds.length === 0) return true;
-      return recentlySoldProductIds.includes(product.id);
-    }
-
-    if (activeChip === 'customer_frequent') {
-      if (selectedCustomer && selectedCustomer.frequentProductIds.length > 0) {
-        return selectedCustomer.frequentProductIds.includes(product.id);
-      }
-      return (product.soldCount ?? 0) >= 150;
     }
 
     return true;
@@ -177,74 +146,87 @@ export function CatalogPanel({
   const parsedCustomAmount = Number(customAmountStr || '0');
 
   return (
-    <section className="flex-1 h-full flex flex-col min-w-0 bg-[#F6F5F0]">
+    <section className="relative flex-1 flex flex-col min-h-0 min-w-0 bg-[#F6F5F0]">
+      {/* Horizontal Category Cards (matching mockup top category strip) */}
+      <CatalogCategorySidebar
+        categories={categories}
+        activeSideFilter={activeSideFilter}
+        totalProductCount={products.length}
+        categoryCounts={categoryCounts}
+        onSelectFilter={handleSelectSideFilter}
+      />
+
+      {/* Search Bar */}
       <CatalogFilterBar
         searchQuery={searchQuery}
-        activeChip={activeChip}
-        selectedCustomer={selectedCustomer}
         onSearchChange={(value) => {
           setSearchQuery(value);
           if (sideFilter === 'custom') setSideFilter('all');
         }}
         onSearchSubmit={handleSearchSubmit}
         onClearSearch={() => setSearchQuery('')}
-        onToggleChip={handleToggleChip}
       />
 
-      {/* Main Content Area + Outer Right Filter Column */}
-      <div className="flex-1 flex min-h-0">
-        <div
-          className={`flex-1 min-w-0 p-4 ${
-            sideFilter === 'custom'
-              ? 'overflow-hidden flex items-center justify-center'
-              : 'overflow-y-auto'
-          }`}
-        >
-          {sideFilter === 'custom' ? (
-            <CustomNominalNumpad
-              parsedAmount={parsedCustomAmount}
-              customNote={customNote}
-              customError={customError}
-              onNoteChange={(value) => {
-                setCustomNote(value);
-                if (customError) setCustomError('');
-              }}
-              onNumpadPress={handleNumpadPress}
-              onSubmit={handleCustomSubmit}
-            />
-          ) : filteredProducts.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center py-12">
-              <div className="w-12 h-12 rounded-2xl bg-[#EFEFE8] border border-[#DFE5DC] text-[#6F866C] flex items-center justify-center mb-3">
-                <Package className="w-6 h-6" aria-hidden="true" />
-              </div>
-              <p className="text-sm font-bold text-[#1C342C]">
-                Produk tidak ditemukan
-              </p>
-              <p className="mt-1 text-xs text-[#6F866C]">
-                Coba ubah kata kunci pencarian atau pilih kategori lain.
-              </p>
+      {/* Main Catalog Grid / Custom Numpad */}
+      <div
+        className={`flex-1 min-w-0 px-3 sm:px-4 ${
+          sideFilter === 'custom'
+            ? 'overflow-y-auto py-2 flex items-start md:items-center justify-center'
+            : 'overflow-y-auto pb-16'
+        }`}
+      >
+        {sideFilter === 'custom' ? (
+          <CustomNominalNumpad
+            parsedAmount={parsedCustomAmount}
+            customNote={customNote}
+            customError={customError}
+            onNoteChange={(value) => {
+              setCustomNote(value);
+              if (customError) setCustomError('');
+            }}
+            onNumpadPress={handleNumpadPress}
+            onSubmit={handleCustomSubmit}
+          />
+        ) : filteredProducts.length === 0 ? (
+          <div className="h-full flex flex-col items-center justify-center text-center py-12">
+            <div className="w-12 h-12 rounded-2xl bg-[#EFEFE8] border border-[#DFE5DC] text-[#6F866C] flex items-center justify-center mb-3">
+              <Package className="w-6 h-6" aria-hidden="true" />
             </div>
-          ) : (
-            <div className="grid grid-cols-2 xl:grid-cols-3 gap-3">
-              {filteredProducts.map((product) => (
-                <CatalogProductCard
-                  key={product.id}
-                  product={product}
-                  activeBranchId={activeBranchId}
-                  isOnline={isOnline}
-                  onSelect={onSelectProduct}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-
-        <CatalogCategorySidebar
-          categories={categories}
-          activeSideFilter={activeSideFilter}
-          onSelectFilter={handleSelectSideFilter}
-        />
+            <p className="text-sm font-bold text-[#1C342C]">
+              Produk tidak ditemukan
+            </p>
+            <p className="mt-1 text-xs text-[#6F866C]">
+              Coba ubah kata kunci pencarian atau pilih kategori lain.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(168px,196px))] gap-2.5 sm:gap-3">
+            {filteredProducts.map((product) => (
+              <CatalogProductCard
+                key={product.id}
+                product={product}
+                activeBranchId={activeBranchId}
+                isOnline={isOnline}
+                onSelect={onSelectProduct}
+              />
+            ))}
+          </div>
+        )}
       </div>
+
+      {/* Floating Quick Action Pill (matching mockup bottom-left CTA pill) */}
+      {activeSideFilter !== 'custom' && (
+        <button
+          type="button"
+          onClick={() => handleSelectSideFilter('custom')}
+          className="absolute left-3 sm:left-4 bottom-3 sm:bottom-4 h-9 sm:h-10 pl-3.5 sm:pl-4 pr-2.5 sm:pr-3 rounded-full bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-xs font-bold inline-flex items-center gap-2 shadow-[0_10px_24px_-6px_rgba(28,52,44,0.45)] transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#506F57]"
+        >
+          <span>Input Custom</span>
+          <span className="w-5 h-5 rounded-full bg-[#FCFBF8] text-[#1C342C] flex items-center justify-center">
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+          </span>
+        </button>
+      )}
     </section>
   );
 }

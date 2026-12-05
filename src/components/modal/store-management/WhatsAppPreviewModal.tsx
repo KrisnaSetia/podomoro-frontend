@@ -74,7 +74,7 @@ export function WhatsAppPreviewModal({
               rows={7}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              className="w-full p-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+              className="w-full p-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
             />
           </div>
 

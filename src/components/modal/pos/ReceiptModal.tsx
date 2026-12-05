@@ -97,7 +97,7 @@ export function ReceiptModal({
               is80mm
                 ? 'thermal-80mm w-[380px] sm:w-[420px] px-6 text-[13px]'
                 : 'thermal-58mm w-[296px] px-4 text-[12px]'
-            } h-auto shrink-0 bg-[#FFFFFF] text-[#1C342C] border border-[#DFE5DC] shadow-sm pt-5 pb-7 font-mono leading-relaxed transition-all`}
+            } h-auto shrink-0 bg-[#FCFBF8] text-[#1C342C] border border-[#DFE5DC] shadow-sm pt-5 pb-7 font-mono leading-relaxed transition-all`}
           >
             {effectiveBanner && (
               <div className="mb-3 py-1 px-2 border border-dashed border-[#1C342C] text-center font-bold text-[11px] tracking-wider">

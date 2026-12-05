@@ -85,7 +85,7 @@ export function DiscountPresetsSection() {
                 setPresetError('');
               }}
               placeholder="Contoh: Promo Jumat Rp 3.000"
-              className="w-full min-h-[44px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-semibold text-[#1C342C]"
+              className="w-full min-h-[44px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-semibold text-[#1C342C]"
             />
           </div>
           <div className="sm:col-span-3">
@@ -94,7 +94,7 @@ export function DiscountPresetsSection() {
               onChange={(e) =>
                 setPresetType(e.target.value as 'amount' | 'percent')
               }
-              className="w-full min-h-[44px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-semibold text-[#1C342C]"
+              className="w-full min-h-[44px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-semibold text-[#1C342C]"
             >
               <option value="amount">Nominal (Rp)</option>
               <option value="percent">Persen (%)</option>
@@ -110,7 +110,7 @@ export function DiscountPresetsSection() {
                 setPresetError('');
               }}
               placeholder={presetType === 'amount' ? '3000' : '5'}
-              className="w-full min-w-0 min-h-[44px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C] tabular-nums"
+              className="w-full min-w-0 min-h-[44px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-bold text-[#1C342C] tabular-nums"
             />
             <button
               type="submit"
@@ -167,7 +167,7 @@ export function DiscountPresetsSection() {
                   className={`min-h-[40px] px-3 rounded-lg border text-xs font-bold cursor-pointer ${
                     preset.isActive
                       ? 'bg-[#EAF3E7] border-[#A9CD9E] text-[#1C342C]'
-                      : 'bg-[#FFFFFF] border-[#DFE5DC] text-[#526B65]'
+                      : 'bg-[#FCFBF8] border-[#DFE5DC] text-[#526B65]'
                   }`}
                 >
                   {preset.isActive ? 'Aktif' : 'Nonaktif'}

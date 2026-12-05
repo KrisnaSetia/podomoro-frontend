@@ -18,7 +18,7 @@ export function StoreTransactionDetailCard({
         <p className="text-xs font-bold text-[#6F866C]">
           Rincian Barang &amp; Pengawasan Harga
         </p>
-        <div className="divide-y divide-[#ECEFE9] rounded-xl border border-[#DFE5DC] bg-[#FFFFFF]">
+        <div className="divide-y divide-[#ECEFE9] rounded-xl border border-[#DFE5DC] bg-[#FCFBF8]">
           {transaction.items.map((item) => {
             const lineSubtotal = Math.round(item.qty * item.unitPrice);
             const hasNegotiatedPack = Boolean(

@@ -92,7 +92,7 @@ export function AddCustomerModal({ onClose }: AddCustomerModalProps) {
                 setAddFormError('');
               }}
               placeholder="Contoh: Toko Sembako Ibu Ani"
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
             />
             {hasForbiddenCustomerNameKeyword(newName) && (
               <div className="mt-2 rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-900 flex items-start gap-2">
@@ -126,7 +126,7 @@ export function AddCustomerModal({ onClose }: AddCustomerModalProps) {
                   setAddFormError('');
                 }}
                 placeholder="812-3456-7890"
-                className="flex-1 min-h-[44px] px-3.5 rounded-r-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C] tabular-nums"
+                className="flex-1 min-h-[44px] px-3.5 rounded-r-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] tabular-nums"
               />
             </div>
           </div>
@@ -141,7 +141,7 @@ export function AddCustomerModal({ onClose }: AddCustomerModalProps) {
                 onChange={(e) =>
                   setNewOriginBranch(e.target.value as BranchId)
                 }
-                className="w-full min-h-[44px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+                className="w-full min-h-[44px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
               >
                 {BRANCHES.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -162,7 +162,7 @@ export function AddCustomerModal({ onClose }: AddCustomerModalProps) {
                 onChange={(e) =>
                   setNewCreditLimit(e.target.value.replace(/\D/g, ''))
                 }
-                className="w-full min-h-[44px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-bold text-[#1C342C] tabular-nums"
+                className="w-full min-h-[44px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-bold text-[#1C342C] tabular-nums"
               />
             </div>
           </div>

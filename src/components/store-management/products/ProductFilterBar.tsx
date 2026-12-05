@@ -199,7 +199,7 @@ export function ProductFilterBar({
                               className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
                                 checked
                                   ? "bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]"
-                                  : "bg-[#FFFFFF] border-[#C9D3C5]"
+                                  : "bg-[#FCFBF8] border-[#C9D3C5]"
                               }`}
                             >
                               {checked && (
@@ -231,7 +231,7 @@ export function ProductFilterBar({
                         value={categorySearch}
                         onChange={(e) => setCategorySearch(e.target.value)}
                         placeholder="Cari kategori..."
-                        className="w-full min-h-[36px] pl-8 pr-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+                        className="w-full min-h-[36px] pl-8 pr-3 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
                       />
                     </div>
                   )}
@@ -260,7 +260,7 @@ export function ProductFilterBar({
                               className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
                                 checked
                                   ? "bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]"
-                                  : "bg-[#FFFFFF] border-[#C9D3C5]"
+                                  : "bg-[#FCFBF8] border-[#C9D3C5]"
                               }`}
                             >
                               {checked && (

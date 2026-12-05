@@ -466,7 +466,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
         >
           <Bell className="w-4 h-4 text-amber-700" />
           <span>Alarm Stok Menipis</span>
-          <span className="px-2 py-0.5 rounded-full bg-amber-700 text-white text-xs font-extrabold tabular-nums">
+          <span className="px-2 py-0.5 rounded-full bg-amber-700 text-[#FCFBF8] text-xs font-extrabold tabular-nums">
             {lowStockAlerts.length}
           </span>
         </button>

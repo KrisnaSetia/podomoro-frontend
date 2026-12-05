@@ -9,8 +9,8 @@ import {
   Plus,
   Scale,
   Tags,
-  X,
 } from 'lucide-react';
+import { ModalShell } from '@/src/components/ModalShell';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
 import type { BranchId } from '@/src/types/auth';
 import type { CartItem, Product } from '@/src/types/pos';
@@ -237,7 +237,7 @@ export function UnitPriceModal({
       ? 'border-amber-500 bg-amber-50/60 focus:border-amber-500 focus:ring-amber-500/25'
       : negotiatedEval.status === 'blocked'
       ? 'border-red-500 bg-red-50/60 focus:border-red-500 focus:ring-red-500/25'
-      : 'border-[#D4DDD1] bg-[#FFFFFF] focus:border-[#506F57] focus:ring-[#84AF78]/35';
+      : 'border-[#D4DDD1] bg-[#FCFBF8] focus:border-[#506F57] focus:ring-[#84AF78]/35';
 
   const renderUnitGrid = () => (
     <div className="space-y-4">
@@ -321,7 +321,7 @@ export function UnitPriceModal({
               setQty(Math.max(1, Number(e.target.value) || 1));
               setSeadanyaInput('');
             }}
-            className="w-16 h-11 text-center rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-base font-bold text-[#1C342C] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#506F57]"
+            className="w-16 h-11 text-center rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold text-[#1C342C] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#506F57]"
           />
           <button
             type="button"
@@ -339,349 +339,28 @@ export function UnitPriceModal({
   );
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-[#1C342C]/50 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="unit-modal-title"
-    >
-      <div className="w-full max-w-[520px] bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] shadow-[0_24px_48px_-16px_rgba(28,52,44,0.28)] overflow-hidden">
-        {/* Header */}
-        <div className="px-6 py-4 bg-[#FCFBF8] border-b border-[#DFE5DC] flex items-start justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <ProductThumbnail
-              imageUrl={product.imageUrl}
-              name={product.name}
-              size="md"
-            />
-            <div className="min-w-0">
-              <h2
-                id="unit-modal-title"
-                className="text-lg font-bold text-[#1C342C] leading-snug truncate"
-              >
-                {product.name}
-              </h2>
-              <p className="text-xs font-medium text-[#526B65] mt-0.5">
-                Stok tersedia:{' '}
-                <span className="font-bold text-[#1C342C]">
-                  {formatMultiUnitStock(product, activeBranchId)}
-                </span>
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup dialog"
-            className="w-10 h-10 rounded-xl text-[#526B65] hover:bg-[#F6F5F0] hover:text-[#1C342C] flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="p-6 space-y-5 max-h-[72vh] overflow-y-auto">
-          {/* VARIANT SELECTOR (when product has variants) */}
-          {variantNames.length > 0 && (
-            <div>
-              <p className="text-xs font-bold text-[#435B4D] mb-2 inline-flex items-center gap-1.5">
-                <Tags className="w-3.5 h-3.5 text-[#506F57]" />
-                <span>Pilih Varian</span>
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {variantNames.map((vName) => {
-                  const active = selectedVariantName === vName;
-                  return (
-                    <button
-                      key={vName}
-                      type="button"
-                      onClick={() => {
-                        setSelectedVariantName(vName);
-                        setSeadanyaInput('');
-                      }}
-                      className={`min-h-[40px] px-4 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
-                        active
-                          ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
-                          : 'bg-[#F6F5F0] border-[#DFE5DC] text-[#435B4D] hover:bg-[#EAF3E7]'
-                      }`}
-                    >
-                      {vName}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {product.isBulk ? (
-            /* BULK / WEIGHABLE UI: Satuan Jadi + Timbang Berat + Per Nominal Rp */
-            <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#EFEFE8] border border-[#DFE5DC]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBulkMode('unit');
-                    setSeadanyaInput('');
-                  }}
-                  className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                    bulkMode === 'unit'
-                      ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
-                      : 'text-[#435B4D] hover:text-[#1C342C]'
-                  }`}
-                >
-                  <Package className="w-3.5 h-3.5" />
-                  <span>Satuan Jadi</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBulkMode('weight');
-                    setSeadanyaInput('');
-                  }}
-                  className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                    bulkMode === 'weight'
-                      ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
-                      : 'text-[#435B4D] hover:text-[#1C342C]'
-                  }`}
-                >
-                  <Scale className="w-3.5 h-3.5" />
-                  <span>Berat (kg)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBulkMode('rupiah');
-                    setSeadanyaInput('');
-                  }}
-                  className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                    bulkMode === 'rupiah'
-                      ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
-                      : 'text-[#435B4D] hover:text-[#1C342C]'
-                  }`}
-                >
-                  <span>Nominal (Rp)</span>
-                </button>
-              </div>
-
-              {bulkMode === 'unit' ? (
-                renderUnitGrid()
-              ) : bulkMode === 'weight' ? (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-3 gap-2.5">
-                    {[
-                      { label: '¼ kg', value: '0.25' },
-                      { label: '½ kg', value: '0.5' },
-                      { label: '1 kg', value: '1' },
-                    ].map((preset) => {
-                      const presetPrice = calculateBulkWeightPrice(
-                        Number(preset.value),
-                        bulkPricePerKg
-                      );
-                      return (
-                        <button
-                          key={preset.label}
-                          type="button"
-                          onClick={() => {
-                            setWeightKgStr(preset.value);
-                            setSeadanyaInput('');
-                          }}
-                          className={`min-h-[52px] rounded-xl border font-bold text-sm transition-colors cursor-pointer ${
-                            weightKgStr === preset.value
-                              ? 'bg-[#EAF3E7] border-[#506F57] text-[#1C342C]'
-                              : 'bg-[#F6F5F0] border-[#DFE5DC] text-[#435B4D] hover:bg-[#EAF3E7]'
-                          }`}
-                        >
-                          <span className="block">{preset.label}</span>
-                          <span className="block text-[11px] font-medium text-[#506F57] tabular-nums">
-                            {formatRupiah(presetPrice)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="text-[11px] text-[#6F866C]">
-                    Harga paket ¼ kg dan ½ kg otomatis dibulatkan ke atas ke kelipatan Rp 50.
-                  </p>
-
-                  <div>
-                    <label
-                      htmlFor="bulk-weight-input"
-                      className="block text-xs font-semibold text-[#435B4D] mb-1.5"
-                    >
-                      Input Berat Desimal (kg) · Patokan{' '}
-                      {formatRupiah(bulkPricePerKg)}/kg
-                    </label>
-                    <input
-                      id="bulk-weight-input"
-                      type="number"
-                      min="0.05"
-                      step="0.05"
-                      max={isOnline ? maxAvailableKg : undefined}
-                      value={weightKgStr}
-                      onChange={(e) => {
-                        setWeightKgStr(e.target.value);
-                        setSeadanyaInput('');
-                      }}
-                      className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-[#1C342C] text-base font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-4 gap-2">
-                    {[5000, 10000, 20000, 50000].map((rp) => (
-                      <button
-                        key={rp}
-                        type="button"
-                        onClick={() => {
-                          setPerRpStr(String(rp));
-                          setSeadanyaInput('');
-                        }}
-                        className={`min-h-[44px] rounded-xl border text-xs font-bold tabular-nums transition-colors cursor-pointer ${
-                          Number(perRpStr) === rp
-                            ? 'bg-[#EAF3E7] border-[#506F57] text-[#1C342C]'
-                            : 'bg-[#F6F5F0] border-[#DFE5DC] text-[#435B4D] hover:bg-[#EAF3E7]'
-                        }`}
-                      >
-                        {formatRupiah(rp)}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="bulk-rp-input"
-                      className="block text-xs font-semibold text-[#435B4D] mb-1.5"
-                    >
-                      Nominal Beli (Rp)
-                    </label>
-                    <input
-                      id="bulk-rp-input"
-                      type="number"
-                      min="500"
-                      step="500"
-                      value={perRpStr}
-                      onChange={(e) => {
-                        setPerRpStr(e.target.value);
-                        setSeadanyaInput('');
-                      }}
-                      className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-[#1C342C] text-base font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
-                    />
-                    <p className="mt-1.5 text-xs font-medium text-[#506F57] tabular-nums">
-                      Berat timbangan (3 desimal):{' '}
-                      <span className="font-bold text-[#1C342C]">
-                        {parsedWeightKg.toFixed(3).replace('.', ',')} kg
-                      </span>{' '}
-                      ({Math.round(parsedWeightKg * 1000).toLocaleString('id-ID')}{' '}
-                      gram)
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          ) : (
-            renderUnitGrid()
-          )}
-
-          {/* SEADANYA / HARGA KESEPAKATAN (FR-POS-05) */}
-          <div className="pt-4 border-t border-[#E8ECE5]">
-            <div className="flex items-center justify-between mb-1.5">
-              <label
-                htmlFor="seadanya-price"
-                className="text-xs font-bold text-[#1C342C] inline-flex items-center gap-1.5"
-              >
-                {isPendingCost && (
-                  <Lock className="w-3.5 h-3.5 text-amber-700" />
-                )}
-                <span>SEADANYA (HARGA TOTAL)</span>
-              </label>
-              <span className="text-xs font-medium text-[#526B65] tabular-nums">
-                Patokan: {formatRupiah(referenceStandardPrice)}
-              </span>
-            </div>
-
-            {isPendingCost ? (
-              <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-semibold text-amber-900 flex items-start gap-2">
-                <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                <span>
-                  Harga Nego dikunci karena Harga Modal barang ini belum diatur Admin. Transaksi tetap dapat diproses menggunakan harga patokan.
-                </span>
-              </div>
-            ) : (
-              <>
-                <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[#526B65]">
-                    Rp
-                  </span>
-                  <input
-                    id="seadanya-price"
-                    type="text"
-                    inputMode="numeric"
-                    value={seadanyaInput}
-                    onChange={(e) =>
-                      setSeadanyaInput(e.target.value.replace(/[^\d]/g, ''))
-                    }
-                    placeholder="Biarkan kosong untuk harga patokan"
-                    className={`w-full min-h-[46px] pl-11 pr-4 rounded-xl border-2 text-base font-bold text-[#1C342C] placeholder:text-sm placeholder:font-normal placeholder:text-[#6F866C]/70 tabular-nums focus:outline-none focus:ring-2 transition-colors ${seadanyaBorderClass}`}
-                  />
-                </div>
-
-                {negotiatedEval.status !== 'idle' && (
-                  <div
-                    className={`mt-2 flex items-center gap-1.5 text-xs font-semibold ${
-                      negotiatedEval.status === 'safe_high'
-                        ? 'text-emerald-700'
-                        : negotiatedEval.status === 'safe_warn'
-                        ? 'text-amber-700'
-                        : 'text-red-700'
-                    }`}
-                  >
-                    {negotiatedEval.status === 'blocked' ? (
-                      <AlertCircle className="w-4 h-4 shrink-0" />
-                    ) : (
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    )}
-                    <span>{negotiatedEval.message}</span>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {exceedsStock &&
-            (isOnline ? (
-              <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700 flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>
-                  Jumlah melebihi stok cabang saat ini. Tidak dapat ditambahkan saat mode Online.
-                </span>
-              </div>
-            ) : (
-              <div className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 text-xs font-semibold text-amber-900 flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
-                <span>
-                  Mode Offline: Jumlah melebihi stok tercatat di cabang. Transaksi tetap diizinkan dan akan dicatat ke Daftar Tinjauan Admin.
-                </span>
-              </div>
-            ))}
-        </div>
-
-        {/* Footer */}
-        <div className="px-6 py-4 bg-[#F6F5F0] border-t border-[#DFE5DC] flex items-center justify-between gap-4">
+    <ModalShell
+      title={product.name}
+      subtitle={`Stok tersedia: ${formatMultiUnitStock(product, activeBranchId)}`}
+      icon={<ProductThumbnail imageUrl={product.imageUrl} name={product.name} size="sm" />}
+      plainIcon
+      onClose={onClose}
+      bodyClassName="space-y-5"
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div>
-            <p className="text-xs text-[#526B65]">
-              Subtotal Item{' '}
-              {isWeighingBulkMode ? `(${formatWeightKg(parsedWeightKg)})` : ''}
+            <p className="text-[11px] text-[#526B65]">
+              Subtotal Item {isWeighingBulkMode ? `(${formatWeightKg(parsedWeightKg)})` : ''}
             </p>
-            <p className="text-lg font-extrabold text-[#1C342C] tabular-nums">
+            <p className="text-base sm:text-lg font-extrabold text-[#1C342C] tabular-nums">
               {formatRupiah(finalLineTotal)}
             </p>
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[46px] px-4 rounded-xl border border-[#DFE5DC] bg-[#FCFBF8] hover:bg-[#EFEFE8] text-[#435B4D] font-semibold text-sm cursor-pointer"
+              className="h-11 px-4 rounded-full border border-[#DFE5DC] bg-[#F6F5F0] hover:bg-[#ECEEE9] text-[#435B4D] font-semibold text-xs sm:text-sm cursor-pointer"
             >
               Batal
             </button>
@@ -689,17 +368,302 @@ export function UnitPriceModal({
               type="button"
               disabled={isDisabled}
               onClick={handleConfirm}
-              className={`min-h-[46px] px-6 rounded-xl font-bold text-sm transition-colors ${
+              className={`h-11 px-4 sm:px-6 rounded-full font-bold text-xs sm:text-sm transition-colors ${
                 isDisabled
                   ? 'bg-[#DCE2DE] text-[#6F866C] cursor-not-allowed'
-                  : 'bg-[#506F57] hover:bg-[#435B4D] active:bg-[#1C342C] text-[#FCFBF8] cursor-pointer'
+                  : 'bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] cursor-pointer'
               }`}
             >
               {editingItem ? 'Update Barang' : 'Masukkan Keranjang'}
             </button>
           </div>
         </div>
+      }
+    >
+    {/* VARIANT SELECTOR (when product has variants) */}
+    {variantNames.length > 0 && (
+      <div>
+        <p className="text-xs font-bold text-[#435B4D] mb-2 inline-flex items-center gap-1.5">
+          <Tags className="w-3.5 h-3.5 text-[#506F57]" />
+          <span>Pilih Varian</span>
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {variantNames.map((vName) => {
+            const active = selectedVariantName === vName;
+            return (
+              <button
+                key={vName}
+                type="button"
+                onClick={() => {
+                  setSelectedVariantName(vName);
+                  setSeadanyaInput('');
+                }}
+                className={`min-h-[40px] px-4 rounded-full border text-xs font-bold cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
+                    : 'bg-[#F6F5F0] border-[#DFE5DC] text-[#435B4D] hover:bg-[#EAF3E7]'
+                }`}
+              >
+                {vName}
+              </button>
+            );
+          })}
+        </div>
       </div>
+    )}
+
+    {product.isBulk ? (
+      /* BULK / WEIGHABLE UI: Satuan Jadi + Timbang Berat + Per Nominal Rp */
+      <div className="space-y-4">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#EFEFE8] border border-[#DFE5DC]">
+          <button
+            type="button"
+            onClick={() => {
+              setBulkMode('unit');
+              setSeadanyaInput('');
+            }}
+            className={`min-h-[40px] px-1.5 rounded-full text-[10px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+              bulkMode === 'unit'
+                ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
+                : 'text-[#435B4D] hover:text-[#1C342C]'
+            }`}
+          >
+            <Package className="w-3.5 h-3.5 shrink-0" />
+            <span>Satuan Jadi</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setBulkMode('weight');
+              setSeadanyaInput('');
+            }}
+            className={`min-h-[40px] px-1.5 rounded-full text-[10px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+              bulkMode === 'weight'
+                ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
+                : 'text-[#435B4D] hover:text-[#1C342C]'
+            }`}
+          >
+            <Scale className="w-3.5 h-3.5 shrink-0" />
+            <span>Berat (kg)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setBulkMode('rupiah');
+              setSeadanyaInput('');
+            }}
+            className={`min-h-[40px] px-1.5 rounded-full text-[10px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+              bulkMode === 'rupiah'
+                ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
+                : 'text-[#435B4D] hover:text-[#1C342C]'
+            }`}
+          >
+            <span>Nominal (Rp)</span>
+          </button>
+        </div>
+
+        {bulkMode === 'unit' ? (
+          renderUnitGrid()
+        ) : bulkMode === 'weight' ? (
+          <div className="space-y-3">
+            <div className="grid grid-cols-3 gap-2.5">
+              {[
+                { label: '¼ kg', value: '0.25' },
+                { label: '½ kg', value: '0.5' },
+                { label: '1 kg', value: '1' },
+              ].map((preset) => {
+                const presetPrice = calculateBulkWeightPrice(
+                  Number(preset.value),
+                  bulkPricePerKg
+                );
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setWeightKgStr(preset.value);
+                      setSeadanyaInput('');
+                    }}
+                    className={`min-h-[52px] rounded-xl border font-bold text-sm transition-colors cursor-pointer ${
+                      weightKgStr === preset.value
+                        ? 'bg-[#EAF3E7] border-[#506F57] text-[#1C342C]'
+                        : 'bg-[#F6F5F0] border-[#DFE5DC] text-[#435B4D] hover:bg-[#EAF3E7]'
+                    }`}
+                  >
+                    <span className="block">{preset.label}</span>
+                    <span className="block text-[11px] font-medium text-[#506F57] tabular-nums">
+                      {formatRupiah(presetPrice)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-[#6F866C]">
+              Harga paket ¼ kg dan ½ kg otomatis dibulatkan ke atas ke kelipatan Rp 50.
+            </p>
+
+            <div>
+              <label
+                htmlFor="bulk-weight-input"
+                className="block text-xs font-semibold text-[#435B4D] mb-1.5"
+              >
+                Input Berat Desimal (kg) · Patokan{' '}
+                {formatRupiah(bulkPricePerKg)}/kg
+              </label>
+              <input
+                id="bulk-weight-input"
+                type="number"
+                min="0.05"
+                step="0.05"
+                max={isOnline ? maxAvailableKg : undefined}
+                value={weightKgStr}
+                onChange={(e) => {
+                  setWeightKgStr(e.target.value);
+                  setSeadanyaInput('');
+                }}
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-base font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 min-[380px]:grid-cols-4 gap-2">
+              {[5000, 10000, 20000, 50000].map((rp) => (
+                <button
+                  key={rp}
+                  type="button"
+                  onClick={() => {
+                    setPerRpStr(String(rp));
+                    setSeadanyaInput('');
+                  }}
+                  className={`min-h-[44px] rounded-xl border text-xs font-bold tabular-nums transition-colors cursor-pointer ${
+                    Number(perRpStr) === rp
+                      ? 'bg-[#EAF3E7] border-[#506F57] text-[#1C342C]'
+                      : 'bg-[#F6F5F0] border-[#DFE5DC] text-[#435B4D] hover:bg-[#EAF3E7]'
+                  }`}
+                >
+                  {formatRupiah(rp)}
+                </button>
+              ))}
+            </div>
+
+            <div>
+              <label
+                htmlFor="bulk-rp-input"
+                className="block text-xs font-semibold text-[#435B4D] mb-1.5"
+              >
+                Nominal Beli (Rp)
+              </label>
+              <input
+                id="bulk-rp-input"
+                type="number"
+                min="500"
+                step="500"
+                value={perRpStr}
+                onChange={(e) => {
+                  setPerRpStr(e.target.value);
+                  setSeadanyaInput('');
+                }}
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-base font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+              />
+              <p className="mt-1.5 text-xs font-medium text-[#506F57] tabular-nums">
+                Berat timbangan (3 desimal):{' '}
+                <span className="font-bold text-[#1C342C]">
+                  {parsedWeightKg.toFixed(3).replace('.', ',')} kg
+                </span>{' '}
+                ({Math.round(parsedWeightKg * 1000).toLocaleString('id-ID')}{' '}
+                gram)
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+    ) : (
+      renderUnitGrid()
+    )}
+
+    {/* SEADANYA / HARGA KESEPAKATAN (FR-POS-05) */}
+    <div className="pt-4 border-t border-[#E8ECE5]">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
+        <label
+          htmlFor="seadanya-price"
+          className="text-xs font-bold text-[#1C342C] inline-flex items-center gap-1.5"
+        >
+          {isPendingCost && (
+            <Lock className="w-3.5 h-3.5 text-amber-700" />
+          )}
+          <span>SEADANYA (HARGA TOTAL)</span>
+        </label>
+        <span className="text-xs font-medium text-[#526B65] tabular-nums">
+          Patokan: {formatRupiah(referenceStandardPrice)}
+        </span>
+      </div>
+
+      {isPendingCost ? (
+        <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-semibold text-amber-900 flex items-start gap-2">
+          <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <span>
+            Harga Nego dikunci karena Harga Modal barang ini belum diatur Admin. Transaksi tetap dapat diproses menggunakan harga patokan.
+          </span>
+        </div>
+      ) : (
+        <>
+          <div className="relative">
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[#526B65]">
+              Rp
+            </span>
+            <input
+              id="seadanya-price"
+              type="text"
+              inputMode="numeric"
+              value={seadanyaInput}
+              onChange={(e) =>
+                setSeadanyaInput(e.target.value.replace(/[^\d]/g, ''))
+              }
+              placeholder="Biarkan kosong untuk harga patokan"
+              className={`w-full min-h-[46px] pl-11 pr-4 rounded-full border-2 text-base font-bold text-[#1C342C] placeholder:text-sm placeholder:font-normal placeholder:text-[#6F866C]/70 tabular-nums focus:outline-none focus:ring-2 transition-colors ${seadanyaBorderClass}`}
+            />
+          </div>
+
+          {negotiatedEval.status !== 'idle' && (
+            <div
+              className={`mt-2 flex items-center gap-1.5 text-xs font-semibold ${
+                negotiatedEval.status === 'safe_high'
+                  ? 'text-emerald-700'
+                  : negotiatedEval.status === 'safe_warn'
+                  ? 'text-amber-700'
+                  : 'text-red-700'
+              }`}
+            >
+              {negotiatedEval.status === 'blocked' ? (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              )}
+              <span>{negotiatedEval.message}</span>
+            </div>
+          )}
+        </>
+      )}
     </div>
+
+    {exceedsStock &&
+      (isOnline ? (
+        <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>
+            Jumlah melebihi stok cabang saat ini. Tidak dapat ditambahkan saat mode Online.
+          </span>
+        </div>
+      ) : (
+        <div className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 text-xs font-semibold text-amber-900 flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+          <span>
+            Mode Offline: Jumlah melebihi stok tercatat di cabang. Transaksi tetap diizinkan dan akan dicatat ke Daftar Tinjauan Admin.
+          </span>
+        </div>
+      ))}
+
+    </ModalShell>
   );
 }

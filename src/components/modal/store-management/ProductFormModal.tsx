@@ -4,8 +4,9 @@ import {
   Boxes,
   CheckCircle2,
   ImagePlus,
-  X,
+  Package,
 } from 'lucide-react';
+import { ModalShell } from '@/src/components/ModalShell';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
 import { hasDistributorPrefix } from '@/src/components/modal/store-management/CategoryManagerModal';
 import { ProductUnitTierEditor } from '@/src/components/store-management/products/ProductUnitTierEditor';
@@ -489,346 +490,326 @@ export function ProductFormModal({
   }, [hasGeneratedUnits, hasInitialStock, editingProduct, childRows, section2]);
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-[#1C342C]/55 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-    >
-      <div className="w-full max-w-[920px] bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] shadow-[0_24px_56px_-16px_rgba(28,52,44,0.32)] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#DFE5DC] flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-[#1C342C]">
-              {editingProduct ? 'Edit Data Barang' : 'Tambah Barang Baru'}
-            </h2>
-            <p className="text-xs text-[#526B65]">
-              Alur 4 Section: Identitas Barang → Pengaturan Satuan &amp; Modal → Child Unit → Varian &amp; Stok Awal
-            </p>
-          </div>
+    <ModalShell
+      title={editingProduct ? 'Edit Data Barang' : 'Tambah Barang Baru'}
+      icon={<Package className="h-5 w-5" aria-hidden="true" />}
+      maxWidthClassName="max-w-[920px]"
+      bodyClassName="space-y-5"
+      onClose={onClose}
+      footer={
+        <div className="flex flex-wrap justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup form barang"
-            className="w-10 h-10 rounded-xl text-[#526B65] hover:bg-[#F6F5F0] flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
-          {/* SECTION 1: IDENTITAS BARANG */}
-          <section className="rounded-2xl bg-[#F6F5F0] border border-[#DFE5DC] p-4 space-y-3">
-            <div>
-              <span className="inline-block px-2 py-0.5 rounded-md bg-[#1C342C] text-[#FCFBF8] text-[10px] font-extrabold uppercase tracking-wider mb-1">
-                Section 1
-              </span>
-              <h3 className="text-sm font-bold text-[#1C342C]">
-                Identitas Barang
-              </h3>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-4">
-              <div className="rounded-xl bg-[#FCFBF8] border border-[#DFE5DC] p-3.5 flex flex-col items-center justify-center text-center gap-2">
-                <ProductThumbnail
-                  imageUrl={imageUrl}
-                  name={name || 'Foto Produk'}
-                  size="lg"
-                />
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageFileUpload}
-                  className="hidden"
-                />
-                <div className="flex flex-wrap items-center justify-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="min-h-[36px] px-3 rounded-lg border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <ImagePlus className="w-3.5 h-3.5 text-[#506F57]" />
-                    <span>{imageUrl ? 'Ganti Foto' : 'Pilih Foto'}</span>
-                  </button>
-                  {imageUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setImageUrl('')}
-                      className="min-h-[36px] px-2.5 rounded-lg border border-[#DFE5DC] bg-[#FFFFFF] hover:bg-red-50 hover:text-red-700 text-[#526B65] text-xs font-semibold cursor-pointer"
-                    >
-                      Hapus
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-bold text-[#435B4D] mb-1">
-                    Nama Barang
-                  </label>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Contoh: Lada Putih Curah / Susu Sachet"
-                    className="w-full min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-[#435B4D] mb-1">
-                      Kategori
-                    </label>
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        value={category}
-                        onChange={(e) =>
-                          setCategory(e.target.value as ProductCategory)
-                        }
-                        className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C]"
-                      >
-                        {categories.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowQuickCategory((prev) => !prev);
-                          setQuickCategoryError('');
-                        }}
-                        className={`min-h-[42px] px-3 rounded-xl border text-xs font-bold whitespace-nowrap cursor-pointer transition-colors shrink-0 ${
-                          showQuickCategory
-                            ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
-                            : 'border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C]'
-                        }`}
-                      >
-                        + Baru
-                      </button>
-                    </div>
-
-                    {showQuickCategory && (
-                      <div className="mt-2 p-2.5 rounded-xl bg-[#FCFBF8] border border-[#A9CD9E] space-y-2">
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            value={quickCategoryName}
-                            onChange={(e) => {
-                              setQuickCategoryName(e.target.value);
-                              if (quickCategoryError) setQuickCategoryError('');
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                handleQuickAddCategory();
-                              }
-                            }}
-                            placeholder="Nama kategori baru..."
-                            className="flex-1 min-w-0 min-h-[36px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-semibold text-[#1C342C]"
-                          />
-                          <button
-                            type="button"
-                            onClick={handleQuickAddCategory}
-                            className="min-h-[36px] px-3 rounded-lg bg-[#506F57] hover:bg-[#435B4D] text-[#FCFBF8] text-xs font-bold cursor-pointer shrink-0"
-                          >
-                            Simpan
-                          </button>
-                        </div>
-                        {quickCategoryError && (
-                          <p className="text-[11px] font-semibold text-red-700">
-                            {quickCategoryError}
-                          </p>
-                        )}
-                        {hasDistributorPrefix(quickCategoryName) && (
-                          <p className="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-1.5 flex items-start gap-1.5">
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                            <span>
-                              Awalan PT / CV / UD terlihat seperti nama distributor.
-                            </span>
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-[#435B4D] mb-1">
-                      Supplier Utama
-                    </label>
-                    <select
-                      value={supplierId}
-                      onChange={(e) => setSupplierId(e.target.value)}
-                      className="w-full min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C]"
-                    >
-                      {supplierCompanies.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[#435B4D] mb-1">
-                    Tautan Foto Produk (Opsional)
-                  </label>
-                  <input
-                    type="text"
-                    value={imageUrl.startsWith('data:') ? '' : imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder={
-                      imageUrl.startsWith('data:')
-                        ? 'Foto dari file perangkat sudah terpasang'
-                        : 'https://... (kosongkan jika tidak perlu)'
-                    }
-                    className="w-full min-h-[40px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-xs text-[#1C342C]"
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* SECTION 2 & SECTION 3 */}
-          <ProductUnitTierEditor
-            section2={section2}
-            hasGeneratedUnits={hasGeneratedUnits}
-            childRows={childRows}
-            onChangeSection2={handleChangeSection2}
-            onApplyPreset={handleApplyPreset}
-            onSubmitSection2={handleSubmitSection2}
-            onUpdateChildRow={handleUpdateChildRow}
-            onAddCustomChildRow={handleAddCustomChildRow}
-            onRemoveChildRow={handleRemoveChildRow}
-          />
-
-          {/* SECTION 4: PENGATURAN VARIAN */}
-          {hasGeneratedUnits && section2.hasVariants && (
-            <ProductVariantEditor
-              childRows={childRows}
-              variantRows={variantRows}
-              onAddVariantRows={handleAddVariantRows}
-              onUpdateVariantRow={handleUpdateVariantRow}
-              onRemoveVariantRow={handleRemoveVariantRow}
-            />
-          )}
-
-          {/* PANEL OPSIONAL: STOK AWAL GUDANG (MIGRASI BISNIS BERJALAN) */}
-          {hasGeneratedUnits && (
-            <div className="rounded-2xl bg-[#F6F5F0] border border-[#DFE5DC] p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Boxes className="w-4 h-4 text-[#506F57]" />
-                  <div>
-                    <p className="text-sm font-bold text-[#1C342C]">
-                      Stok Awal di Gudang 3 Cabang (Opsional)
-                    </p>
-                    <p className="text-xs text-[#526B65]">
-                      Default stok = 0. Aktifkan hanya jika barang ini sudah memiliki stok fisik di gudang.
-                    </p>
-                  </div>
-                </div>
-
-                {!editingProduct && (
-                  <label className="min-h-[40px] px-3.5 rounded-xl border border-[#A9CD9E] bg-[#FCFBF8] inline-flex items-center gap-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={hasInitialStock}
-                      onChange={(e) => setHasInitialStock(e.target.checked)}
-                      className="w-4 h-4 accent-[#1C342C] cursor-pointer"
-                    />
-                    <span className="text-xs font-bold text-[#1C342C]">
-                      Ada stok di gudang?
-                    </span>
-                  </label>
-                )}
-              </div>
-
-              {stockPreviewMeta && (
-                <div className="space-y-2.5 pt-1">
-                  {BRANCHES.map((branch) => {
-                    const branchTotalBase = computeBranchInitialStockBase(
-                      branch.id,
-                      branchUnitStocks,
-                      childRows
-                    );
-                    return (
-                      <div
-                        key={branch.id}
-                        className="rounded-xl bg-[#FCFBF8] border border-[#DFE5DC] p-3 space-y-2"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-[#1C342C]">
-                            {branch.name}
-                          </span>
-                          <span className="text-xs font-bold text-[#506F57] tabular-nums inline-flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            Total:{' '}
-                            {formatStockBaseWithUnits(
-                              branchTotalBase,
-                              stockPreviewMeta
-                            )}
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                          {eligibleStockRows.map((row) => (
-                            <div key={`${branch.id}-${row.rowId}`}>
-                              <label className="block text-[11px] font-semibold text-[#526B65] mb-1 truncate">
-                                Jml {row.name}
-                              </label>
-                              <input
-                                type="number"
-                                min={0}
-                                value={
-                                  branchUnitStocks[branch.id]?.[row.rowId] ?? '0'
-                                }
-                                onChange={(e) =>
-                                  handleBranchUnitStockChange(
-                                    branch.id,
-                                    row.rowId,
-                                    e.target.value
-                                  )
-                                }
-                                className="w-full min-h-[38px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C] tabular-nums"
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {formError && (
-            <p className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700">
-              {formError}
-            </p>
-          )}
-        </div>
-
-        <div className="px-6 py-4 bg-[#F6F5F0] border-t border-[#DFE5DC] flex justify-end gap-2.5">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[46px] px-5 rounded-xl border border-[#DFE5DC] bg-[#FCFBF8] text-[#435B4D] font-semibold text-sm cursor-pointer"
+            className="min-h-[46px] px-4 rounded-full border border-[#DFE5DC] bg-[#FCFBF8] text-[#435B4D] font-semibold text-xs sm:text-sm cursor-pointer"
           >
             Batal
           </button>
           <button
             type="button"
             onClick={handleSaveProduct}
-            className="min-h-[46px] px-6 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-bold text-sm cursor-pointer"
+            className="min-h-[46px] px-4 sm:px-6 rounded-full bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-bold text-xs sm:text-sm cursor-pointer"
           >
             {editingProduct ? 'Simpan Perubahan' : 'Simpan Barang'}
           </button>
         </div>
-      </div>
-    </div>
+      }
+    >
+      {/* SECTION 1: IDENTITAS BARANG */}
+      <section className="rounded-2xl bg-[#F6F5F0] border border-[#DFE5DC] p-4 space-y-3">
+        <div>
+          <span className="inline-block px-2 py-0.5 rounded-md bg-[#1C342C] text-[#FCFBF8] text-[10px] font-extrabold uppercase tracking-wider mb-1">
+            Section 1
+          </span>
+          <h3 className="text-sm font-bold text-[#1C342C]">
+            Identitas Barang
+          </h3>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-4">
+          <div className="rounded-xl bg-[#FCFBF8] border border-[#DFE5DC] p-3.5 flex flex-col items-center justify-center text-center gap-2">
+            <ProductThumbnail
+              imageUrl={imageUrl}
+              name={name || 'Foto Produk'}
+              size="lg"
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleImageFileUpload}
+              className="hidden"
+            />
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="min-h-[36px] px-3 rounded-lg border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ImagePlus className="w-3.5 h-3.5 text-[#506F57]" />
+                <span>{imageUrl ? 'Ganti Foto' : 'Pilih Foto'}</span>
+              </button>
+              {imageUrl && (
+                <button
+                  type="button"
+                  onClick={() => setImageUrl('')}
+                  className="min-h-[36px] px-2.5 rounded-lg border border-[#DFE5DC] bg-[#FCFBF8] hover:bg-red-50 hover:text-red-700 text-[#526B65] text-xs font-semibold cursor-pointer"
+                >
+                  Hapus
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-[#435B4D] mb-1">
+                Nama Barang
+              </label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Contoh: Lada Putih Curah / Susu Sachet"
+                className="w-full min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#435B4D] mb-1">
+                  Kategori
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={category}
+                    onChange={(e) =>
+                      setCategory(e.target.value as ProductCategory)
+                    }
+                    className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C]"
+                  >
+                    {categories.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowQuickCategory((prev) => !prev);
+                      setQuickCategoryError('');
+                    }}
+                    className={`min-h-[42px] px-3 rounded-xl border text-xs font-bold whitespace-nowrap cursor-pointer transition-colors shrink-0 ${
+                      showQuickCategory
+                        ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
+                        : 'border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C]'
+                    }`}
+                  >
+                    + Baru
+                  </button>
+                </div>
+
+                {showQuickCategory && (
+                  <div className="mt-2 p-2.5 rounded-xl bg-[#FCFBF8] border border-[#A9CD9E] space-y-2">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={quickCategoryName}
+                        onChange={(e) => {
+                          setQuickCategoryName(e.target.value);
+                          if (quickCategoryError) setQuickCategoryError('');
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickAddCategory();
+                          }
+                        }}
+                        placeholder="Nama kategori baru..."
+                        className="flex-1 min-w-0 min-h-[36px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-semibold text-[#1C342C]"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleQuickAddCategory}
+                        className="min-h-[36px] px-3 rounded-lg bg-[#506F57] hover:bg-[#435B4D] text-[#FCFBF8] text-xs font-bold cursor-pointer shrink-0"
+                      >
+                        Simpan
+                      </button>
+                    </div>
+                    {quickCategoryError && (
+                      <p className="text-[11px] font-semibold text-red-700">
+                        {quickCategoryError}
+                      </p>
+                    )}
+                    {hasDistributorPrefix(quickCategoryName) && (
+                      <p className="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-1.5 flex items-start gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                        <span>
+                          Awalan PT / CV / UD terlihat seperti nama distributor.
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#435B4D] mb-1">
+                  Supplier Utama
+                </label>
+                <select
+                  value={supplierId}
+                  onChange={(e) => setSupplierId(e.target.value)}
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C]"
+                >
+                  {supplierCompanies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#435B4D] mb-1">
+                Tautan Foto Produk (Opsional)
+              </label>
+              <input
+                type="text"
+                value={imageUrl.startsWith('data:') ? '' : imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder={
+                  imageUrl.startsWith('data:')
+                    ? 'Foto dari file perangkat sudah terpasang'
+                    : 'https://... (kosongkan jika tidak perlu)'
+                }
+                className="w-full min-h-[40px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-xs text-[#1C342C]"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 2 & SECTION 3 */}
+      <ProductUnitTierEditor
+        section2={section2}
+        hasGeneratedUnits={hasGeneratedUnits}
+        childRows={childRows}
+        onChangeSection2={handleChangeSection2}
+        onApplyPreset={handleApplyPreset}
+        onSubmitSection2={handleSubmitSection2}
+        onUpdateChildRow={handleUpdateChildRow}
+        onAddCustomChildRow={handleAddCustomChildRow}
+        onRemoveChildRow={handleRemoveChildRow}
+      />
+
+      {/* SECTION 4: PENGATURAN VARIAN */}
+      {hasGeneratedUnits && section2.hasVariants && (
+        <ProductVariantEditor
+          childRows={childRows}
+          variantRows={variantRows}
+          onAddVariantRows={handleAddVariantRows}
+          onUpdateVariantRow={handleUpdateVariantRow}
+          onRemoveVariantRow={handleRemoveVariantRow}
+        />
+      )}
+
+      {/* PANEL OPSIONAL: STOK AWAL GUDANG (MIGRASI BISNIS BERJALAN) */}
+      {hasGeneratedUnits && (
+        <div className="rounded-2xl bg-[#F6F5F0] border border-[#DFE5DC] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Boxes className="w-4 h-4 text-[#506F57]" />
+              <div>
+                <p className="text-sm font-bold text-[#1C342C]">
+                  Stok Awal di Gudang 3 Cabang (Opsional)
+                </p>
+                <p className="text-xs text-[#526B65]">
+                  Default stok = 0. Aktifkan hanya jika barang ini sudah memiliki stok fisik di gudang.
+                </p>
+              </div>
+            </div>
+
+            {!editingProduct && (
+              <label className="min-h-[40px] px-3.5 rounded-xl border border-[#A9CD9E] bg-[#FCFBF8] inline-flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={hasInitialStock}
+                  onChange={(e) => setHasInitialStock(e.target.checked)}
+                  className="w-4 h-4 accent-[#1C342C] cursor-pointer"
+                />
+                <span className="text-xs font-bold text-[#1C342C]">
+                  Ada stok di gudang?
+                </span>
+              </label>
+            )}
+          </div>
+
+          {stockPreviewMeta && (
+            <div className="space-y-2.5 pt-1">
+              {BRANCHES.map((branch) => {
+                const branchTotalBase = computeBranchInitialStockBase(
+                  branch.id,
+                  branchUnitStocks,
+                  childRows
+                );
+                return (
+                  <div
+                    key={branch.id}
+                    className="rounded-xl bg-[#FCFBF8] border border-[#DFE5DC] p-3 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#1C342C]">
+                        {branch.name}
+                      </span>
+                      <span className="text-xs font-bold text-[#506F57] tabular-nums inline-flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Total:{' '}
+                        {formatStockBaseWithUnits(
+                          branchTotalBase,
+                          stockPreviewMeta
+                        )}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {eligibleStockRows.map((row) => (
+                        <div key={`${branch.id}-${row.rowId}`}>
+                          <label className="block text-[11px] font-semibold text-[#526B65] mb-1 truncate">
+                            Jml {row.name}
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={
+                              branchUnitStocks[branch.id]?.[row.rowId] ?? '0'
+                            }
+                            onChange={(e) =>
+                              handleBranchUnitStockChange(
+                                branch.id,
+                                row.rowId,
+                                e.target.value
+                              )
+                            }
+                            className="w-full min-h-[38px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-bold text-[#1C342C] tabular-nums"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {formError && (
+        <p className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+          {formError}
+        </p>
+      )}
+    </ModalShell>
   );
 }

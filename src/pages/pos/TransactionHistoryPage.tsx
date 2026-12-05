@@ -109,7 +109,7 @@ export function TransactionHistoryPage({
   };
 
   return (
-    <main className="flex-1 flex min-h-0 bg-[#F6F5F0]">
+    <main className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden bg-[#F6F5F0]">
       <TransactionHistoryList
         branchName={activeBranch.name}
         transactions={filteredTransactions}

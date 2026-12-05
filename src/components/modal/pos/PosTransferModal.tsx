@@ -8,8 +8,8 @@ import {
   PackageCheck,
   Send,
   Truck,
-  X,
 } from 'lucide-react';
+import { ModalShell } from '@/src/components/ModalShell';
 import { useStore } from '@/src/context/StoreContext';
 import { BRANCHES, getBranchById } from '@/src/data/accounts';
 import type { BranchId, UserAccount } from '@/src/types/auth';
@@ -265,80 +265,51 @@ export function PosTransferModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-[#1C342C]/55 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="pos-transfer-modal-title"
+    <ModalShell
+      title={`Transfer Stok Cabang — ${activeBranch.name}`}
+      subtitle="Kirim barang ke cabang lain atau terima kiriman masuk langsung dari kasir"
+      icon={<ArrowLeftRight className="w-5 h-5" aria-hidden="true" />}
+      maxWidthClassName="max-w-[780px]"
+      onClose={onClose}
+      bodyClassName="space-y-5"
     >
-      <div className="w-full max-w-[780px] max-h-[90vh] bg-[#FCFBF8] border border-[#DFE5DC] rounded-2xl shadow-[0_24px_56px_-16px_rgba(28,52,44,0.3)] flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-[#DFE5DC] flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] flex items-center justify-center shrink-0">
-              <ArrowLeftRight className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <div className="min-w-0">
-              <h2
-                id="pos-transfer-modal-title"
-                className="text-lg font-bold text-[#1C342C] truncate"
-              >
-                Transfer Stok Cabang — {activeBranch.name}
-              </h2>
-              <p className="text-xs text-[#6F866C]">
-                Kirim barang ke cabang lain atau terima kiriman masuk langsung dari kasir
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup modal transfer stok"
-            className="w-11 h-11 rounded-xl border border-[#DFE5DC] hover:bg-[#F6F5F0] text-[#435B4D] flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+      {/* Tab Switcher */}
+      <div className="p-1 rounded-full bg-[#F6F5F0] border border-[#DFE5DC] grid grid-cols-1 sm:grid-cols-2 gap-1">
+        <button
+          type="button"
+          onClick={() => setActiveTab('send')}
+          className={`h-10 px-4 rounded-full text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            activeTab === 'send'
+              ? 'bg-[#1C342C] text-[#FCFBF8]'
+              : 'text-[#435B4D] hover:bg-[#EAF3E7]/70'
+          }`}
+        >
+          <Send className="w-4 h-4 shrink-0" />
+          <span className="truncate">Kirim Barang ke Cabang Lain</span>
+        </button>
 
-        {/* Tab Switcher */}
-        <div className="px-6 pt-4 pb-3 border-b border-[#DFE5DC] bg-[#F6F5F0]/70 flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setActiveTab('send')}
-            className={`min-h-[44px] flex-1 px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-              activeTab === 'send'
-                ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
-                : 'bg-[#FCFBF8] text-[#435B4D] border border-[#DFE5DC] hover:bg-[#EAF3E7]'
-            }`}
-          >
-            <Send className="w-4 h-4" />
-            <span>Kirim Barang ke Cabang Lain</span>
-          </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('receive')}
+          className={`h-10 px-4 rounded-full text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            activeTab === 'receive'
+              ? 'bg-[#1C342C] text-[#FCFBF8]'
+              : 'text-[#435B4D] hover:bg-[#EAF3E7]/70'
+          }`}
+        >
+          <PackageCheck className="w-4 h-4 shrink-0" />
+          <span className="truncate">Terima Kiriman Masuk</span>
+          {incomingTransfers.length > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-red-600 text-[#FCFBF8] text-xs font-extrabold tabular-nums">
+              {incomingTransfers.length}
+            </span>
+          )}
+        </button>
+      </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('receive')}
-            className={`min-h-[44px] flex-1 px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-              activeTab === 'receive'
-                ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
-                : 'bg-[#FCFBF8] text-[#435B4D] border border-[#DFE5DC] hover:bg-[#EAF3E7]'
-            }`}
-          >
-            <PackageCheck className="w-4 h-4" />
-            <span>Terima Kiriman Masuk</span>
-            {incomingTransfers.length > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-xs font-extrabold tabular-nums">
-                {incomingTransfers.length}
-              </span>
-            )}
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
-          {activeTab === 'send' ? (
-            <form onSubmit={handleRequestSend} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+      {activeTab === 'send' ? (
+        <form onSubmit={handleRequestSend} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-[#435B4D] uppercase tracking-wide mb-1.5">
                     Cabang Asal (Aktif)
@@ -674,8 +645,6 @@ export function PosTransferModal({
               </div>
             </div>
           )}
-        </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

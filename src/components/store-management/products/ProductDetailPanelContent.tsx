@@ -30,7 +30,7 @@ export function ProductDetailPanelContent({
           </span>
         </div>
 
-        <div className="divide-y divide-[#ECEFE9] rounded-xl border border-[#DFE5DC] bg-[#FFFFFF] overflow-hidden">
+        <div className="divide-y divide-[#ECEFE9] rounded-xl border border-[#DFE5DC] bg-[#FCFBF8] overflow-hidden">
           {product.units.map((u) => {
             const hasPrice = u.price > 0;
             return (
@@ -112,7 +112,7 @@ export function ProductDetailPanelContent({
                     <th className="py-2 px-3 text-right">Harga Jual</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#ECEFE9] bg-[#FFFFFF]">
+                <tbody className="divide-y divide-[#ECEFE9] bg-[#FCFBF8]">
                   {product.variants.map((v) => (
                     <tr key={v.id}>
                       <td className="py-2.5 px-3 font-bold text-[#1C342C]">

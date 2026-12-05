@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ShoppingBag } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { CustomerModal } from '@/src/components/modal/pos/CustomerModal';
 import { DiscountModal } from '@/src/components/modal/pos/DiscountModal';
 import { PaymentModal } from '@/src/components/modal/pos/PaymentModal';
@@ -25,6 +27,7 @@ import type {
 } from '@/src/types/pos';
 import {
   calculateCartTotals,
+  formatRupiah,
   getEffectiveVariantPrice,
 } from '@/src/utils/posHelpers';
 
@@ -71,6 +74,7 @@ export function PosPage({
   );
 
   const [activeView, setActiveView] = useState<'cashier' | 'history'>('cashier');
+  const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
   // Active cart state
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
@@ -157,18 +161,6 @@ export function PosPage({
     () => heldCarts.filter((h) => h.branchId === activeBranchId),
     [heldCarts, activeBranchId]
   );
-
-  // Recently sold product IDs derived from active branch transactions
-  const recentlySoldProductIds = useMemo(() => {
-    const ids = new Set<string>();
-    const branchTrx = transactions.filter((t) => t.branchId === activeBranchId);
-    for (const trx of branchTrx.slice(0, 6)) {
-      for (const item of trx.items) {
-        if (item.productId) ids.add(item.productId);
-      }
-    }
-    return Array.from(ids);
-  }, [transactions, activeBranchId]);
 
   const canMergeCartItems = (
     existing: CartItem,
@@ -696,76 +688,171 @@ export function PosPage({
   }, [activeProductForUnitModal, cartItems, editingCartItem]);
 
   return (
-    <div className="h-screen w-full bg-[#F6F5F0] flex flex-col overflow-hidden">
-      <PosTopBar
-        user={user}
-        activeBranchId={activeBranchId}
-        isOnline={isOnline}
-        activeView={activeView}
-        onChangeBranch={handleBranchSwitch}
-        onBackToMenu={onBackToMenu}
-        onBackToCashier={() => setActiveView('cashier')}
-        onToggleOnline={onToggleOnline}
-        onToggleHistory={() =>
-          setActiveView((prev) => (prev === 'cashier' ? 'history' : 'cashier'))
-        }
-        onOpenTransferModal={() => setShowTransferModal(true)}
-        onOpenDeviceSettings={() => setShowDeviceSettingsModal(true)}
-        onLogout={handleRequestLogout}
-      />
-
+    <div className="h-dvh w-full bg-[#F6F5F0] flex flex-col overflow-hidden">
       {activeView === 'cashier' ? (
-        <main className="flex-1 flex min-h-0 overflow-hidden">
-          <CartPanel
-            items={cartItems}
-            products={products}
-            selectedCustomer={selectedCustomer}
-            discount={discount}
-            heldCarts={branchHeldCarts}
-            editingTransaction={editingTransaction}
-            highlightedItemId={highlightedItemId}
-            onOpenCustomerModal={() => setShowCustomerModal(true)}
-            onOpenDiscountModal={() => setShowDiscountModal(true)}
-            onHoldCart={handleHoldCart}
-            onResumeHeldCart={handleResumeHeldCart}
-            onDeleteHeldCart={handleDeleteHeldCart}
-            onClearCart={handleClearCart}
-            onCancelEditRevision={handleClearCart}
-            onEditItem={handleOpenEditCartItem}
-            onUpdateQty={handleUpdateQty}
-            onChangeUnit={handleChangeUnit}
-            onRemoveItem={handleRemoveItem}
-            onOpenPayment={() => setShowPaymentModal(true)}
-          />
+        <main className="flex-1 w-full max-w-[1800px] mx-auto flex min-h-0 overflow-hidden relative">
+          <div className="flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+            <PosTopBar
+              user={user}
+              activeBranchId={activeBranchId}
+              isOnline={isOnline}
+              activeView={activeView}
+              onChangeBranch={handleBranchSwitch}
+              onBackToMenu={onBackToMenu}
+              onBackToCashier={() => setActiveView('cashier')}
+              onToggleOnline={onToggleOnline}
+              onToggleHistory={() =>
+                setActiveView((prev) =>
+                  prev === 'cashier' ? 'history' : 'cashier'
+                )
+              }
+              onOpenTransferModal={() => setShowTransferModal(true)}
+              onOpenDeviceSettings={() => setShowDeviceSettingsModal(true)}
+              onLogout={handleRequestLogout}
+            />
 
-          <CatalogPanel
-            activeBranchId={activeBranchId}
-            isOnline={isOnline}
-            products={activeProducts}
-            selectedCustomer={selectedCustomer}
-            recentlySoldProductIds={recentlySoldProductIds}
-            onSelectProduct={(product) => {
-              setEditingCartItem(null);
-              setActiveProductForUnitModal(product);
-            }}
-            onBarcodeUnitScan={handleBarcodeUnitScan}
-            onAddCustomItem={handleAddCustomItem}
-          />
+            <CatalogPanel
+              activeBranchId={activeBranchId}
+              isOnline={isOnline}
+              products={activeProducts}
+              onSelectProduct={(product) => {
+                setEditingCartItem(null);
+                setActiveProductForUnitModal(product);
+              }}
+              onBarcodeUnitScan={handleBarcodeUnitScan}
+              onAddCustomItem={handleAddCustomItem}
+            />
+
+            {/* Sticky Mobile/Tablet Bottom Cart Bar (< lg) */}
+            <div className="lg:hidden px-3 py-2.5 bg-[#FCFBF8] border-t border-[#DFE5DC] flex items-center justify-between gap-2.5 shrink-0 shadow-[0_-8px_20px_-10px_rgba(28,52,44,0.12)]">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium text-[#526B65] truncate">
+                  {cartItems.length} item ·{' '}
+                  {selectedCustomer ? selectedCustomer.name : 'Pelanggan Umum'}
+                </p>
+                <p className="text-sm font-extrabold text-[#1C342C] tabular-nums">
+                  {formatRupiah(amountDue)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileCartOpen(true)}
+                className="h-10 px-4 rounded-full bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-xs font-bold inline-flex items-center gap-2 shrink-0 cursor-pointer"
+              >
+                <ShoppingBag className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Keranjang ({cartItems.length})</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Desktop Side Cart Panel (lg+) */}
+          <div className="hidden lg:flex h-full shrink-0">
+            <CartPanel
+              items={cartItems}
+              products={products}
+              selectedCustomer={selectedCustomer}
+              discount={discount}
+              heldCarts={branchHeldCarts}
+              editingTransaction={editingTransaction}
+              highlightedItemId={highlightedItemId}
+              onOpenCustomerModal={() => setShowCustomerModal(true)}
+              onOpenDiscountModal={() => setShowDiscountModal(true)}
+              onHoldCart={handleHoldCart}
+              onResumeHeldCart={handleResumeHeldCart}
+              onDeleteHeldCart={handleDeleteHeldCart}
+              onClearCart={handleClearCart}
+              onCancelEditRevision={handleClearCart}
+              onEditItem={handleOpenEditCartItem}
+              onUpdateQty={handleUpdateQty}
+              onChangeUnit={handleChangeUnit}
+              onRemoveItem={handleRemoveItem}
+              onOpenPayment={() => setShowPaymentModal(true)}
+            />
+          </div>
+
+          {/* Mobile/Tablet Cart Drawer (< lg) */}
+          <AnimatePresence>
+            {mobileCartOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="fixed inset-0 z-40 lg:hidden flex justify-end bg-[#1C342C]/40"
+                onClick={() => setMobileCartOpen(false)}
+              >
+                <motion.div
+                  initial={{ x: '100%' }}
+                  animate={{ x: 0 }}
+                  exit={{ x: '100%' }}
+                  transition={{ duration: 0.2, ease: 'easeOut' }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full sm:max-w-[420px] h-full flex"
+                >
+                  <CartPanel
+                    items={cartItems}
+                    products={products}
+                    selectedCustomer={selectedCustomer}
+                    discount={discount}
+                    heldCarts={branchHeldCarts}
+                    editingTransaction={editingTransaction}
+                    highlightedItemId={highlightedItemId}
+                    onOpenCustomerModal={() => setShowCustomerModal(true)}
+                    onOpenDiscountModal={() => setShowDiscountModal(true)}
+                    onHoldCart={handleHoldCart}
+                    onResumeHeldCart={handleResumeHeldCart}
+                    onDeleteHeldCart={handleDeleteHeldCart}
+                    onClearCart={handleClearCart}
+                    onCancelEditRevision={handleClearCart}
+                    onEditItem={handleOpenEditCartItem}
+                    onUpdateQty={handleUpdateQty}
+                    onChangeUnit={handleChangeUnit}
+                    onRemoveItem={handleRemoveItem}
+                    onOpenPayment={() => {
+                      setMobileCartOpen(false);
+                      setShowPaymentModal(true);
+                    }}
+                    onCloseMobileCart={() => setMobileCartOpen(false)}
+                  />
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </main>
       ) : (
-        <TransactionHistoryPage
-          activeBranchId={activeBranchId}
-          currentUser={user}
-          transactions={transactions}
-          onReprintReceipt={(trx) =>
-            setReceiptPreview({
-              transaction: trx,
-              bannerLabel: 'SALINAN CETAK ULANG',
-            })
-          }
-          onEditAddItems={handleStartEditRevision}
-          onConfirmReturnVoid={handleConfirmReturnVoid}
-        />
+        <div className="flex-1 w-full max-w-[1800px] mx-auto flex flex-col min-h-0 overflow-hidden">
+          <PosTopBar
+            user={user}
+            activeBranchId={activeBranchId}
+            isOnline={isOnline}
+            activeView={activeView}
+            onChangeBranch={handleBranchSwitch}
+            onBackToMenu={onBackToMenu}
+            onBackToCashier={() => setActiveView('cashier')}
+            onToggleOnline={onToggleOnline}
+            onToggleHistory={() =>
+              setActiveView((prev) =>
+                prev === 'cashier' ? 'history' : 'cashier'
+              )
+            }
+            onOpenTransferModal={() => setShowTransferModal(true)}
+            onOpenDeviceSettings={() => setShowDeviceSettingsModal(true)}
+            onLogout={handleRequestLogout}
+          />
+          <TransactionHistoryPage
+            activeBranchId={activeBranchId}
+            currentUser={user}
+            transactions={transactions}
+            onReprintReceipt={(trx) =>
+              setReceiptPreview({
+                transaction: trx,
+                bannerLabel: 'SALINAN CETAK ULANG',
+              })
+            }
+            onEditAddItems={handleStartEditRevision}
+            onConfirmReturnVoid={handleConfirmReturnVoid}
+          />
+        </div>
       )}
 
       {/* Modals */}

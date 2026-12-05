@@ -38,7 +38,7 @@ export function LoginForm({
           value={username}
           onChange={(e) => onUsernameChange(e.target.value)}
           placeholder="Masukkan username"
-          className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-[#1C342C] placeholder:text-[#6F866C]/70 text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57] transition-colors"
+          className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] placeholder:text-[#6F866C]/70 text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57] transition-colors"
         />
       </div>
 
@@ -57,7 +57,7 @@ export function LoginForm({
             value={password}
             onChange={(e) => onPasswordChange(e.target.value)}
             placeholder="Masukkan password"
-            className="w-full min-h-[44px] pl-3.5 pr-12 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-[#1C342C] placeholder:text-[#6F866C]/70 text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57] transition-colors"
+            className="w-full min-h-[44px] pl-3.5 pr-12 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] placeholder:text-[#6F866C]/70 text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57] transition-colors"
           />
           <button
             type="button"

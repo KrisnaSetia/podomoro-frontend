@@ -102,7 +102,7 @@ export const StockOverviewTable = memo(function StockOverviewTable({
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Cari nama barang, merek, kategori..."
-          className="w-full min-h-[40px] pl-9 pr-9 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-medium text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+          className="w-full min-h-[40px] pl-9 pr-9 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-medium text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
         />
         {searchQuery && (
           <button
@@ -159,7 +159,7 @@ export const StockOverviewTable = memo(function StockOverviewTable({
               onChangeBranchFilter(e.target.value as 'ALL' | BranchId)
             }
             aria-label="Filter cabang kartu stok"
-            className="min-h-[36px] px-2.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C]"
+            className="min-h-[36px] px-2.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-bold text-[#1C342C]"
           >
             <option value="ALL">Semua Cabang</option>
             <option value="C1">Cabang 1</option>

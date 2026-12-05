@@ -30,7 +30,7 @@ export function TransferFilterBar({
             className={`min-h-[44px] px-4 rounded-xl border text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer ${
               isActive
                 ? tab.tone === 'danger'
-                  ? 'bg-red-700 border-red-700 text-white shadow-sm'
+                  ? 'bg-red-700 border-red-700 text-[#FCFBF8] shadow-sm'
                   : 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8] shadow-sm'
                 : tab.tone === 'danger' && tab.count > 0
                 ? 'bg-red-50 border-red-200 text-red-800 hover:bg-red-100'
@@ -41,9 +41,9 @@ export function TransferFilterBar({
             <span
               className={`min-w-[22px] h-5 px-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums ${
                 isActive
-                  ? 'bg-white/20 text-white'
+                  ? 'bg-[#FCFBF8]/20 text-[#FCFBF8]'
                   : tab.tone === 'danger' && tab.count > 0
-                  ? 'bg-red-600 text-white'
+                  ? 'bg-red-600 text-[#FCFBF8]'
                   : 'bg-[#EFEFE8] text-[#1C342C]'
               }`}
             >

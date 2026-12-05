@@ -16,8 +16,8 @@ export function ModuleSelectPage({
   const isAdmin = user.role === 'admin';
 
   return (
-    <main className="flex-1 w-full flex items-center justify-center p-8">
-      <div className="flex flex-wrap items-center justify-center gap-8">
+    <main className="flex-1 w-full max-w-[1440px] mx-auto flex items-center justify-center p-4 sm:p-8">
+      <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-8 w-full">
         {/* Kartu 1: Kasir / POS (Aksen Hijau Sage Cerah) */}
         <ModuleCard
           title="Kasir / POS"

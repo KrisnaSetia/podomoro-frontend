@@ -19,7 +19,7 @@ export function CustomNominalNumpad({
   onSubmit,
 }: CustomNominalNumpadProps) {
   return (
-    <div className="w-full max-w-[660px] bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] shadow-[0_10px_28px_-12px_rgba(28,52,44,0.1)] p-5">
+    <div className="w-full max-w-[660px] bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] shadow-[0_10px_28px_-12px_rgba(28,52,44,0.1)] p-4 sm:p-5">
       {/* Compact Header */}
       <div className="flex items-center gap-3 pb-3.5 mb-4 border-b border-[#ECEFE9]">
         <div className="w-10 h-10 rounded-xl bg-[#EAF3E7] border border-[#A9CD9E]/60 text-[#506F57] flex items-center justify-center shrink-0">
@@ -35,10 +35,10 @@ export function CustomNominalNumpad({
         </div>
       </div>
 
-      {/* 2-Column Landscape Layout: Left (Display & Note) + Right (Numpad & Actions) */}
-      <div className="grid grid-cols-12 gap-4 items-stretch">
+      {/* 2-Column Landscape Layout on Tablet+, Stacked on Mobile (320px+) */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
         {/* Left Column: Nominal Display & Mandatory Note */}
-        <div className="col-span-6 flex flex-col justify-between gap-3">
+        <div className="md:col-span-6 flex flex-col justify-between gap-3">
           <div className="space-y-3">
             <div className="rounded-xl bg-[#F6F5F0] border border-[#DFE5DC] px-4 py-3 text-right">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6F866C] mb-0.5">
@@ -62,7 +62,7 @@ export function CustomNominalNumpad({
                 value={customNote}
                 onChange={(e) => onNoteChange(e.target.value)}
                 placeholder="Contoh: Ongkir antar, karung bekas, jasa timbang..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-[#1C342C] placeholder:text-[#6F866C]/70 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] placeholder:text-[#6F866C]/70 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
               />
             </div>
           </div>
@@ -79,7 +79,7 @@ export function CustomNominalNumpad({
         </div>
 
         {/* Right Column: Numpad + Hapus & Tambah ke Keranjang */}
-        <div className="col-span-6 flex flex-col justify-between gap-2.5">
+        <div className="md:col-span-6 flex flex-col justify-between gap-2.5">
           <div className="grid grid-cols-3 gap-2">
             {['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'C'].map(
               (key) => (

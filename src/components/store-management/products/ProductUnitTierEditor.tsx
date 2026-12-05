@@ -125,7 +125,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                     shortLabel: extractShortUnitName(e.target.value),
                   })
                 }
-                className="w-full min-h-[40px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C]"
+                className="w-full min-h-[40px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-bold text-[#1C342C]"
               />
             )}
           </div>
@@ -173,7 +173,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                 onUpdateChildRow(row.rowId, { sellPrice: e.target.value })
               }
               placeholder="Harga Jual"
-              className="w-full min-h-[40px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C] tabular-nums"
+              className="w-full min-h-[40px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-bold text-[#1C342C] tabular-nums"
             />
           </div>
 
@@ -191,7 +191,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                   onUpdateChildRow(row.rowId, { barcode: e.target.value })
                 }
                 placeholder="Barcode"
-                className="flex-1 min-w-0 min-h-[40px] px-2 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] font-mono text-[11px] text-[#1C342C]"
+                className="flex-1 min-w-0 min-h-[40px] px-2 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] font-mono text-[11px] text-[#1C342C]"
               />
               <button
                 type="button"
@@ -289,7 +289,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                   })
                 }
                 title="Jumlah parent unit pada nota kulakan (mis. 1 Bal atau 2 Dus)"
-                className="w-20 min-h-[42px] px-2.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-bold text-[#1C342C] tabular-nums"
+                className="w-20 min-h-[42px] px-2.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-bold text-[#1C342C] tabular-nums"
               />
               <input
                 type="text"
@@ -302,7 +302,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                   })
                 }
                 placeholder="Bal / Dus / Karung"
-                className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+                className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
               />
               <datalist id="parent-unit-list">
                 {PARENT_UNIT_SUGGESTIONS.map((u) => (
@@ -330,7 +330,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                   })
                 }
                 placeholder="25"
-                className="w-24 min-h-[42px] px-2.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-bold text-[#1C342C] tabular-nums"
+                className="w-24 min-h-[42px] px-2.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-bold text-[#1C342C] tabular-nums"
               />
               <input
                 type="text"
@@ -343,7 +343,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                   })
                 }
                 placeholder="kg / pcs / liter"
-                className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+                className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
               />
               <datalist id="contained-unit-list">
                 {CONTAINED_UNIT_SUGGESTIONS.map((u) => (
@@ -386,7 +386,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                   onChangeSection2({ referenceCost: e.target.value })
                 }
                 placeholder="Kosongkan jika belum ada"
-                className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-bold text-[#1C342C] tabular-nums"
+                className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-bold text-[#1C342C] tabular-nums"
               />
             </div>
           </div>
@@ -409,7 +409,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                   })
                 }
                 placeholder="0.1 atau 1"
-                className="w-24 min-h-[42px] px-2.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-bold text-[#1C342C] tabular-nums"
+                className="w-24 min-h-[42px] px-2.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-bold text-[#1C342C] tabular-nums"
               />
               <input
                 type="text"
@@ -422,7 +422,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                   })
                 }
                 placeholder="gram / pcs / ml"
-                className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+                className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
               />
               <datalist id="child-unit-list">
                 {CHILD_UNIT_SUGGESTIONS.map((u) => (
@@ -444,7 +444,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                 className={`min-h-[42px] rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
                   !section2.hasVariants
                     ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
-                    : 'bg-[#FFFFFF] border-[#D4DDD1] text-[#435B4D] hover:bg-[#EAF3E7]'
+                    : 'bg-[#FCFBF8] border-[#D4DDD1] text-[#435B4D] hover:bg-[#EAF3E7]'
                 }`}
               >
                 Tidak
@@ -455,7 +455,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                 className={`min-h-[42px] rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
                   section2.hasVariants
                     ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
-                    : 'bg-[#FFFFFF] border-[#D4DDD1] text-[#435B4D] hover:bg-[#EAF3E7]'
+                    : 'bg-[#FCFBF8] border-[#D4DDD1] text-[#435B4D] hover:bg-[#EAF3E7]'
                 }`}
               >
                 Ya (Ada Varian)
@@ -566,7 +566,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                       value={customName}
                       onChange={(e) => setCustomName(e.target.value)}
                       placeholder="Contoh: Pack / Renceng"
-                      className="w-full min-h-[40px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C]"
+                      className="w-full min-h-[40px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-bold text-[#1C342C]"
                     />
                   </div>
                   <div>
@@ -580,7 +580,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                       value={customMultiplier}
                       onChange={(e) => setCustomMultiplier(e.target.value)}
                       placeholder="5"
-                      className="w-full min-h-[40px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C] tabular-nums"
+                      className="w-full min-h-[40px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-bold text-[#1C342C] tabular-nums"
                     />
                   </div>
                   <div>
@@ -594,7 +594,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                         ''
                       }
                       onChange={(e) => setCustomRefRowId(e.target.value)}
-                      className="w-full min-h-[40px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-semibold text-[#1C342C]"
+                      className="w-full min-h-[40px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-semibold text-[#1C342C]"
                     >
                       {selectableRefRows.map((ref) => (
                         <option key={ref.rowId} value={ref.rowId}>
@@ -614,7 +614,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                     <button
                       type="button"
                       onClick={() => setShowCustomAdder(false)}
-                      className="min-h-[40px] px-3 rounded-lg border border-[#DFE5DC] bg-[#FFFFFF] text-[#526B65] text-xs font-semibold cursor-pointer"
+                      className="min-h-[40px] px-3 rounded-lg border border-[#DFE5DC] bg-[#FCFBF8] text-[#526B65] text-xs font-semibold cursor-pointer"
                     >
                       Batal
                     </button>

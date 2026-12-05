@@ -29,9 +29,9 @@ export function StoreManagementSidebar({
   onSelectMenu,
 }: StoreManagementSidebarProps) {
   return (
-    <aside className="w-[260px] shrink-0 bg-[#FCFBF8] border-r border-[#DFE5DC] p-3.5 flex flex-col justify-between overflow-y-auto">
-      <nav aria-label="Menu Pengelolaan & Laporan" className="space-y-1.5">
-        <p className="px-3 pt-1 pb-2 text-[11px] font-bold uppercase tracking-wider text-[#6F866C]">
+    <aside className="min-w-0 shrink-0 border-b border-[#DFE5DC] bg-[#FCFBF8] lg:w-[260px] lg:overflow-y-auto lg:border-r lg:border-b-0 lg:p-3.5">
+      <nav aria-label="Menu Pengelolaan & Laporan" className="flex gap-2 overflow-x-auto px-3 pt-1.5 pb-3 sm:px-4 lg:block lg:space-y-1.5 lg:overflow-visible lg:p-0">
+        <p className="hidden px-3 pt-1 pb-2 text-[11px] font-bold uppercase tracking-wider text-[#6F866C] lg:block">
           Pengelolaan &amp; Laporan
         </p>
         {navItems.map((item) => {
@@ -43,7 +43,8 @@ export function StoreManagementSidebar({
               key={item.id}
               type="button"
               onClick={() => onSelectMenu(item.id)}
-              className={`w-full min-h-[46px] px-3.5 rounded-xl text-left text-sm font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+              aria-current={isActive ? 'page' : undefined}
+              className={`min-h-10 shrink-0 whitespace-nowrap px-3.5 rounded-full text-left text-xs lg:w-full lg:min-h-[46px] lg:rounded-xl lg:text-sm font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                 isActive
                   ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
                   : 'text-[#435B4D] hover:bg-[#EAF3E7] hover:text-[#1C342C]'

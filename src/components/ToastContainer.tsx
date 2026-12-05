@@ -64,7 +64,7 @@ export function ToastContainer() {
             <button
               type="button"
               onClick={() => dismissToast(activeErrorModal.id)}
-              className="w-full min-h-[46px] px-5 rounded-xl font-bold text-sm transition-colors cursor-pointer bg-red-700 hover:bg-red-800 text-white"
+              className="w-full min-h-[46px] px-5 rounded-xl font-bold text-sm transition-colors cursor-pointer bg-red-700 hover:bg-red-800 text-[#FCFBF8]"
             >
               OK / Tutup
             </button>

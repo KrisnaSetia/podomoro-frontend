@@ -40,7 +40,7 @@ export function DashboardFilterBar({
         </div>
 
         {/* Branch Filter */}
-        <div className="inline-flex items-center p-1 rounded-xl bg-[#FCFBF8] border border-[#DFE5DC]">
+        <div className="grid w-full grid-cols-2 items-center gap-1 p-1 rounded-xl bg-[#FCFBF8] border border-[#DFE5DC] min-[400px]:inline-flex min-[400px]:w-auto">
           {(
             [
               { id: 'ALL', label: 'Semua Cabang' },
@@ -52,6 +52,7 @@ export function DashboardFilterBar({
             <button
               key={opt.id}
               type="button"
+              aria-pressed={branchFilter === opt.id}
               onClick={() => onBranchFilterChange(opt.id)}
               className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 branchFilter === opt.id

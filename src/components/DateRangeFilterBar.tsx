@@ -78,8 +78,8 @@ export function DateRangeFilterBar({
       </div>
 
       {/* Calendar Date Range Picker */}
-      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#FCFBF8] border border-[#DFE5DC]">
-        <Calendar className="w-4 h-4 text-[#506F57] shrink-0" aria-hidden="true" />
+      <div className="inline-flex max-w-full items-center gap-1 px-1.5 py-1 rounded-xl bg-[#FCFBF8] border border-[#DFE5DC] min-[360px]:gap-1.5 min-[360px]:px-2.5">
+        <Calendar className="hidden w-4 h-4 text-[#506F57] shrink-0 min-[360px]:block" aria-hidden="true" />
         <input
           type="date"
           aria-label="Tanggal mulai"
@@ -92,7 +92,7 @@ export function DateRangeFilterBar({
               endDate: endDate && nextStart > endDate ? nextStart : endDate,
             });
           }}
-          className="min-h-[34px] px-1.5 rounded-lg bg-transparent text-xs font-semibold text-[#1C342C] tabular-nums focus:outline-none focus:bg-[#F6F5F0] cursor-pointer"
+          className="min-w-0 min-h-[34px] px-1.5 rounded-lg bg-transparent text-xs font-semibold text-[#1C342C] tabular-nums focus:outline-none focus:bg-[#F6F5F0] cursor-pointer"
         />
         <span className="text-xs font-semibold text-[#6F866C]">–</span>
         <input
@@ -108,7 +108,7 @@ export function DateRangeFilterBar({
               endDate: nextEnd,
             });
           }}
-          className="min-h-[34px] px-1.5 rounded-lg bg-transparent text-xs font-semibold text-[#1C342C] tabular-nums focus:outline-none focus:bg-[#F6F5F0] cursor-pointer"
+          className="min-w-0 min-h-[34px] px-1.5 rounded-lg bg-transparent text-xs font-semibold text-[#1C342C] tabular-nums focus:outline-none focus:bg-[#F6F5F0] cursor-pointer"
         />
       </div>
     </div>

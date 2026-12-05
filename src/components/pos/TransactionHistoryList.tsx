@@ -34,7 +34,7 @@ export function TransactionHistoryList({
   onSelectTransaction,
 }: TransactionHistoryListProps) {
   return (
-    <aside className="w-[40%] min-w-[400px] max-w-[520px] h-full bg-[#FCFBF8] border-r border-[#DFE5DC] flex flex-col">
+    <aside className="w-full lg:w-[380px] xl:w-[440px] lg:h-full max-h-[52vh] lg:max-h-none bg-[#FCFBF8] border-b lg:border-b-0 lg:border-r border-[#DFE5DC] flex flex-col shrink-0">
       <div className="p-4 border-b border-[#DFE5DC] space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -79,7 +79,7 @@ export function TransactionHistoryList({
             className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-colors ${
               dateFilterMode === 'specific'
                 ? 'bg-[#EAF3E7] border-[#506F57]'
-                : 'bg-[#FFFFFF] border-[#D4DDD1]'
+                : 'bg-[#FCFBF8] border-[#D4DDD1]'
             }`}
           >
             <Calendar className="w-4 h-4 text-[#506F57] shrink-0" />
@@ -106,7 +106,7 @@ export function TransactionHistoryList({
             value={searchQuery}
             onChange={(e) => onChangeSearchQuery(e.target.value)}
             placeholder="Cari nomor nota, pelanggan, kasir, atau barang..."
-            className="w-full min-h-[44px] pl-10 pr-10 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+            className="w-full min-h-[44px] pl-10 pr-10 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
           />
           {searchQuery && (
             <button

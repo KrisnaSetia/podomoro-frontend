@@ -105,7 +105,7 @@ export function RecordInstallmentModal({
               onChange={(e) =>
                 setInstallmentAmount(e.target.value.replace(/[^\d]/g, ''))
               }
-              className="w-full min-h-[46px] px-4 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-lg font-extrabold text-[#1C342C] tabular-nums"
+              className="w-full min-h-[46px] px-4 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-lg font-extrabold text-[#1C342C] tabular-nums"
             />
           </div>
 
@@ -140,7 +140,7 @@ export function RecordInstallmentModal({
               value={installmentNote}
               onChange={(e) => setInstallmentNote(e.target.value)}
               placeholder="Contoh: Transfer BCA atas nama Ibu Siti"
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C]"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C]"
             />
           </div>
         </div>

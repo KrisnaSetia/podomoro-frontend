@@ -112,7 +112,7 @@ export function StockOpnameSection({
                         onMultiValueChange(prod.id, u.id, e.target.value)
                       }
                       placeholder="0"
-                      className="w-18 min-h-[36px] px-2 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-bold text-[#1C342C] tabular-nums"
+                      className="w-18 min-h-[36px] px-2 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-bold text-[#1C342C] tabular-nums"
                     />
                     <span className="text-[11px] font-semibold text-[#526B65]">
                       {u.shortLabel}
@@ -179,7 +179,7 @@ export function StockOpnameSection({
           <select
             value={opnameReasons[prod.id] ?? defaultReason}
             onChange={(e) => onReasonChange(prod.id, e.target.value)}
-            className="min-h-[38px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-xs font-medium text-[#1C342C]"
+            className="min-h-[38px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-medium text-[#1C342C]"
           >
             {OPNAME_REASONS.map((r) => (
               <option key={r} value={r}>
@@ -244,7 +244,7 @@ export function StockOpnameSection({
             <select
               value={opnameBranchId}
               onChange={(e) => onBranchChange(e.target.value as BranchId)}
-              className="min-h-[42px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-bold text-[#1C342C]"
+              className="min-h-[42px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-bold text-[#1C342C]"
             >
               {BRANCHES.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -261,7 +261,7 @@ export function StockOpnameSection({
               value={opnameSearch}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Cari barang (nama, varian, barcode)..."
-              className="w-full min-h-[42px] pl-10 pr-10 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+              className="w-full min-h-[42px] pl-10 pr-10 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
             />
             {opnameSearch && (
               <button

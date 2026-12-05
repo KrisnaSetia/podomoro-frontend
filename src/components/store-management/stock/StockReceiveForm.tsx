@@ -106,7 +106,7 @@ export function StockReceiveForm({
             <select
               value={rcvBranchId}
               onChange={(e) => onBranchChange(e.target.value as BranchId)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
             >
               {BRANCHES.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -123,7 +123,7 @@ export function StockReceiveForm({
             <select
               value={rcvSupplierId}
               onChange={(e) => onSupplierChange(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
             >
               {supplierCompanies.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -140,7 +140,7 @@ export function StockReceiveForm({
             <select
               value={rcvProduct.id}
               onChange={(e) => onProductChange(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
             >
               {products.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -158,7 +158,7 @@ export function StockReceiveForm({
             <select
               value={rcvUnit.id}
               onChange={(e) => onUnitChange(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
             >
               {receiveUnits.map((u) => (
                 <option key={u.id} value={u.id}>
@@ -179,7 +179,7 @@ export function StockReceiveForm({
               step="any"
               value={rcvQty}
               onChange={(e) => onQtyChange(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-base font-bold text-[#1C342C] tabular-nums"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold text-[#1C342C] tabular-nums"
             />
           </div>
 
@@ -197,7 +197,7 @@ export function StockReceiveForm({
                   ? String(rcvUnit.costPrice)
                   : 'Masukkan harga beli faktur'
               }
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-base font-bold text-[#1C342C] tabular-nums"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold text-[#1C342C] tabular-nums"
             />
           </div>
         </div>
@@ -211,7 +211,7 @@ export function StockReceiveForm({
             value={rcvNote}
             onChange={(e) => onNoteChange(e.target.value)}
             placeholder="Contoh: Faktur INV-8821 kiriman pagi"
-            className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C]"
+            className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C]"
           />
         </div>
 
@@ -342,7 +342,7 @@ export function StockReceiveForm({
                     onChange={(e) =>
                       onPriceEditDraftChange(w.unitId, e.target.value)
                     }
-                    className="w-full min-h-[38px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-bold text-[#1C342C] tabular-nums"
+                    className="w-full min-h-[38px] px-3 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-bold text-[#1C342C] tabular-nums"
                   />
                 </div>
               </div>

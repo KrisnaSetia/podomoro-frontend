@@ -81,7 +81,7 @@ export function AddUserModal({ onClose }: AddUserModalProps) {
                 setUserFormError('');
               }}
               placeholder="Contoh: Rina Marlina"
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C]"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C]"
             />
           </div>
 
@@ -98,7 +98,7 @@ export function AddUserModal({ onClose }: AddUserModalProps) {
                   setUserFormError('');
                 }}
                 placeholder="Contoh: rina"
-                className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C]"
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C]"
               />
             </div>
             <div>
@@ -112,7 +112,7 @@ export function AddUserModal({ onClose }: AddUserModalProps) {
                   setNewPassword(e.target.value);
                   setUserFormError('');
                 }}
-                className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm text-[#1C342C]"
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C]"
               />
             </div>
           </div>
@@ -125,7 +125,7 @@ export function AddUserModal({ onClose }: AddUserModalProps) {
               <select
                 value={newRole}
                 onChange={(e) => setNewRole(e.target.value as UserRole)}
-                className="w-full min-h-[44px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+                className="w-full min-h-[44px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
               >
                 <option value="kasir">Kasir Cabang</option>
                 <option value="admin">Admin Pusat</option>
@@ -144,7 +144,7 @@ export function AddUserModal({ onClose }: AddUserModalProps) {
                 <select
                   value={newBranchId}
                   onChange={(e) => setNewBranchId(e.target.value as BranchId)}
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C]"
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
                 >
                   {BRANCHES.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -170,7 +170,7 @@ export function AddUserModal({ onClose }: AddUserModalProps) {
                 setUserFormError('');
               }}
               placeholder="Contoh: 4545"
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-base font-bold tracking-[0.2em] text-[#1C342C] placeholder:tracking-normal placeholder:font-normal placeholder:text-sm"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold tracking-[0.2em] text-[#1C342C] placeholder:tracking-normal placeholder:font-normal placeholder:text-sm"
             />
           </div>
 

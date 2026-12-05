@@ -99,7 +99,7 @@ export function StoreManagementPage({
   ];
 
   return (
-    <div className="h-screen w-full bg-[#F6F5F0] flex flex-col overflow-hidden">
+    <div className="h-dvh w-full bg-[#F6F5F0] flex flex-col overflow-hidden">
       <StoreManagementTopBar
         user={user}
         isOnline={isOnline}
@@ -108,15 +108,15 @@ export function StoreManagementPage({
         onLogout={handleLogoutClick}
       />
 
-      <div className="flex-1 flex min-h-0 overflow-hidden">
+      <div className="flex flex-1 min-h-0 flex-col overflow-hidden lg:flex-row">
         <StoreManagementSidebar
           navItems={navItems}
           activeMenu={activeMenu}
           onSelectMenu={setActiveMenu}
         />
 
-        <main className="flex-1 overflow-y-auto p-6">
-          <div className="max-w-[1440px] mx-auto">
+        <main className="min-w-0 flex-1 overflow-y-auto p-3 sm:p-6">
+          <div className="mx-auto max-w-[1160px]">
             {activeMenu === 'dashboard' && <DashboardPage />}
             {activeMenu === 'transactions' && <StoreTransactionsPage />}
             {activeMenu === 'products' && <MasterProductsPage />}

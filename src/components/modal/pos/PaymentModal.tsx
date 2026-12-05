@@ -11,6 +11,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useStore } from '@/src/context/StoreContext';
 import type { BranchId, UserAccount } from '@/src/types/auth';
 import type { Customer, PaymentMethod } from '@/src/types/pos';
@@ -223,15 +224,23 @@ export function PaymentModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-[#1C342C]/50 flex items-center justify-center p-4"
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.14, ease: 'easeOut' }}
+      className="fixed inset-0 z-50 bg-[#1C342C]/45 flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="payment-modal-title"
     >
-      <div className="w-full max-w-[540px] bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] shadow-[0_24px_48px_-16px_rgba(28,52,44,0.3)] overflow-hidden">
+      <motion.div
+        initial={{ opacity: 0, y: 8, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.16, ease: 'easeOut' }}
+        className="w-full max-w-[540px] max-h-[90dvh] bg-[#FCFBF8] rounded-3xl border border-[#DFE5DC] shadow-[0_24px_48px_-16px_rgba(28,52,44,0.28)] flex flex-col overflow-hidden"
+      >
         {/* Header */}
-        <div className="px-6 py-4 bg-[#1C342C] text-[#FCFBF8] flex items-center justify-between gap-4">
+        <div className="px-5 sm:px-6 py-4 bg-[#1C342C] text-[#FCFBF8] flex items-center justify-between gap-4 shrink-0">
           <div>
             <p className="text-xs font-medium text-[#A9CD9E]">
               {isRevision
@@ -240,7 +249,7 @@ export function PaymentModal({
             </p>
             <h2
               id="payment-modal-title"
-              className="text-2xl font-extrabold tabular-nums tracking-tight"
+              className="text-xl sm:text-2xl font-extrabold tabular-nums tracking-tight"
             >
               {formatRupiah(amountDue)}
             </h2>
@@ -249,22 +258,22 @@ export function PaymentModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup pembayaran"
-            className="w-10 h-10 rounded-xl text-[#FCFBF8]/80 hover:bg-[#FCFBF8]/10 hover:text-[#FCFBF8] flex items-center justify-center cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[#FCFBF8]/10 hover:bg-[#FCFBF8]/20 text-[#FCFBF8] flex items-center justify-center cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Method Tabs */}
-        <div className="px-6 pt-5">
-          <div className="grid grid-cols-3 gap-2 p-1.5 rounded-xl bg-[#EFEFE8] border border-[#DFE5DC]">
+        <div className="px-5 sm:px-6 pt-4 shrink-0">
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#F6F5F0] border border-[#DFE5DC]">
             <button
               type="button"
               onClick={() => setMethod('tunai')}
-              className={`min-h-[44px] rounded-lg text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              className={`h-10 rounded-full text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                 method === 'tunai'
-                  ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
-                  : 'text-[#435B4D] hover:text-[#1C342C]'
+                  ? 'bg-[#1C342C] text-[#FCFBF8]'
+                  : 'text-[#435B4D] hover:bg-[#EAF3E7]/70'
               }`}
             >
               <Banknote className="w-4 h-4 shrink-0" />
@@ -273,22 +282,22 @@ export function PaymentModal({
             <button
               type="button"
               onClick={() => setMethod('transfer_qris')}
-              className={`min-h-[44px] rounded-lg text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              className={`h-10 rounded-full text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                 method === 'transfer_qris'
-                  ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
-                  : 'text-[#435B4D] hover:text-[#1C342C]'
+                  ? 'bg-[#1C342C] text-[#FCFBF8]'
+                  : 'text-[#435B4D] hover:bg-[#EAF3E7]/70'
               }`}
             >
               <QrCode className="w-4 h-4 shrink-0" />
-              <span>Transfer / QRIS</span>
+              <span className="truncate">Transfer / QRIS</span>
             </button>
             <button
               type="button"
               onClick={() => setMethod('tempo_dp')}
-              className={`min-h-[44px] rounded-lg text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              className={`h-10 rounded-full text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                 method === 'tempo_dp'
-                  ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
-                  : 'text-[#435B4D] hover:text-[#1C342C]'
+                  ? 'bg-[#1C342C] text-[#FCFBF8]'
+                  : 'text-[#435B4D] hover:bg-[#EAF3E7]/70'
               }`}
             >
               <Clock className="w-4 h-4 shrink-0" />
@@ -298,7 +307,7 @@ export function PaymentModal({
         </div>
 
         {/* Body */}
-        <div className="p-6 space-y-5 max-h-[64vh] overflow-y-auto">
+        <div className="p-5 sm:p-6 space-y-5 flex-1 overflow-y-auto">
           {method === 'tunai' && (
             <div className="space-y-4">
               <div>
@@ -327,7 +336,7 @@ export function PaymentModal({
                       setCashInput(e.target.value.replace(/[^\d]/g, ''))
                     }
                     placeholder="0"
-                    className="w-full min-h-[48px] pl-11 pr-20 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-xl font-extrabold text-[#1C342C] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+                    className="w-full min-h-[48px] pl-11 pr-20 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-xl font-extrabold text-[#1C342C] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
                   />
                   {cashInput && (
                     <button
@@ -465,7 +474,7 @@ export function PaymentModal({
                   value={refNumber}
                   onChange={(e) => setRefNumber(e.target.value)}
                   placeholder="Contoh: QRIS-9928172 atau BCA-001293"
-                  className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-sm font-semibold text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+                  className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
                 />
               </div>
             </div>
@@ -561,7 +570,7 @@ export function PaymentModal({
                     onChange={(e) =>
                       setDpInput(e.target.value.replace(/[^\d]/g, ''))
                     }
-                    className="w-full min-h-[46px] pl-11 pr-4 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-base font-bold text-[#1C342C] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+                    className="w-full min-h-[46px] pl-11 pr-4 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold text-[#1C342C] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
                   />
                 </div>
               </div>
@@ -619,7 +628,7 @@ export function PaymentModal({
                 setPinError('');
               }}
               placeholder="Masukkan PIN kasir"
-              className="w-full min-h-[46px] px-4 rounded-xl border border-[#D4DDD1] bg-[#FFFFFF] text-base font-bold tracking-[0.25em] text-[#1C342C] placeholder:tracking-normal placeholder:font-normal placeholder:text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+              className="w-full min-h-[46px] px-4 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold tracking-[0.25em] text-[#1C342C] placeholder:tracking-normal placeholder:font-normal placeholder:text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
             />
 
             {matchedPinUser ? (
@@ -642,11 +651,11 @@ export function PaymentModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-[#F6F5F0] border-t border-[#DFE5DC] flex items-center justify-end gap-3">
+        <div className="px-5 sm:px-6 pt-3 pb-5 bg-[#FCFBF8] border-t border-[#ECEFE9] flex items-center justify-end gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[48px] px-5 rounded-xl border border-[#DFE5DC] bg-[#FCFBF8] hover:bg-[#EFEFE8] text-[#435B4D] font-semibold text-sm cursor-pointer"
+            className="h-11 px-5 rounded-full border border-[#DFE5DC] bg-[#F6F5F0] hover:bg-[#ECEEE9] text-[#435B4D] font-semibold text-xs sm:text-sm cursor-pointer"
           >
             Batal
           </button>
@@ -654,16 +663,16 @@ export function PaymentModal({
             type="button"
             disabled={!canFinish}
             onClick={handleSubmit}
-            className={`min-h-[48px] px-7 rounded-xl font-bold text-sm tracking-wide transition-colors ${
+            className={`h-11 px-6 rounded-full font-bold text-xs sm:text-sm tracking-wide transition-colors ${
               canFinish
-                ? 'bg-[#506F57] hover:bg-[#435B4D] active:bg-[#1C342C] text-[#FCFBF8] shadow-[0_8px_18px_-6px_rgba(28,52,44,0.35)] cursor-pointer'
+                ? 'bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] shadow-[0_8px_18px_-6px_rgba(28,52,44,0.35)] cursor-pointer'
                 : 'bg-[#DCE2DE] text-[#6F866C] cursor-not-allowed'
             }`}
           >
             SELESAI &amp; CETAK
           </button>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
