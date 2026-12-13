@@ -1,5 +1,5 @@
 import { LogOut, Store, User, Wifi, WifiOff } from 'lucide-react';
-import { useStore } from '@/src/context/StoreContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { STORE_INFO, getBranchById } from '@/src/data/accounts';
 import type { UserAccount } from '@/src/types/auth';
 
@@ -16,7 +16,7 @@ export function TopBar({
   onToggleOnline,
   onLogout,
 }: TopBarProps) {
-  const { openConfirmDialog } = useStore();
+  const { openConfirmDialog } = useUiFeedback();
   const boundBranch = user.branchId ? getBranchById(user.branchId) : null;
 
   const handleLogoutClick = () => {

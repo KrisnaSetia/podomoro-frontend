@@ -11,7 +11,8 @@ import {
 } from '@/src/components/store-management/dashboard/DashboardFilterBar';
 import { DashboardKpiCards } from '@/src/components/store-management/dashboard/DashboardKpiCards';
 import { TopProductsCard } from '@/src/components/store-management/dashboard/TopProductsCard';
-import { useStore } from '@/src/context/StoreContext';
+import { useCatalog } from '@/src/context/CatalogContext';
+import { useSales } from '@/src/context/SalesContext';
 import { BRANCHES } from '@/src/data/accounts';
 import type { BranchId } from '@/src/types/auth';
 import type { Transaction } from '@/src/types/pos';
@@ -94,7 +95,8 @@ function computeTransactionBreakdown(trx: Transaction) {
 }
 
 export function DashboardPage() {
-  const { products, transactions } = useStore();
+  const { products } = useCatalog();
+  const { transactions } = useSales();
   const [branchFilter, setBranchFilter] = useState<DashboardBranchFilter>('ALL');
   const [dateRange, setDateRange] = useState<{
     preset: DatePresetId;

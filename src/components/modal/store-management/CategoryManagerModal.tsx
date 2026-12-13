@@ -12,7 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
-import { useStore } from '@/src/context/StoreContext';
+import { useCatalog } from '@/src/context/CatalogContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { ProductCategory } from '@/src/types/pos';
 
 export function hasDistributorPrefix(rawName: string): boolean {
@@ -37,9 +38,8 @@ export function CategoryManagerModal({
     renameCategory,
     assignProductsToCategory,
     deleteCategory,
-    openConfirmDialog,
-    showToast,
-  } = useStore();
+  } = useCatalog();
+  const { openConfirmDialog, showToast } = useUiFeedback();
 
   // Add new category form
   const [newCategoryName, setNewCategoryName] = useState('');

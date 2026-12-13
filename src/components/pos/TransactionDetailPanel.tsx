@@ -190,9 +190,7 @@ export function TransactionDetailPanel({
                   <span className="font-bold text-[#1C342C]">
                     {transaction.paymentMethod === 'tunai'
                       ? 'Tunai'
-                      : transaction.paymentMethod === 'transfer_qris'
-                      ? `Transfer / QRIS (${transaction.referenceNumber ?? '-'})`
-                      : 'Tempo / DP'}
+                      : `Transfer / QRIS (${transaction.referenceNumber ?? '-'})`}
                   </span>
                 </p>
                 <p className="tabular-nums">
@@ -206,14 +204,6 @@ export function TransactionDetailPanel({
                     Kembalian:{' '}
                     <span className="font-bold text-[#1C342C]">
                       {formatRupiah(transaction.changeAmount)}
-                    </span>
-                  </p>
-                )}
-                {transaction.remainingDebt > 0 && (
-                  <p className="tabular-nums">
-                    Sisa Piutang:{' '}
-                    <span className="font-bold text-amber-800">
-                      {formatRupiah(transaction.remainingDebt)}
                     </span>
                   </p>
                 )}
@@ -264,9 +254,6 @@ export function TransactionDetailPanel({
                       {ret.isResellable === false
                         ? 'Rusak / Tidak dikembalikan ke stok'
                         : 'Layak jual (Stok cabang dikembalikan)'}
-                      {ret.debtReducedAmount && ret.debtReducedAmount > 0
-                        ? ` · Piutang dikurangi ${formatRupiah(ret.debtReducedAmount)}`
-                        : ''}
                     </p>
                   </div>
                 ))}

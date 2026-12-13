@@ -9,10 +9,10 @@ import {
   hasTransferShortage,
   TransferMutationCard,
 } from '@/src/components/store-management/transfer/TransferMutationCard';
-import { useStore } from '@/src/context/StoreContext';
+import { useInventory } from '@/src/context/InventoryContext';
 
 export function TransferStockPage() {
-  const { stockTransfers } = useStore();
+  const { stockTransfers } = useInventory();
   const [statusFilter, setStatusFilter] = useState<TransferFilter>('ALL');
 
   const counts = useMemo(() => {

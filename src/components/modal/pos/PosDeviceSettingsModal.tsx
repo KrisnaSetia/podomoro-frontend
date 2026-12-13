@@ -7,7 +7,9 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ModalShell } from '@/src/components/ModalShell';
-import { useStore } from '@/src/context/StoreContext';
+import { useCatalog } from '@/src/context/CatalogContext';
+import { useSettings } from '@/src/context/SettingsContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { getBranchById } from '@/src/data/accounts';
 import type { BranchId } from '@/src/types/auth';
 import type { ReceiptPaperSize } from '@/src/types/pos';
@@ -22,12 +24,9 @@ export function PosDeviceSettingsModal({
   activeBranchId,
   onClose,
 }: PosDeviceSettingsModalProps) {
-  const {
-    products,
-    branchSettings,
-    updateBranchDeviceSettings,
-    showToast,
-  } = useStore();
+  const { products } = useCatalog();
+  const { branchSettings, updateBranchDeviceSettings } = useSettings();
+  const { showToast } = useUiFeedback();
 
   const branch = getBranchById(activeBranchId);
   const settings = branchSettings[activeBranchId] ?? {

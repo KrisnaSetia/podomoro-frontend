@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { AlertCircle, X } from 'lucide-react';
-import { useStore } from '@/src/context/StoreContext';
+import { useSettings } from '@/src/context/SettingsContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { BRANCHES } from '@/src/data/accounts';
 import type { BranchId, UserRole } from '@/src/types/auth';
 
@@ -9,7 +10,8 @@ interface AddUserModalProps {
 }
 
 export function AddUserModal({ onClose }: AddUserModalProps) {
-  const { addUser, showToast } = useStore();
+  const { addUser } = useSettings();
+  const { showToast } = useUiFeedback();
   const [newFullName, setNewFullName] = useState('');
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('123456');

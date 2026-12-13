@@ -6,7 +6,7 @@ import {
   type TransactionsBranchFilter,
 } from '@/src/components/store-management/transactions/StoreTransactionFilterBar';
 import { StoreTransactionTable } from '@/src/components/store-management/transactions/StoreTransactionTable';
-import { useStore } from '@/src/context/StoreContext';
+import { useSales } from '@/src/context/SalesContext';
 import { getBranchById } from '@/src/data/accounts';
 import type { Transaction } from '@/src/types/pos';
 import {
@@ -16,7 +16,7 @@ import {
 } from '@/src/utils/posHelpers';
 
 export function StoreTransactionsPage() {
-  const { transactions } = useStore();
+  const { transactions } = useSales();
   const [branchFilter, setBranchFilter] =
     useState<TransactionsBranchFilter>('ALL');
   const [dateRange, setDateRange] = useState<{

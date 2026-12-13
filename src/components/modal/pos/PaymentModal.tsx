@@ -1,40 +1,32 @@
 import { useState } from 'react';
 import {
   AlertCircle,
-  AlertTriangle,
   Banknote,
   CheckCircle2,
-  Clock,
   KeyRound,
-  Lock,
   QrCode,
-  UserCheck,
   X,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useStore } from '@/src/context/StoreContext';
+import { useSettings } from '@/src/context/SettingsContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { BranchId, UserAccount } from '@/src/types/auth';
-import type { Customer, PaymentMethod } from '@/src/types/pos';
+import type { PaymentMethod } from '@/src/types/pos';
 import { formatRupiah } from '@/src/utils/posHelpers';
 
 interface PaymentModalProps {
   activeBranchId: BranchId;
   currentUser: UserAccount;
-  isOnline: boolean;
   amountDue: number;
   isRevision: boolean;
   revisionLabel?: string;
-  selectedCustomer: Customer | null;
-  onOpenCustomerPicker: () => void;
   onClose: () => void;
   onCompletePayment: (payload: {
     paymentMethod: PaymentMethod;
     amountPaid: number;
     changeAmount: number;
-    remainingDebt: number;
     referenceNumber?: string;
     pinOwnerName: string;
-    offlineTempoOverLimit?: boolean;
   }) => void;
 }
 
@@ -71,26 +63,22 @@ function getSmartCashSuggestions(amountDue: number): number[] {
       .slice(0, 5);
   }
 
-  // 1. Pembulatan ribuan terdekat ke atas jika ada pecahan < Rp 1.000 (misal 36.500 -> 37.000)
   if (total % 1000 !== 0) {
     candidates.add(Math.ceil(total / 1000) * 1000);
   }
 
-  // 2. Kelipatan Rp 5.000 & Rp 10.000 terdekat di atas total (misal 36.500 -> 40.000; 72.000 -> 75.000 & 80.000)
   const next5k = Math.ceil((total + 1) / 5000) * 5000;
   candidates.add(next5k);
 
   const next10k = Math.ceil((total + 1) / 10000) * 10000;
   candidates.add(next10k);
 
-  // 3. Pecahan lembar besar Rp 50.000 & Rp 100.000 terdekat di atas total
   const next50k = Math.ceil((total + 1) / 50000) * 50000;
   candidates.add(next50k);
 
   const next100k = Math.ceil((total + 1) / 100000) * 100000;
   candidates.add(next100k);
 
-  // 4. Lengkapi hingga minimal 4 saran nominal bulat yang natural
   if (candidates.size < 4 && total < 50000) {
     candidates.add(next10k + 10000);
   }
@@ -113,56 +101,31 @@ function getSmartCashSuggestions(amountDue: number): number[] {
 export function PaymentModal({
   activeBranchId,
   currentUser,
-  isOnline,
   amountDue,
   isRevision,
   revisionLabel,
-  selectedCustomer,
-  onOpenCustomerPicker,
   onClose,
   onCompletePayment,
 }: PaymentModalProps) {
-  const {
-    findActiveUserByPin,
-    getCustomerActiveDebt,
-    getCustomerRemainingCreditLimit,
-    showToast,
-  } = useStore();
+  const { findActiveUserByPin } = useSettings();
+  const { showToast } = useUiFeedback();
 
   const [method, setMethod] = useState<PaymentMethod>('tunai');
   const [cashInput, setCashInput] = useState<string>('');
   const [refNumber, setRefNumber] = useState<string>('');
-  const [dpInput, setDpInput] = useState<string>('0');
   const [pinInput, setPinInput] = useState<string>('');
   const [pinError, setPinError] = useState<string>('');
 
   const parsedCash = Number(cashInput.replace(/\D/g, '')) || 0;
-  const parsedDp = Math.min(amountDue, Number(dpInput.replace(/\D/g, '')) || 0);
 
   const matchedPinUser = findActiveUserByPin(pinInput, activeBranchId, currentUser);
   const isPinValid = Boolean(matchedPinUser);
 
   const cashShortage = Math.max(0, amountDue - parsedCash);
   const cashChange = Math.max(0, parsedCash - amountDue);
-  const remainingDebt = Math.max(0, amountDue - parsedDp);
-
-  // FR-POS-09: Credit Limit Validation for Tempo / DP
-  const activeCustomerDebt = selectedCustomer
-    ? getCustomerActiveDebt(selectedCustomer.id)
-    : 0;
-  const remainingCreditLimit = selectedCustomer
-    ? getCustomerRemainingCreditLimit(selectedCustomer)
-    : 0;
-  const tempoExceedsLimit =
-    Boolean(selectedCustomer) && remainingDebt > remainingCreditLimit;
-  const tempoBlockedOnline = isOnline && tempoExceedsLimit;
 
   const isPaymentValid =
-    method === 'tunai'
-      ? parsedCash >= amountDue
-      : method === 'transfer_qris'
-      ? refNumber.trim().length >= 3
-      : Boolean(selectedCustomer) && !tempoBlockedOnline;
+    method === 'tunai' ? parsedCash >= amountDue : refNumber.trim().length >= 3;
 
   const canFinish = isPaymentValid && isPinValid;
 
@@ -170,12 +133,6 @@ export function PaymentModal({
 
   const handleSelectQuickCash = (amount: number) => {
     setCashInput(String(amount));
-  };
-
-  const handleSwitchShortageToDp = () => {
-    if (!selectedCustomer) return;
-    setMethod('tempo_dp');
-    setDpInput(String(Math.min(amountDue, parsedCash)));
   };
 
   const handleSubmit = () => {
@@ -195,31 +152,17 @@ export function PaymentModal({
         paymentMethod: 'tunai',
         amountPaid: parsedCash,
         changeAmount: cashChange,
-        remainingDebt: 0,
-        pinOwnerName: matchedPinUser.fullName,
-      });
-      return;
-    }
-
-    if (method === 'transfer_qris') {
-      onCompletePayment({
-        paymentMethod: 'transfer_qris',
-        amountPaid: amountDue,
-        changeAmount: 0,
-        remainingDebt: 0,
-        referenceNumber: refNumber.trim(),
         pinOwnerName: matchedPinUser.fullName,
       });
       return;
     }
 
     onCompletePayment({
-      paymentMethod: 'tempo_dp',
-      amountPaid: parsedDp,
+      paymentMethod: 'transfer_qris',
+      amountPaid: amountDue,
       changeAmount: 0,
-      remainingDebt,
+      referenceNumber: refNumber.trim(),
       pinOwnerName: matchedPinUser.fullName,
-      offlineTempoOverLimit: !isOnline && tempoExceedsLimit,
     });
   };
 
@@ -266,7 +209,7 @@ export function PaymentModal({
 
         {/* Method Tabs */}
         <div className="px-5 sm:px-6 pt-4 shrink-0">
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#F6F5F0] border border-[#DFE5DC]">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-[#F6F5F0] border border-[#DFE5DC]">
             <button
               type="button"
               onClick={() => setMethod('tunai')}
@@ -290,18 +233,6 @@ export function PaymentModal({
             >
               <QrCode className="w-4 h-4 shrink-0" />
               <span className="truncate">Transfer / QRIS</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMethod('tempo_dp')}
-              className={`h-10 rounded-full text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                method === 'tempo_dp'
-                  ? 'bg-[#1C342C] text-[#FCFBF8]'
-                  : 'text-[#435B4D] hover:bg-[#EAF3E7]/70'
-              }`}
-            >
-              <Clock className="w-4 h-4 shrink-0" />
-              <span>Tempo / DP</span>
             </button>
           </div>
         </div>
@@ -409,42 +340,13 @@ export function PaymentModal({
                   </span>
                 </div>
               ) : (
-                <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 space-y-2">
-                  <div className="flex items-center justify-between text-amber-900">
-                    <span className="text-xs font-semibold">
-                      Uang masih kurang sebesar
-                    </span>
-                    <span className="text-sm font-extrabold tabular-nums">
-                      {formatRupiah(cashShortage)}
-                    </span>
-                  </div>
-                  {/* FR-POS-09: Lock switch to Tempo / DP if customer is still Pelanggan Umum */}
-                  <button
-                    type="button"
-                    disabled={!selectedCustomer}
-                    onClick={handleSwitchShortageToDp}
-                    className={`w-full min-h-[42px] px-3 rounded-lg border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                      selectedCustomer
-                        ? 'bg-[#FCFBF8] border-amber-300 hover:bg-amber-100/70 text-amber-900 cursor-pointer'
-                        : 'bg-[#ECEEE9] border-[#D6DDD7] text-[#6F866C] cursor-not-allowed'
-                    }`}
-                  >
-                    {!selectedCustomer && <Lock className="w-3.5 h-3.5 shrink-0" />}
-                    <span>
-                      {selectedCustomer
-                        ? `Alihkan Sisa ${formatRupiah(cashShortage)} ke Tempo / DP Piutang`
-                        : 'Terkunci · Pilih Pelanggan Terdaftar untuk Tempo / DP'}
-                    </span>
-                  </button>
-                  {!selectedCustomer && (
-                    <button
-                      type="button"
-                      onClick={onOpenCustomerPicker}
-                      className="w-full min-h-[38px] rounded-lg bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-xs font-bold cursor-pointer"
-                    >
-                      Pilih Pelanggan Sekarang
-                    </button>
-                  )}
+                <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 flex items-center justify-between text-amber-900">
+                  <span className="text-xs font-semibold">
+                    Uang tunai masih kurang sebesar
+                  </span>
+                  <span className="text-sm font-extrabold tabular-nums">
+                    {formatRupiah(cashShortage)}
+                  </span>
                 </div>
               )}
             </div>
@@ -480,134 +382,7 @@ export function PaymentModal({
             </div>
           )}
 
-          {method === 'tempo_dp' && (
-            <div className="space-y-4">
-              {selectedCustomer ? (
-                <div className="rounded-xl bg-[#EAF3E7] border border-[#84AF78] px-4 py-3 space-y-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <UserCheck className="w-5 h-5 text-[#506F57] shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-[#1C342C] truncate">
-                          {selectedCustomer.name}
-                        </p>
-                        <p className="text-xs text-[#526B65]">
-                          {selectedCustomer.phone} · {selectedCustomer.type}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={onOpenCustomerPicker}
-                      className="px-3 py-1.5 rounded-lg bg-[#FCFBF8] border border-[#DFE5DC] text-xs font-semibold text-[#1C342C] cursor-pointer shrink-0"
-                    >
-                      Ganti
-                    </button>
-                  </div>
-
-                  {/* Credit Limit Summary */}
-                  <div className="pt-2 border-t border-[#A9CD9E]/70 grid grid-cols-3 gap-2 text-[11px] tabular-nums">
-                    <div>
-                      <span className="block text-[#526B65]">Limit Piutang</span>
-                      <span className="font-bold text-[#1C342C]">
-                        {formatRupiah(selectedCustomer.creditLimit)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-[#526B65]">Piutang Aktif</span>
-                      <span className="font-bold text-amber-900">
-                        {formatRupiah(activeCustomerDebt)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-[#526B65]">Sisa Limit</span>
-                      <span
-                        className={`font-extrabold ${
-                          remainingCreditLimit < remainingDebt
-                            ? 'text-red-700'
-                            : 'text-[#506F57]'
-                        }`}
-                      >
-                        {formatRupiah(remainingCreditLimit)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-xl bg-red-50 border border-red-200 p-4 space-y-2.5">
-                  <div className="flex items-start gap-2 text-red-700 text-xs font-semibold">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>
-                      Pembayaran Tempo / DP wajib memilih pelanggan terdaftar terlebih dahulu (tidak tersedia untuk Pelanggan Umum).
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onOpenCustomerPicker}
-                    className="w-full min-h-[44px] rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-sm font-bold cursor-pointer"
-                  >
-                    Pilih Pelanggan Terdaftar
-                  </button>
-                </div>
-              )}
-
-              <div>
-                <label
-                  htmlFor="dp-amount-input"
-                  className="block text-xs font-bold text-[#435B4D] mb-1.5"
-                >
-                  Uang Muka / DP Dibayar Sekarang (isi 0 jika tempo penuh)
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[#526B65]">
-                    Rp
-                  </span>
-                  <input
-                    id="dp-amount-input"
-                    type="text"
-                    inputMode="numeric"
-                    value={dpInput}
-                    onChange={(e) =>
-                      setDpInput(e.target.value.replace(/[^\d]/g, ''))
-                    }
-                    className="w-full min-h-[46px] pl-11 pr-4 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold text-[#1C342C] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
-                  />
-                </div>
-              </div>
-
-              <div className="rounded-xl bg-[#F6F5F0] border border-[#DFE5DC] px-4 py-3 flex items-center justify-between">
-                <span className="text-sm font-semibold text-[#526B65]">
-                  Sisa Piutang / Tempo Baru
-                </span>
-                <span className="text-base font-extrabold text-[#1C342C] tabular-nums">
-                  {formatRupiah(remainingDebt)}
-                </span>
-              </div>
-
-              {selectedCustomer &&
-                tempoExceedsLimit &&
-                (isOnline ? (
-                  <div
-                    role="alert"
-                    className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-3 text-xs font-semibold text-red-700 flex items-start gap-2"
-                  >
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>
-                      Tempo ditolak: Sisa piutang baru ({formatRupiah(remainingDebt)}) melebihi sisa limit piutang pelanggan ({formatRupiah(remainingCreditLimit)}). Tambah DP atau pilih metode tunai/transfer.
-                    </span>
-                  </div>
-                ) : (
-                  <div className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-3 text-xs font-semibold text-amber-900 flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
-                    <span>
-                      Mode Offline: Sisa piutang ({formatRupiah(remainingDebt)}) melebihi sisa limit pelanggan ({formatRupiah(remainingCreditLimit)}). Transaksi tetap diizinkan dan akan masuk Daftar Tinjauan Admin.
-                    </span>
-                  </div>
-                ))}
-            </div>
-          )}
-
-          {/* Mandatory Cashier PIN Verification (Live from StoreContext users) */}
+          {/* Mandatory Cashier PIN Verification */}
           <div className="pt-4 border-t border-[#E8ECE5] space-y-2">
             <label
               htmlFor="cashier-pin-input"

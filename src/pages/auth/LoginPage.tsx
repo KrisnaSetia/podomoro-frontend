@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Store } from 'lucide-react';
 import { LoginForm } from '@/src/components/auth/LoginForm';
 import { QuickFillAccountList } from '@/src/components/auth/QuickFillAccountList';
-import { useStore } from '@/src/context/StoreContext';
+import { useSettings } from '@/src/context/SettingsContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { STORE_INFO } from '@/src/data/accounts';
 import type { UserAccount } from '@/src/types/auth';
 
@@ -11,7 +12,8 @@ interface LoginPageProps {
 }
 
 export function LoginPage({ onLoginSuccess }: LoginPageProps) {
-  const { users, showToast } = useStore();
+  const { users } = useSettings();
+  const { showToast } = useUiFeedback();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);

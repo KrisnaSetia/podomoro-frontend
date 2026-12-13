@@ -1,20 +1,39 @@
-# Data Model, State & Alur Aplikasi
+# Data Model, State, Routing & Alur Aplikasi
 
-Dokumen acuan arsitektur data, state management, autentikasi, cabang, dan helper global pada **PODOMORO TK**.
+Dokumen acuan arsitektur data, routing, service layer, pure domain logic, autentikasi, cabang, dan helper global pada **PODOMORO TK**.
 
 ---
 
-## 1. Arsitektur Data (100% Client-Side In-Memory)
+## 1. Arsitektur Data, Domain & Service Layer
 
-- **State Management**: Seluruh data dan mutasi bisnis dikelola oleh React Context + `useState` di `src/context/StoreContext.tsx` (diakses lewat hook `useStore()`).
-- **Persistensi**: Belum menggunakan backend, database, `localStorage`, maupun `sessionStorage`. Refresh browser akan mereset data ke kondisi awal.
-- **Seed Data**:
+- **Routing (`src/routes/`)**:
+  - `src/routes/AppRouter.tsx` — Menggunakan `BrowserRouter` (`react-router-dom`) untuk seluruh navigasi berbasis URL:
+    - `/login` → `LoginPage` (`RequireGuest`)
+    - `/` → `ModuleSelectPage` + `BranchSelectorModal` (`RequireAuth`)
+    - `/pos` & `/pos/history` → `PosPage` (`RequireAuth`, beroperasi penuh saat Online maupun Offline)
+    - `/admin/*` (`/admin/dashboard`, `/admin/transactions`, `/admin/products`, `/admin/stock`, `/admin/transfers`, `/admin/suppliers`, `/admin/customers`, `/admin/settings`) → `StoreManagementPage` dengan `<Outlet />` (`RequireAuth` + `RequireRole(['admin'])` + `RequireOnline`).
+  - `src/routes/RouteGuards.tsx` — Menyediakan `RequireGuest`, `RequireAuth`, `RequireRole`, dan `RequireOnline` (otomatis redirect ke `/` disertai toast peringatan bila role tidak sesuai atau koneksi menjadi Offline).
+- **State Management per Domain (`src/context/`)**:
+  - `UiFeedbackContext.tsx` (`useUiFeedback`) — `toasts`, `showToast`, `dismissToast`, `confirmDialog`, `openConfirmDialog`, `closeConfirmDialog`.
+  - `SessionContext.tsx` (`useSession`) — `currentUser`, `activePosBranchId`, `isOnline` (persistensi ringan ID akun & cabang di `sessionStorage`).
+  - `SettingsContext.tsx` (`useSettings`) — `users`, `branchSettings`, `maxCustomAmount`, `discountPresets`, `reviewFlags`, verifikasi PIN aktif (`authService` & `settingsService`).
+  - `PartnerContext.tsx` (`usePartners`) — `suppliers`, `supplierCompanies`, `customers` (`partnerService`).
+  - `CatalogContext.tsx` (`useCatalog`) — `products`, `categories`, CRUD produk/kategori/harga (`catalogService`).
+  - `InventoryContext.tsx` (`useInventory`) — `stockMovements`, `stockTransfers`, penerimaan barang + MAC, opname/saldo awal, transfer antar-cabang (`inventoryService`).
+  - `SalesContext.tsx` (`useSales`) — `transactions`, `heldCarts`, checkout (UUID v4 + offline queue), revisi nota, retur/void (`posService`).
+  - `StoreContext.tsx` — Composer `StoreProvider` yang menyusun seluruh domain provider tanpa circular dependency (`UiFeedback` → `Settings` → `Partner` → `Catalog` → `Inventory` → `Sales`) + facade kompatibilitas tipis `useStore()`. Seluruh halaman dan komponen sudah dimigrasikan langsung ke hook domain masing-masing.
+- **Pure Domain Logic (`src/domain/`)**:
+  - `src/domain/unitConversion.ts` — Presisi 4 desimal (`roundCostPrecision`), deteksi keluarga satuan, generator tangga satuan 4-tahap (`generateSection3Units`), dekomposisi multi-satuan, satuan jual/terima, dan pencarian barcode terpadu (varian → satuan → produk).
+  - `src/domain/inventoryMath.ts` — Moving Average Cost (`calculateMovingAverageCost`), total stok 3 cabang (`getTotalStockAllBranches`), dan deteksi margin warning (`evaluateUnitMarginWarnings`).
+  - `src/domain/pricingGuard.ts` — Pembulatan berat curah (`calculateBulkWeightPrice`), kalkulasi total keranjang (`calculateCartTotals`), Margin Guard Harga Nego & proteksi `costStatus === 'pending'` (`evaluateNegotiatedPrice`), serta pengaman diskon nota (`evaluateCartDiscountGuard`).
+- **Service Layer (`src/services/`)**:
+  - Infrastruktur: `apiClient.ts` (wrapper HTTP berbasis `VITE_API_BASE_URL` + JWT Bearer token + timeout), `endpoints.ts` (kontrak `/api/v1/*` PostgreSQL 16), dan `offlineQueue.ts` (antrean transaksi offline FIFO berbasis UUID v4 + `offlineCreatedAt`, siap diganti ke Dexie.js).
+  - Domain Services (default mock in-memory, otomatis beralih ke REST API bila `VITE_API_BASE_URL` diset): `authService.ts`, `catalogService.ts`, `inventoryService.ts`, `posService.ts`, `partnerService.ts`, `settingsService.ts`.
+- **Seed Data & Tipe Data**:
   - `src/data/accounts.ts` — Konstanta toko (`STORE_INFO`), daftar 3 cabang (`BRANCHES`, `BRANCH_MAP`, `getBranchById`), dan akun demo (`DEMO_ACCOUNTS`).
-  - `src/data/posData.ts` — Data awal produk (`INITIAL_PRODUCTS`), kategori (`PRODUCT_CATEGORIES`), supplier (`INITIAL_SUPPLIERS`), pelanggan (`INITIAL_CUSTOMERS`), transaksi (`INITIAL_TRANSACTIONS`), mutasi stok (`INITIAL_STOCK_MOVEMENTS`), transfer stok (`INITIAL_TRANSFERS`), preset diskon (`INITIAL_DISCOUNT_PRESETS`), dan pengaturan perangkat cabang (`INITIAL_BRANCH_SETTINGS`).
-- **Tipe Data**:
-  - `src/types/auth.ts` — `BranchId` (`'C1' | 'C2' | 'C3'`), `UserRole` (`'admin' | 'kasir'`), `ActiveModule`, `BranchInfo`, `UserAccount`.
-  - `src/types/pos.ts` — `Product`, `ProductUnit`, `ProductBundle`, `CartItem`, `CartDiscount`, `HeldCart`, `Customer`, `Supplier`, `Transaction`, `StockMovement`, `StockTransfer`, `AdminReviewFlag`, `DiscountPreset`, `BranchSettings`, `ToastNotification`, `ConfirmDialogConfig`.
-- **Helper Murni**: `src/utils/posHelpers.ts` — Format Rupiah, format stok multi-satuan (`formatMultiUnitStock`, `decomposeStockToUnits`), kalkulasi berat curah (`calculateBulkWeightPrice`), guard harga nego & diskon (`evaluateNegotiatedPrice`, `evaluateCartDiscountGuard`), Moving Average Cost (`calculateMovingAverageCost`), pencarian barcode (`findProductAndUnitByBarcode`), generator EAN-13 (`generateEan13Barcode`), serta filter rentang tanggal.
+  - `src/data/posData.ts` — Data awal produk (`INITIAL_PRODUCTS`), kategori (`PRODUCT_CATEGORIES`), supplier (`INITIAL_SUPPLIERS`, `INITIAL_SUPPLIER_COMPANIES`), pelanggan (`INITIAL_CUSTOMERS`), transaksi lunas (`INITIAL_TRANSACTIONS`), mutasi stok (`INITIAL_STOCK_MOVEMENTS`), transfer stok (`INITIAL_TRANSFERS`), preset diskon (`INITIAL_DISCOUNT_PRESETS`), dan pengaturan perangkat cabang (`INITIAL_BRANCH_SETTINGS`).
+  - `src/types/auth.ts`, `src/types/pos.ts`, & `src/types/apiDto.ts` — Kontrak entitas domain (tanpa fitur Piutang/Tempo/DP/Cicilan; transaksi menggunakan UUID v4 serta opsional `offlineCreatedAt` & `syncedAt`) dan DTO 1:1 skema PostgreSQL 16 (`mapTransactionToDto` di `src/services/posService.ts`, payload `PosSyncBatchRequestDto` di `src/services/offlineQueue.ts`).
+- **Helper UI (`src/utils/posHelpers.ts`)**: Format Rupiah (`formatRupiah`, `formatCostRupiah`), format stok multi-satuan, generator EAN-13 & UUID v4, filter rentang tanggal, serta re-export kompatibilitas fungsi dari `src/domain/`.
 
 ---
 
@@ -38,13 +57,12 @@ Dokumen acuan arsitektur data, state management, autentikasi, cabang, dan helper
 
 ## 3. Alur Auth, Home & Komponen Global
 
-- **Shell Aplikasi (`src/App.tsx`)**:
-  - Jika belum login (`currentUser === null`), render `src/pages/auth/LoginPage.tsx` (memakai `src/components/auth/LoginForm.tsx` dan `src/components/auth/QuickFillAccountList.tsx`).
-  - Setelah login, tampil `src/components/top-bar/TopBar.tsx` + `src/pages/home/ModuleSelectPage.tsx` (memakai `src/components/home/ModuleCard.tsx`).
-  - Memilih **Kasir / POS** membuka `src/components/modal/home/BranchSelectorModal.tsx` untuk menentukan cabang operasional awal sebelum masuk ke `PosPage`.
-  - Memilih **Pengelolaan & Laporan** hanya tersedia untuk `role === 'admin'` dan saat `isOnline === true`.
+- **Shell Aplikasi (`src/App.tsx` + `src/routes/AppRouter.tsx`)**:
+  - Jika belum login, `RequireAuth` mengarahkan ke `/login` (`LoginPage.tsx`).
+  - Setelah login, pengguna masuk ke `/` (`TopBar.tsx` + `ModuleSelectPage.tsx`).
+  - Memilih **Kasir / POS** membuka `BranchSelectorModal.tsx` untuk menentukan cabang operasional awal sebelum navigasi ke `/pos`.
+  - Memilih **Pengelolaan & Laporan** mengarah ke `/admin/dashboard` (dilindungi `RequireRole(['admin'])` dan `RequireOnline`).
 - **Komponen Lintas Modul (`src/components/`)**:
-  - `ToastNotificationItem.tsx` — Komponen *toast banner* reusable dengan 4 varian (`success`, `info`, `warning`, `error`), progress bar durasi (default 3 detik), dan *pause-on-hover*.
-  - `ToastContainer.tsx` — Merender stack toast kanan-atas (`success`/`info`/`warning`), modal pop-up `error` di tengah layar (klik `OK / Tutup`), dan `src/components/modal/ConfirmDialogModal.tsx` untuk konfirmasi aksi kritis.
-  - `DateRangeFilterBar.tsx` — Filter tanggal cepat (*Hari Ini*, *Kemarin*, *Minggu Ini*, *Bulan Ini*) + pemilih rentang tanggal kustom.
-  - `ProductThumbnail.tsx` — Thumbnail gambar produk dengan fallback ikon paket jika URL kosong atau gagal dimuat.
+  - `ToastNotificationItem.tsx` & `ToastContainer.tsx` — Stack toast kanan-atas (`success`/`info`/`warning`), modal pop-up `error`, dan host `ConfirmDialogModal.tsx`.
+  - `DataTable.tsx` & `DetailSlidePanel.tsx` — Tabel generik 2 mode (`table-only` dan `with-detail`) + panel detail slide-in.
+  - `ModalShell.tsx`, `SelectDropdown.tsx`, `DateRangeFilterBar.tsx`, `ProductThumbnail.tsx`.

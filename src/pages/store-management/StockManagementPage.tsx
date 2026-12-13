@@ -16,7 +16,10 @@ import {
 } from '@/src/components/store-management/stock/StockOpnameSection';
 import { StockOverviewTable } from '@/src/components/store-management/stock/StockOverviewTable';
 import { StockReceiveForm } from '@/src/components/store-management/stock/StockReceiveForm';
-import { useStore } from '@/src/context/StoreContext';
+import { useCatalog } from '@/src/context/CatalogContext';
+import { useInventory } from '@/src/context/InventoryContext';
+import { usePartners } from '@/src/context/PartnerContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { BRANCHES, getBranchById } from '@/src/data/accounts';
 import { OPNAME_REASONS } from '@/src/data/posData';
 import type { BranchId, UserAccount } from '@/src/types/auth';
@@ -37,17 +40,10 @@ interface StockManagementPageProps {
 }
 
 export function StockManagementPage({ user }: StockManagementPageProps) {
-  const {
-    products,
-    suppliers,
-    supplierCompanies,
-    stockMovements,
-    receiveGoods,
-    updateProductUnitPrices,
-    submitStockOpname,
-    openConfirmDialog,
-    showToast,
-  } = useStore();
+  const { products, updateProductUnitPrices } = useCatalog();
+  const { suppliers, supplierCompanies } = usePartners();
+  const { stockMovements, receiveGoods, submitStockOpname } = useInventory();
+  const { openConfirmDialog, showToast } = useUiFeedback();
 
   const [subTab, setSubTab] = useState<SubTab>('overview');
   const [overviewSearch, setOverviewSearch] = useState('');

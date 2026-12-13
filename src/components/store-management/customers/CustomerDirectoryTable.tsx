@@ -9,7 +9,6 @@ import { formatRupiah } from '@/src/utils/posHelpers';
 export interface EnrichedCustomer extends Customer {
   trxCount: number;
   totalSpend: number;
-  activeDebt: number;
 }
 
 interface CustomerDirectoryTableProps {
@@ -66,26 +65,12 @@ export const CustomerDirectoryTable = memo(function CustomerDirectoryTable({
         ),
       },
       {
-        id: 'limit',
-        header: 'Limit / Sisa Limit',
+        id: 'trxCount',
+        header: 'Jumlah Transaksi',
         align: 'right',
-        cellClassName: 'text-right tabular-nums whitespace-nowrap',
-        renderCell: (cust) => {
-          const remainingLimit = Math.max(
-            0,
-            cust.creditLimit - cust.activeDebt
-          );
-          return (
-            <>
-              <p className="text-xs font-bold text-[#1C342C]">
-                {formatRupiah(cust.creditLimit)}
-              </p>
-              <p className="text-[11px] text-[#506F57] font-semibold">
-                Sisa {formatRupiah(remainingLimit)}
-              </p>
-            </>
-          );
-        },
+        cellClassName:
+          'text-right font-semibold text-[#435B4D] tabular-nums whitespace-nowrap',
+        renderCell: (cust) => `${cust.trxCount} nota`,
       },
       {
         id: 'spend',
@@ -94,20 +79,6 @@ export const CustomerDirectoryTable = memo(function CustomerDirectoryTable({
         cellClassName:
           'text-right font-extrabold text-[#1C342C] tabular-nums whitespace-nowrap',
         renderCell: (cust) => formatRupiah(cust.totalSpend),
-      },
-      {
-        id: 'debt',
-        header: 'Sisa Piutang',
-        align: 'right',
-        cellClassName: 'text-right tabular-nums whitespace-nowrap',
-        renderCell: (cust) =>
-          cust.activeDebt > 0 ? (
-            <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
-              {formatRupiah(cust.activeDebt)}
-            </span>
-          ) : (
-            <span className="text-xs font-semibold text-[#506F57]">Lunas</span>
-          ),
       },
       {
         id: 'action',

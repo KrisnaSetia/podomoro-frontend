@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
-import { useStore } from '@/src/context/StoreContext';
+import { usePartners } from '@/src/context/PartnerContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { BRANCHES } from '@/src/data/accounts';
 import type { BranchId } from '@/src/types/auth';
 import type { CustomerType } from '@/src/types/pos';
@@ -11,12 +12,12 @@ interface AddCustomerModalProps {
 }
 
 export function AddCustomerModal({ onClose }: AddCustomerModalProps) {
-  const { addCustomer, showToast } = useStore();
+  const { addCustomer } = usePartners();
+  const { showToast } = useUiFeedback();
   const [newName, setNewName] = useState('');
   const [newPhoneSuffix, setNewPhoneSuffix] = useState('');
   const [newType, setNewType] = useState<CustomerType>('Grosir');
   const [newOriginBranch, setNewOriginBranch] = useState<BranchId>('C1');
-  const [newCreditLimit, setNewCreditLimit] = useState('2500000');
   const [addFormError, setAddFormError] = useState('');
 
   const handleCreateCustomer = (e: FormEvent) => {
@@ -34,14 +35,12 @@ export function AddCustomerModal({ onClose }: AddCustomerModalProps) {
       showToast('error', msg);
       return;
     }
-    const parsedLimit = Number(newCreditLimit.replace(/\D/g, '')) || 0;
 
     const created = addCustomer({
       name: newName.trim(),
       phone: `+62 ${digits}`,
       type: newType,
       originBranchId: newOriginBranch,
-      creditLimit: parsedLimit,
     });
 
     showToast(
@@ -131,40 +130,23 @@ export function AddCustomerModal({ onClose }: AddCustomerModalProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
-                Cabang Asal
-              </label>
-              <select
-                value={newOriginBranch}
-                onChange={(e) =>
-                  setNewOriginBranch(e.target.value as BranchId)
-                }
-                className="w-full min-h-[44px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
-              >
-                {BRANCHES.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
-                Limit Piutang / Tempo (Rp)
-              </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={newCreditLimit}
-                onChange={(e) =>
-                  setNewCreditLimit(e.target.value.replace(/\D/g, ''))
-                }
-                className="w-full min-h-[44px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-bold text-[#1C342C] tabular-nums"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
+              Cabang Asal
+            </label>
+            <select
+              value={newOriginBranch}
+              onChange={(e) =>
+                setNewOriginBranch(e.target.value as BranchId)
+              }
+              className="w-full min-h-[44px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
+            >
+              {BRANCHES.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>

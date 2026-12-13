@@ -112,12 +112,6 @@ export function StoreTransactionDetailCard({
           <span>Total Transaksi</span>
           <span>{formatRupiah(transaction.total)}</span>
         </div>
-        {transaction.remainingDebt > 0 && (
-          <div className="flex justify-between text-amber-800 font-bold">
-            <span>Sisa Piutang Tempo</span>
-            <span>{formatRupiah(transaction.remainingDebt)}</span>
-          </div>
-        )}
       </div>
     </div>
   );

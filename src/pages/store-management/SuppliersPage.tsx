@@ -2,12 +2,15 @@ import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Plus, Search, X } from 'lucide-react';
 import { AddSupplierModal } from '@/src/components/modal/store-management/AddSupplierModal';
 import { SupplierTable } from '@/src/components/store-management/suppliers/SupplierTable';
-import { useStore } from '@/src/context/StoreContext';
+import { useCatalog } from '@/src/context/CatalogContext';
+import { usePartners } from '@/src/context/PartnerContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { Supplier } from '@/src/types/pos';
 
 export function SuppliersPage() {
-  const { suppliers, products, deleteSupplier, openConfirmDialog, showToast } =
-    useStore();
+  const { suppliers, deleteSupplier } = usePartners();
+  const { products } = useCatalog();
+  const { openConfirmDialog, showToast } = useUiFeedback();
 
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearch = useDeferredValue(searchQuery);

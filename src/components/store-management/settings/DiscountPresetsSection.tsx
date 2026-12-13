@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Percent, Plus, Trash2 } from 'lucide-react';
-import { useStore } from '@/src/context/StoreContext';
+import { useSettings } from '@/src/context/SettingsContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { formatRupiah } from '@/src/utils/posHelpers';
 
 export function DiscountPresetsSection() {
@@ -9,9 +10,8 @@ export function DiscountPresetsSection() {
     addDiscountPreset,
     toggleDiscountPreset,
     deleteDiscountPreset,
-    openConfirmDialog,
-    showToast,
-  } = useStore();
+  } = useSettings();
+  const { openConfirmDialog, showToast } = useUiFeedback();
 
   const [presetLabel, setPresetLabel] = useState('');
   const [presetType, setPresetType] = useState<'amount' | 'percent'>('amount');

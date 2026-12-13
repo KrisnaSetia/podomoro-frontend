@@ -10,7 +10,10 @@ import {
   Truck,
 } from 'lucide-react';
 import { ModalShell } from '@/src/components/ModalShell';
-import { useStore } from '@/src/context/StoreContext';
+import { useCatalog } from '@/src/context/CatalogContext';
+import { useInventory } from '@/src/context/InventoryContext';
+import { useSettings } from '@/src/context/SettingsContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { BRANCHES, getBranchById } from '@/src/data/accounts';
 import type { BranchId, UserAccount } from '@/src/types/auth';
 import { formatMultiUnitStock } from '@/src/utils/posHelpers';
@@ -26,15 +29,11 @@ export function PosTransferModal({
   currentUser,
   onClose,
 }: PosTransferModalProps) {
-  const {
-    products,
-    stockTransfers,
-    createAndShipTransfer,
-    receiveTransfer,
-    findActiveUserByPin,
-    openConfirmDialog,
-    showToast,
-  } = useStore();
+  const { products } = useCatalog();
+  const { stockTransfers, createAndShipTransfer, receiveTransfer } =
+    useInventory();
+  const { findActiveUserByPin } = useSettings();
+  const { openConfirmDialog, showToast } = useUiFeedback();
 
   const activeBranch = getBranchById(activeBranchId);
   const destinationBranches = useMemo(

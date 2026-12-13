@@ -107,7 +107,6 @@ export interface Customer {
   type: CustomerType;
   originBranchId: BranchId;
   segment: CustomerSegment;
-  creditLimit: number; // max allowed outstanding tempo/DP debt
   initialMonthlySpend: number; // historical spend before today's transactions
   frequentProductIds: string[];
   isActive?: boolean;
@@ -155,7 +154,7 @@ export interface HeldCart {
   discount: CartDiscount | null;
 }
 
-export type PaymentMethod = 'tunai' | 'transfer_qris' | 'tempo_dp';
+export type PaymentMethod = 'tunai' | 'transfer_qris';
 
 export interface ReturnRecord {
   id: string;
@@ -167,15 +166,6 @@ export interface ReturnRecord {
   refundAmount: number;
   isFullVoid: boolean;
   isResellable: boolean;
-  debtReducedAmount?: number;
-}
-
-export interface DebtPaymentRecord {
-  id: string;
-  createdAt: string;
-  amount: number;
-  method: 'Tunai' | 'Transfer / QRIS';
-  note?: string;
 }
 
 export interface Transaction {
@@ -198,15 +188,15 @@ export interface Transaction {
   paymentMethod: PaymentMethod;
   amountPaid: number;
   changeAmount: number;
-  remainingDebt: number;
   referenceNumber?: string;
   revisionCount: number; // 1 = original, 2 = REVISI KE-2, etc.
   revisionPreviousTotal?: number;
   revisionAdditionalDue?: number;
   revisionAdditionalPaid?: number;
-  status: 'lunas' | 'tempo' | 'retur_sebagian' | 'void';
+  status: 'lunas' | 'retur_sebagian' | 'void';
   returns?: ReturnRecord[];
-  debtPayments?: DebtPaymentRecord[];
+  offlineCreatedAt?: string;
+  syncedAt?: string | null;
 }
 
 export interface CashierPinAccount {
@@ -333,7 +323,6 @@ export interface DiscountPreset {
 export type AdminReviewCategory =
   | 'offline_custom_limit'
   | 'offline_stock_shortage'
-  | 'offline_tempo_limit'
   | 'transfer_shortage';
 
 export interface AdminReviewFlag {

@@ -1,50 +1,39 @@
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { Award, Clock, Search, UserPlus, Users, X } from 'lucide-react';
+import { Award, Search, UserPlus, Users, X } from 'lucide-react';
 import { AddCustomerModal } from '@/src/components/modal/store-management/AddCustomerModal';
-import { RecordInstallmentModal } from '@/src/components/modal/store-management/RecordInstallmentModal';
-import { CustomerDebtList } from '@/src/components/store-management/customers/CustomerDebtList';
 import { CustomerDirectoryTable } from '@/src/components/store-management/customers/CustomerDirectoryTable';
 import { TopSpenderList } from '@/src/components/store-management/customers/TopSpenderList';
-import { useStore } from '@/src/context/StoreContext';
+import { usePartners } from '@/src/context/PartnerContext';
+import { useSales } from '@/src/context/SalesContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { getBranchById } from '@/src/data/accounts';
 import type { BranchId } from '@/src/types/auth';
-import type { Transaction } from '@/src/types/pos';
 
-type SubTab = 'directory' | 'debt' | 'top_spender';
+type SubTab = 'directory' | 'top_spender';
 
-export function CustomersDebtPage() {
-  const {
-    customers,
-    transactions,
-    toggleCustomerActive,
-    openConfirmDialog,
-    showToast,
-  } = useStore();
+export function CustomersPage() {
+  const { customers, toggleCustomerActive } = usePartners();
+  const { transactions } = useSales();
+  const { openConfirmDialog, showToast } = useUiFeedback();
   const [subTab, setSubTab] = useState<SubTab>('directory');
   const [branchFilter, setBranchFilter] = useState<'ALL' | BranchId>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearch = useDeferredValue(searchQuery);
 
   const [showAddModal, setShowAddModal] = useState(false);
-  const [installmentTarget, setInstallmentTarget] = useState<Transaction | null>(
-    null
-  );
 
-  // Enrich customers with live POS total spend and active debt
   const enrichedCustomers = useMemo(() => {
     return customers.map((cust) => {
       const custTrx = transactions.filter(
         (t) => t.status !== 'void' && t.customer?.id === cust.id
       );
       const posSpend = custTrx.reduce((sum, t) => sum + t.total, 0);
-      const activeDebt = custTrx.reduce((sum, t) => sum + t.remainingDebt, 0);
       const totalSpend = cust.initialMonthlySpend + posSpend;
 
       return {
         ...cust,
         trxCount: custTrx.length,
         totalSpend,
-        activeDebt,
       };
     });
   }, [customers, transactions]);
@@ -69,29 +58,6 @@ export function CustomersDebtPage() {
     });
   }, [enrichedCustomers, branchFilter, deferredSearch]);
 
-  const activeDebtTransactions = useMemo(() => {
-    const q = deferredSearch.trim().toLowerCase();
-    const digitsQuery = q.replace(/\D/g, '');
-    return transactions.filter((t) => {
-      if (t.remainingDebt <= 0) return false;
-      if (branchFilter !== 'ALL' && t.branchId !== branchFilter) return false;
-      if (!q) return true;
-      return (
-        t.receiptNumber.toLowerCase().includes(q) ||
-        t.cashierName.toLowerCase().includes(q) ||
-        (t.customer?.name.toLowerCase().includes(q) ?? false) ||
-        (t.customer?.phone.toLowerCase().includes(q) ?? false) ||
-        (digitsQuery.length > 0 &&
-          (t.customer?.phone.replace(/\D/g, '').includes(digitsQuery) ?? false))
-      );
-    });
-  }, [transactions, branchFilter, deferredSearch]);
-
-  const totalOutstandingDebt = useMemo(
-    () => activeDebtTransactions.reduce((sum, t) => sum + t.remainingDebt, 0),
-    [activeDebtTransactions]
-  );
-
   const topSpenders = useMemo(() => {
     const sorted = [...filteredDirectory].sort(
       (a, b) => b.totalSpend - a.totalSpend
@@ -107,7 +73,7 @@ export function CustomersDebtPage() {
           ? 'Nonaktifkan Data Pelanggan?'
           : 'Aktifkan Kembali Pelanggan?',
         message: currentlyActive
-          ? `Pelanggan "${custName}" akan disembunyikan dari daftar pilihan kasir POS, namun riwayat belanja dan piutangnya tetap tersimpan.`
+          ? `Pelanggan "${custName}" akan disembunyikan dari daftar pilihan kasir POS, namun riwayat belanjanya tetap tersimpan.`
           : `Pelanggan "${custName}" akan diaktifkan kembali dan dapat dipilih saat transaksi di Kasir / POS.`,
         confirmLabel: currentlyActive ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan',
         cancelLabel: 'Batal',
@@ -132,10 +98,10 @@ export function CustomersDebtPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#1C342C]">
-            Pelanggan, Piutang &amp; Top Spender
+            Pelanggan &amp; Top Spender
           </h1>
           <p className="text-sm text-[#526B65] mt-0.5">
-            Direktori pelanggan 3 cabang dengan total belanja otomatis dari POS, pencatatan cicilan tempo, dan peringkat pelanggan
+            Direktori pelanggan 3 cabang dengan total belanja otomatis dari POS dan peringkat pelanggan
           </p>
         </div>
 
@@ -181,18 +147,6 @@ export function CustomersDebtPage() {
           </button>
           <button
             type="button"
-            onClick={() => setSubTab('debt')}
-            className={`min-h-[42px] px-4 rounded-lg text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-colors ${
-              subTab === 'debt'
-                ? 'bg-[#1C342C] text-[#FCFBF8]'
-                : 'text-[#435B4D] hover:text-[#1C342C]'
-            }`}
-          >
-            <Clock className="w-4 h-4" />
-            <span>Piutang / Tempo ({activeDebtTransactions.length})</span>
-          </button>
-          <button
-            type="button"
             onClick={() => setSubTab('top_spender')}
             className={`min-h-[42px] px-4 rounded-lg text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-colors ${
               subTab === 'top_spender'
@@ -225,7 +179,7 @@ export function CustomersDebtPage() {
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Cari nama pelanggan, nomor HP, tipe, atau nomor nota piutang..."
+          placeholder="Cari nama pelanggan, nomor HP, tipe, atau cabang..."
           className="w-full min-h-[46px] pl-11 pr-11 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] placeholder:text-[#6F866C]/80 focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57] transition-colors"
         />
         {searchQuery && (
@@ -247,25 +201,10 @@ export function CustomersDebtPage() {
         />
       )}
 
-      {subTab === 'debt' && (
-        <CustomerDebtList
-          debtTransactions={activeDebtTransactions}
-          totalOutstandingDebt={totalOutstandingDebt}
-          onOpenInstallmentModal={setInstallmentTarget}
-        />
-      )}
-
       {subTab === 'top_spender' && (
         <TopSpenderList
           customers={topSpenders.list}
           maxSpend={topSpenders.maxSpend}
-        />
-      )}
-
-      {installmentTarget && (
-        <RecordInstallmentModal
-          transaction={installmentTarget}
-          onClose={() => setInstallmentTarget(null)}
         />
       )}
 
