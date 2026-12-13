@@ -5,8 +5,8 @@ import { CustomerDirectoryTable } from '@/src/components/store-management/custom
 import { TopSpenderList } from '@/src/components/store-management/customers/TopSpenderList';
 import { usePartners } from '@/src/context/PartnerContext';
 import { useSales } from '@/src/context/SalesContext';
+import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import { getBranchById } from '@/src/data/accounts';
 import type { BranchId } from '@/src/types/auth';
 
 type SubTab = 'directory' | 'top_spender';
@@ -14,6 +14,7 @@ type SubTab = 'directory' | 'top_spender';
 export function CustomersPage() {
   const { customers, toggleCustomerActive } = usePartners();
   const { transactions } = useSales();
+  const { activeBranches, getBranchInfo } = useSettings();
   const { openConfirmDialog, showToast } = useUiFeedback();
   const [subTab, setSubTab] = useState<SubTab>('directory');
   const [branchFilter, setBranchFilter] = useState<'ALL' | BranchId>('ALL');
@@ -38,15 +39,23 @@ export function CustomersPage() {
     });
   }, [customers, transactions]);
 
+  const effectiveBranchFilter: 'ALL' | BranchId =
+    branchFilter !== 'ALL' && !activeBranches.some((b) => b.id === branchFilter)
+      ? 'ALL'
+      : branchFilter;
+
   const filteredDirectory = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
     const digitsQuery = q.replace(/\D/g, '');
     return enrichedCustomers.filter((c) => {
-      if (branchFilter !== 'ALL' && c.originBranchId !== branchFilter) {
+      if (
+        effectiveBranchFilter !== 'ALL' &&
+        c.originBranchId !== effectiveBranchFilter
+      ) {
         return false;
       }
       if (!q) return true;
-      const branchName = getBranchById(c.originBranchId).name.toLowerCase();
+      const branchName = getBranchInfo(c.originBranchId).name.toLowerCase();
       return (
         c.name.toLowerCase().includes(q) ||
         c.phone.toLowerCase().includes(q) ||
@@ -56,7 +65,7 @@ export function CustomersPage() {
         branchName.includes(q)
       );
     });
-  }, [enrichedCustomers, branchFilter, deferredSearch]);
+  }, [enrichedCustomers, effectiveBranchFilter, deferredSearch, getBranchInfo]);
 
   const topSpenders = useMemo(() => {
     const sorted = [...filteredDirectory].sort(
@@ -101,33 +110,33 @@ export function CustomersPage() {
             Pelanggan &amp; Top Spender
           </h1>
           <p className="text-sm text-[#526B65] mt-0.5">
-            Direktori pelanggan 3 cabang dengan total belanja otomatis dari POS dan peringkat pelanggan
+            Direktori pelanggan dengan total belanja otomatis dari POS dan peringkat pelanggan
           </p>
         </div>
 
-        <div className="inline-flex p-1 rounded-xl bg-[#FCFBF8] border border-[#DFE5DC]">
-          {(
-            [
-              { id: 'ALL', label: 'Semua Cabang' },
-              { id: 'C1', label: 'Cabang 1' },
-              { id: 'C2', label: 'Cabang 2' },
-              { id: 'C3', label: 'Cabang 3' },
-            ] as { id: 'ALL' | BranchId; label: string }[]
-          ).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setBranchFilter(opt.id)}
-              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                branchFilter === opt.id
-                  ? 'bg-[#1C342C] text-[#FCFBF8]'
-                  : 'text-[#435B4D] hover:text-[#1C342C]'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        {activeBranches.length > 1 && (
+          <div className="inline-flex flex-wrap p-1 rounded-xl bg-[#FCFBF8] border border-[#DFE5DC]">
+            {(
+              [
+                { id: 'ALL', label: 'Semua Cabang' },
+                ...activeBranches.map((b) => ({ id: b.id, label: b.name })),
+              ] as { id: 'ALL' | BranchId; label: string }[]
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setBranchFilter(opt.id)}
+                className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                  effectiveBranchFilter === opt.id
+                    ? 'bg-[#1C342C] text-[#FCFBF8]'
+                    : 'text-[#435B4D] hover:text-[#1C342C]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Sub-tabs & Add Button */}
@@ -194,23 +203,27 @@ export function CustomersPage() {
         )}
       </div>
 
-      {subTab === 'directory' && (
-        <CustomerDirectoryTable
-          customers={filteredDirectory}
-          onToggleCustomer={handleRequestToggleCustomer}
-        />
-      )}
+      <div className="flex items-start gap-5">
+        <div className="min-w-0 flex-1">
+          {subTab === 'directory' && (
+            <CustomerDirectoryTable
+              customers={filteredDirectory}
+              onToggleCustomer={handleRequestToggleCustomer}
+            />
+          )}
 
-      {subTab === 'top_spender' && (
-        <TopSpenderList
-          customers={topSpenders.list}
-          maxSpend={topSpenders.maxSpend}
-        />
-      )}
+          {subTab === 'top_spender' && (
+            <TopSpenderList
+              customers={topSpenders.list}
+              maxSpend={topSpenders.maxSpend}
+            />
+          )}
+        </div>
 
-      {showAddModal && (
-        <AddCustomerModal onClose={() => setShowAddModal(false)} />
-      )}
+        {showAddModal && (
+          <AddCustomerModal onClose={() => setShowAddModal(false)} />
+        )}
+      </div>
     </div>
   );
 }

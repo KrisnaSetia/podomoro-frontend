@@ -1,5 +1,5 @@
 import type { EnrichedCustomer } from '@/src/components/store-management/customers/CustomerDirectoryTable';
-import { getBranchById } from '@/src/data/accounts';
+import { useSettings } from '@/src/context/SettingsContext';
 import { formatRupiah } from '@/src/utils/posHelpers';
 
 interface TopSpenderListProps {
@@ -8,6 +8,8 @@ interface TopSpenderListProps {
 }
 
 export function TopSpenderList({ customers, maxSpend }: TopSpenderListProps) {
+  const { getBranchInfo } = useSettings();
+
   return (
     <div className="bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] p-6 shadow-[0_8px_24px_-14px_rgba(28,52,44,0.1)] space-y-4">
       <div>
@@ -43,7 +45,7 @@ export function TopSpenderList({ customers, maxSpend }: TopSpenderListProps) {
                     {cust.name}
                   </span>
                   <span className="px-2 py-0.5 rounded bg-[#EFEFE8] text-[11px] font-bold text-[#435B4D] shrink-0">
-                    {getBranchById(cust.originBranchId).shortCode}
+                    {getBranchInfo(cust.originBranchId).shortCode}
                   </span>
                 </div>
                 <span className="text-sm font-extrabold text-[#506F57] tabular-nums shrink-0">

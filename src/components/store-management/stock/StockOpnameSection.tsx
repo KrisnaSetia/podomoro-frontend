@@ -4,7 +4,8 @@ import {
   DataTable,
   type DataTableColumn,
 } from '@/src/components/DataTable';
-import { BRANCHES } from '@/src/data/accounts';
+import { SelectDropdown } from '@/src/components/SelectDropdown';
+import { useSettings } from '@/src/context/SettingsContext';
 import { OPNAME_REASONS } from '@/src/data/posData';
 import type { BranchId } from '@/src/types/auth';
 import type { Product, ProductUnit } from '@/src/types/pos';
@@ -51,6 +52,7 @@ export function StockOpnameSection({
   onReasonChange,
   onSubmitOpname,
 }: StockOpnameSectionProps) {
+  const { activeBranches } = useSettings();
   const isSaldoAwal = opnameMode === 'saldo_awal';
   const defaultReason = isSaldoAwal
     ? OPNAME_REASONS[0]
@@ -176,17 +178,16 @@ export function StockOpnameSection({
         header: 'Alasan / Keterangan',
         cellClassName: 'py-3 px-4',
         renderCell: (prod) => (
-          <select
+          <SelectDropdown<string>
             value={opnameReasons[prod.id] ?? defaultReason}
-            onChange={(e) => onReasonChange(prod.id, e.target.value)}
-            className="min-h-[38px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-medium text-[#1C342C]"
-          >
-            {OPNAME_REASONS.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
+            onChange={(nextReason) => onReasonChange(prod.id, nextReason)}
+            ariaLabel={`Alasan opname ${prod.name}`}
+            variant="surface"
+            size="sm"
+            align="right"
+            options={OPNAME_REASONS.map((r) => ({ value: r, label: r }))}
+            className="w-[180px]"
+          />
         ),
       },
     ],
@@ -241,17 +242,15 @@ export function StockOpnameSection({
             <span className="text-xs font-bold text-[#435B4D] whitespace-nowrap">
               Cabang:
             </span>
-            <select
+            <SelectDropdown<BranchId>
               value={opnameBranchId}
-              onChange={(e) => onBranchChange(e.target.value as BranchId)}
-              className="min-h-[42px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-bold text-[#1C342C]"
-            >
-              {BRANCHES.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+              onChange={(nextBranch) => onBranchChange(nextBranch)}
+              ariaLabel="Pilih cabang opname"
+              variant="surface"
+              size="md"
+              options={activeBranches.map((b) => ({ value: b.id, label: b.name }))}
+              className="w-[210px]"
+            />
           </div>
 
           <div className="relative flex-1 min-w-[220px] max-w-sm">

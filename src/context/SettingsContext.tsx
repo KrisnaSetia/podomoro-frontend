@@ -2,20 +2,93 @@ import {
   createContext,
   useCallback,
   useContext,
+  useMemo,
   useState,
   type ReactNode,
 } from 'react';
-import { getBranchById } from '@/src/data/accounts';
+import { DEMO_STORE_ID, getBranchById } from '@/src/data/accounts';
 import { authService, type CreateUserInput } from '@/src/services/authService';
 import { settingsService } from '@/src/services/settingsService';
-import type { BranchId, UserAccount } from '@/src/types/auth';
+import type { BranchId, BranchInfo, UserAccount, UserRole } from '@/src/types/auth';
 import type {
   AdminReviewFlag,
   BranchSettings,
   DiscountPreset,
   ReceiptPaperSize,
+  StoreProfile,
 } from '@/src/types/pos';
 import { formatCurrentTimestamp } from '@/src/utils/posHelpers';
+
+const SESSION_STORE_ID_KEY = 'podomoro_active_store_id';
+
+function readActiveStoreStorage(): string {
+  try {
+    return window.sessionStorage.getItem(SESSION_STORE_ID_KEY) || DEMO_STORE_ID;
+  } catch {
+    return DEMO_STORE_ID;
+  }
+}
+
+function writeActiveStoreStorage(storeId: string) {
+  try {
+    window.sessionStorage.setItem(SESSION_STORE_ID_KEY, storeId);
+  } catch {
+    // Abaikan jika storage tidak tersedia
+  }
+}
+
+export interface BranchInput {
+  code?: string;
+  name: string;
+  address: string;
+  phone?: string;
+  isMainBranch?: boolean;
+  isActive?: boolean;
+}
+
+export interface RegisterNewStorePayload {
+  username: string;
+  email: string;
+  password: string;
+  ownerName: string;
+  ownerEmail: string;
+  ownerPhone?: string;
+  storeName: string;
+  logoUrl?: string;
+  branches: {
+    code?: string;
+    name: string;
+    address: string;
+    phone?: string;
+    isMainBranch?: boolean;
+  }[];
+}
+
+export interface UpdateUserInput {
+  fullName?: string;
+  email?: string;
+  role?: UserRole;
+  branchId?: BranchId | null;
+  pin?: string;
+  password?: string;
+}
+
+interface StoreSettingsWorkspace {
+  storeProfile: StoreProfile;
+  branches: BranchInfo[];
+  branchSettings: Record<BranchId, BranchSettings>;
+  maxCustomAmount: number;
+  discountPresets: DiscountPreset[];
+  reviewFlags: AdminReviewFlag[];
+}
+
+const DEFAULT_BRANCH_SETTINGS: BranchSettings = {
+  receiptPaperSize: '58mm',
+  printerConnected: true,
+  scannerConnected: true,
+  receiptHeaderNote: '',
+  receiptFooterNote: 'Terima kasih telah berbelanja',
+};
 
 const INITIAL_REVIEW_FLAGS: AdminReviewFlag[] = [
   {
@@ -23,25 +96,75 @@ const INITIAL_REVIEW_FLAGS: AdminReviewFlag[] = [
     createdAt: '19 Nov 2026, 16:40',
     branchId: 'C2',
     category: 'transfer_shortage',
-    title: 'Selisih Terima Transfer TRF-20261119-04 (Kopi Kapal Api Special Mix)',
-    detail:
-      'C3 mengirim 4 RENCENG (10 PCS), namun C2 menerima 3 RENCENG (10 PCS) (selisih kurang 1 RENCENG (10 PCS)).',
+    title: 'Catatan Stok Cabang 2',
+    detail: 'Contoh catatan tinjauan admin operasional cabang.',
     actorName: 'Siti Rahmawati',
-    reference: 'TRF-20261119-04',
+    reference: 'REV-001',
     resolved: false,
   },
 ];
 
+function createDemoSettingsWorkspace(): StoreSettingsWorkspace {
+  return {
+    storeProfile: settingsService.getInitialStoreProfile(),
+    branches: settingsService.getInitialBranches(),
+    branchSettings: settingsService.getInitialBranchSettings(),
+    maxCustomAmount: settingsService.getInitialMaxCustomAmount(),
+    discountPresets: settingsService.getInitialDiscountPresets(),
+    reviewFlags: INITIAL_REVIEW_FLAGS,
+  };
+}
+
 export interface SettingsContextValue {
+  activeStoreId: string;
+  switchActiveStore: (storeId: string) => void;
+  getStoreProfileById: (storeId: string) => StoreProfile | undefined;
+  getStoreBranchInfo: (storeId: string, branchId: BranchId) => BranchInfo;
+
+  storeProfile: StoreProfile;
+  updateStoreProfile: (patch: Partial<StoreProfile>) => void;
+  branches: BranchInfo[];
+  activeBranches: BranchInfo[];
+  getBranchInfo: (branchId: BranchId) => BranchInfo;
+  addBranch: (
+    input: BranchInput
+  ) => { ok: boolean; error?: string; branch?: BranchInfo };
+  updateBranch: (
+    branchId: BranchId,
+    patch: Partial<BranchInput>
+  ) => { ok: boolean; error?: string };
+  deleteBranch: (branchId: BranchId) => { ok: boolean; error?: string };
+  registerNewStore: (
+    payload: RegisterNewStorePayload
+  ) => { ok: boolean; error?: string; user?: UserAccount; mainBranchId?: BranchId };
+
   users: UserAccount[];
+  allUsers: UserAccount[];
   branchSettings: Record<BranchId, BranchSettings>;
   maxCustomAmount: number;
   discountPresets: DiscountPreset[];
   reviewFlags: AdminReviewFlag[];
   addUser: (
-    input: CreateUserInput
+    input: CreateUserInput & { email?: string }
   ) => { ok: boolean; error?: string; user?: UserAccount };
+  updateUser: (
+    userId: string,
+    patch: UpdateUserInput
+  ) => { ok: boolean; error?: string };
+  deleteUser: (
+    userId: string,
+    currentActorId?: string
+  ) => { ok: boolean; error?: string };
   toggleUserActive: (userId: string) => { ok: boolean; error?: string };
+  changeUserPassword: (
+    userId: string,
+    currentPassword: string,
+    newPassword: string
+  ) => { ok: boolean; error?: string };
+  resetPasswordByIdentifier: (
+    identifier: string,
+    newPassword: string
+  ) => { ok: boolean; error?: string; user?: UserAccount };
   findActiveUserByPin: (
     pin: string,
     branchId?: BranchId,
@@ -69,28 +192,356 @@ export interface SettingsContextValue {
 const SettingsContext = createContext<SettingsContextValue | null>(null);
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
-  const [users, setUsers] = useState<UserAccount[]>(() =>
+  const [workspacesByStoreId, setWorkspacesByStoreId] = useState<
+    Record<string, StoreSettingsWorkspace>
+  >(() => ({
+    [DEMO_STORE_ID]: createDemoSettingsWorkspace(),
+  }));
+
+  const [activeStoreIdState, setActiveStoreIdState] = useState<string>(() =>
+    readActiveStoreStorage()
+  );
+
+  const [allUsers, setAllUsers] = useState<UserAccount[]>(() =>
     authService.getInitialUsers()
   );
-  const [branchSettings, setBranchSettings] = useState<
-    Record<BranchId, BranchSettings>
-  >(() => settingsService.getInitialBranchSettings());
-  const [maxCustomAmount, setMaxCustomAmount] = useState<number>(() =>
-    settingsService.getInitialMaxCustomAmount()
+
+  const activeStoreId = workspacesByStoreId[activeStoreIdState]
+    ? activeStoreIdState
+    : DEMO_STORE_ID;
+
+  const currentWorkspace =
+    workspacesByStoreId[activeStoreId] ?? workspacesByStoreId[DEMO_STORE_ID];
+
+  const {
+    storeProfile,
+    branches,
+    branchSettings,
+    maxCustomAmount,
+    discountPresets,
+    reviewFlags,
+  } = currentWorkspace;
+
+  const switchActiveStore = useCallback((storeId: string) => {
+    setActiveStoreIdState(storeId);
+    writeActiveStoreStorage(storeId);
+  }, []);
+
+  const getStoreProfileById = useCallback(
+    (storeId: string): StoreProfile | undefined =>
+      workspacesByStoreId[storeId]?.storeProfile,
+    [workspacesByStoreId]
   );
-  const [discountPresets, setDiscountPresets] = useState<DiscountPreset[]>(() =>
-    settingsService.getInitialDiscountPresets()
+
+  const getStoreBranchInfo = useCallback(
+    (storeId: string, branchId: BranchId): BranchInfo => {
+      const targetBranches =
+        workspacesByStoreId[storeId]?.branches ?? branches;
+      return getBranchById(branchId, targetBranches);
+    },
+    [workspacesByStoreId, branches]
   );
-  const [reviewFlags, setReviewFlags] =
-    useState<AdminReviewFlag[]>(INITIAL_REVIEW_FLAGS);
+
+  const updateCurrentWorkspace = useCallback(
+    (updater: (ws: StoreSettingsWorkspace) => StoreSettingsWorkspace) => {
+      setWorkspacesByStoreId((prev) => {
+        const current = prev[activeStoreId] ?? prev[DEMO_STORE_ID];
+        if (!current) return prev;
+        return {
+          ...prev,
+          [activeStoreId]: updater(current),
+        };
+      });
+    },
+    [activeStoreId]
+  );
+
+  const users = useMemo(
+    () => allUsers.filter((u) => u.storeId === activeStoreId),
+    [allUsers, activeStoreId]
+  );
+
+  const activeBranches = useMemo(
+    () => branches.filter((b) => b.isActive !== false),
+    [branches]
+  );
+
+  const getBranchInfo = useCallback(
+    (branchId: BranchId): BranchInfo => getBranchById(branchId, branches),
+    [branches]
+  );
+
+  const updateStoreProfile = useCallback(
+    (patch: Partial<StoreProfile>) => {
+      updateCurrentWorkspace((ws) => {
+        const next: StoreProfile = {
+          ...ws.storeProfile,
+          ...patch,
+          storeId: ws.storeProfile.storeId,
+        };
+        void settingsService.updateStoreProfile(next);
+        return { ...ws, storeProfile: next };
+      });
+    },
+    [updateCurrentWorkspace]
+  );
+
+  const addBranch = useCallback(
+    (input: BranchInput) => {
+      const cleanName = input.name.trim();
+      const cleanAddress = input.address.trim();
+      if (!cleanName || !cleanAddress) {
+        return { ok: false, error: 'Nama cabang dan alamat wajib diisi.' };
+      }
+
+      const nextIndex = branches.length + 1;
+      const rawCode = (input.code?.trim() || `C${nextIndex}`)
+        .toUpperCase()
+        .replace(/\s+/g, '-');
+      if (branches.some((b) => b.code.toUpperCase() === rawCode)) {
+        return {
+          ok: false,
+          error: `Kode cabang "${rawCode}" sudah digunakan di toko ini.`,
+        };
+      }
+
+      const created: BranchInfo = {
+        id: rawCode,
+        code: rawCode,
+        shortCode: rawCode,
+        name: cleanName,
+        address: cleanAddress,
+        phone: input.phone?.trim() || undefined,
+        isMainBranch: Boolean(input.isMainBranch),
+        isActive: input.isActive ?? true,
+      };
+
+      updateCurrentWorkspace((ws) => {
+        const normalized = created.isMainBranch
+          ? ws.branches.map((b) => ({ ...b, isMainBranch: false }))
+          : ws.branches;
+        return {
+          ...ws,
+          branches: [...normalized, created],
+          branchSettings: {
+            ...ws.branchSettings,
+            [created.id]: ws.branchSettings[created.id] ?? {
+              ...DEFAULT_BRANCH_SETTINGS,
+            },
+          },
+        };
+      });
+
+      return { ok: true, branch: created };
+    },
+    [branches, updateCurrentWorkspace]
+  );
+
+  const updateBranch = useCallback(
+    (branchId: BranchId, patch: Partial<BranchInput>) => {
+      const target = branches.find((b) => b.id === branchId);
+      if (!target) return { ok: false, error: 'Cabang tidak ditemukan.' };
+
+      if (patch.isActive === false && target.isActive) {
+        const otherActive = branches.some(
+          (b) => b.id !== branchId && b.isActive
+        );
+        if (!otherActive) {
+          return {
+            ok: false,
+            error: 'Minimal harus tersisa 1 cabang aktif.',
+          };
+        }
+      }
+
+      updateCurrentWorkspace((ws) => ({
+        ...ws,
+        branches: ws.branches.map((b) => {
+          if (b.id === branchId) {
+            const nextCode = patch.code?.trim()
+              ? patch.code.trim().toUpperCase()
+              : b.code;
+            return {
+              ...b,
+              code: nextCode,
+              shortCode: nextCode,
+              name: patch.name !== undefined ? patch.name.trim() : b.name,
+              address:
+                patch.address !== undefined ? patch.address.trim() : b.address,
+              phone: patch.phone !== undefined ? patch.phone.trim() : b.phone,
+              isMainBranch:
+                patch.isMainBranch !== undefined
+                  ? patch.isMainBranch
+                  : b.isMainBranch,
+              isActive:
+                patch.isActive !== undefined ? patch.isActive : b.isActive,
+            };
+          }
+          if (patch.isMainBranch) {
+            return { ...b, isMainBranch: false };
+          }
+          return b;
+        }),
+      }));
+
+      return { ok: true };
+    },
+    [branches, updateCurrentWorkspace]
+  );
+
+  const deleteBranch = useCallback(
+    (branchId: BranchId) => {
+      const target = branches.find((b) => b.id === branchId);
+      if (!target) return { ok: false, error: 'Cabang tidak ditemukan.' };
+
+      const remainingActive = branches.filter(
+        (b) => b.id !== branchId && b.isActive
+      );
+      if (remainingActive.length === 0) {
+        return {
+          ok: false,
+          error: 'Minimal harus tersisa 1 cabang aktif di toko Anda.',
+        };
+      }
+
+      updateCurrentWorkspace((ws) => {
+        const filtered = ws.branches.filter((b) => b.id !== branchId);
+        const normalized =
+          target.isMainBranch && filtered.length > 0
+            ? filtered.map((b, idx) =>
+                idx === 0 ? { ...b, isMainBranch: true } : b
+              )
+            : filtered;
+        return { ...ws, branches: normalized };
+      });
+
+      return { ok: true };
+    },
+    [branches, updateCurrentWorkspace]
+  );
+
+  const registerNewStore = useCallback(
+    (payload: RegisterNewStorePayload) => {
+      const cleanUsername = payload.username.trim().toLowerCase();
+      const cleanEmail = payload.email.trim().toLowerCase();
+      const cleanOwnerName = payload.ownerName.trim();
+      const cleanStoreName = payload.storeName.trim();
+
+      if (!cleanUsername || !cleanEmail || !cleanOwnerName || !cleanStoreName) {
+        return { ok: false, error: 'Lengkapi seluruh data pendaftaran wajib.' };
+      }
+
+      if (allUsers.some((u) => u.username.toLowerCase() === cleanUsername)) {
+        return {
+          ok: false,
+          error: `Username "${cleanUsername}" sudah digunakan.`,
+        };
+      }
+      if (allUsers.some((u) => u.email?.toLowerCase() === cleanEmail)) {
+        return {
+          ok: false,
+          error: `Email "${cleanEmail}" sudah terdaftar.`,
+        };
+      }
+
+      const validBranches = payload.branches.filter(
+        (b) => b.name.trim() && b.address.trim()
+      );
+      if (validBranches.length === 0) {
+        return {
+          ok: false,
+          error: 'Minimal 1 cabang toko wajib diisi nama dan alamatnya.',
+        };
+      }
+
+      const newStoreId = `store-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const usedCodes = new Set<string>();
+
+      const createdBranches: BranchInfo[] = validBranches.map((b, idx) => {
+        let code = (b.code?.trim() || `C${idx + 1}`)
+          .toUpperCase()
+          .replace(/\s+/g, '-');
+        if (usedCodes.has(code)) {
+          code = `C${idx + 1}`;
+        }
+        usedCodes.add(code);
+
+        return {
+          id: code,
+          code,
+          shortCode: code,
+          name: b.name.trim(),
+          address: b.address.trim(),
+          phone: b.phone?.trim() || undefined,
+          isMainBranch: idx === 0 ? true : Boolean(b.isMainBranch),
+          isActive: true,
+        };
+      });
+
+      const nextProfile: StoreProfile = {
+        storeId: newStoreId,
+        storeName: cleanStoreName,
+        logoUrl: payload.logoUrl || '',
+        ownerName: cleanOwnerName,
+        ownerEmail: payload.ownerEmail.trim().toLowerCase() || cleanEmail,
+        ownerPhone: payload.ownerPhone?.trim() || undefined,
+      };
+
+      const initialBranchSettings: Record<BranchId, BranchSettings> = {};
+      for (const br of createdBranches) {
+        initialBranchSettings[br.id] = { ...DEFAULT_BRANCH_SETTINGS };
+      }
+
+      const firstName = cleanOwnerName.split(/\s+/)[0] || cleanOwnerName;
+      const newOwnerAccount: UserAccount = {
+        id: `usr-owner-${Date.now()}`,
+        storeId: newStoreId,
+        username: cleanUsername,
+        email: cleanEmail,
+        password: payload.password,
+        name: firstName,
+        fullName: cleanOwnerName,
+        role: 'admin',
+        branchId: null,
+        pin: '123456',
+        demoLabel: `Owner ${cleanStoreName}`,
+        isActive: true,
+      };
+
+      setWorkspacesByStoreId((prev) => ({
+        ...prev,
+        [newStoreId]: {
+          storeProfile: nextProfile,
+          branches: createdBranches,
+          branchSettings: initialBranchSettings,
+          maxCustomAmount: 50_000,
+          discountPresets: [],
+          reviewFlags: [],
+        },
+      }));
+      setAllUsers((prev) => [...prev, newOwnerAccount]);
+      setActiveStoreIdState(newStoreId);
+      writeActiveStoreStorage(newStoreId);
+
+      return {
+        ok: true,
+        user: newOwnerAccount,
+        mainBranchId: createdBranches[0].id,
+      };
+    },
+    [allUsers]
+  );
 
   const addUser = useCallback(
-    (input: CreateUserInput) => {
+    (input: CreateUserInput & { email?: string }) => {
       const cleanFullName = input.fullName.trim();
       const cleanUsername = input.username.trim().toLowerCase();
+      const cleanEmail = input.email?.trim().toLowerCase() || undefined;
       const cleanPin = input.pin.replace(/\D/g, '');
       const assignedBranch: BranchId | null =
-        input.role === 'admin' ? null : input.branchId ?? 'C1';
+        input.role === 'admin'
+          ? null
+          : input.branchId ?? activeBranches[0]?.id ?? 'C1';
 
       if (!cleanFullName || !cleanUsername) {
         return { ok: false, error: 'Nama lengkap dan username wajib diisi.' };
@@ -104,10 +555,19 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           error: 'PIN harus terdiri dari 4 sampai 6 digit angka.',
         };
       }
-      if (users.some((u) => u.username.toLowerCase() === cleanUsername)) {
+      if (allUsers.some((u) => u.username.toLowerCase() === cleanUsername)) {
         return {
           ok: false,
           error: `Username "${cleanUsername}" sudah digunakan.`,
+        };
+      }
+      if (
+        cleanEmail &&
+        allUsers.some((u) => u.email?.toLowerCase() === cleanEmail)
+      ) {
+        return {
+          ok: false,
+          error: `Email "${cleanEmail}" sudah terdaftar.`,
         };
       }
 
@@ -119,7 +579,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
       if (pinCollision) {
         const scopeLabel = assignedBranch
-          ? getBranchById(assignedBranch).name
+          ? getBranchById(assignedBranch, branches).name
           : 'semua cabang';
         return {
           ok: false,
@@ -132,16 +592,16 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         input.role === 'admin'
           ? 'Admin Pusat'
           : `Kasir ${
-              assignedBranch === 'C1'
-                ? 'Cabang 1'
-                : assignedBranch === 'C2'
-                ? 'Cabang 2'
-                : 'Cabang 3'
+              assignedBranch
+                ? getBranchById(assignedBranch, branches).code
+                : ''
             }`;
 
       const created: UserAccount = {
         id: `usr-${Date.now()}`,
+        storeId: activeStoreId,
         username: cleanUsername,
+        email: cleanEmail,
         password: input.password,
         name: firstName,
         fullName: cleanFullName,
@@ -152,9 +612,119 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         isActive: true,
       };
 
-      void authService.createUser(input, users);
-      setUsers((prev) => [...prev, created]);
+      void authService.createUser({ ...input, storeId: activeStoreId }, users);
+      setAllUsers((prev) => [...prev, created]);
       return { ok: true, user: created };
+    },
+    [allUsers, users, activeStoreId, activeBranches, branches]
+  );
+
+  const updateUser = useCallback(
+    (userId: string, patch: UpdateUserInput) => {
+      const target = users.find((u) => u.id === userId);
+      if (!target) return { ok: false, error: 'Pengguna tidak ditemukan.' };
+
+      const nextRole = patch.role ?? target.role;
+      const nextBranchId =
+        nextRole === 'admin'
+          ? null
+          : patch.branchId !== undefined
+          ? patch.branchId
+          : target.branchId ?? activeBranches[0]?.id ?? 'C1';
+
+      if (target.role === 'admin' && target.isActive && nextRole !== 'admin') {
+        const otherAdmin = users.some(
+          (u) => u.id !== userId && u.role === 'admin' && u.isActive
+        );
+        if (!otherAdmin) {
+          return {
+            ok: false,
+            error: 'Admin aktif terakhir tidak dapat diubah menjadi Kasir.',
+          };
+        }
+      }
+
+      const nextPin =
+        patch.pin !== undefined ? patch.pin.replace(/\D/g, '') : target.pin;
+      if (nextPin.length < 4 || nextPin.length > 6) {
+        return { ok: false, error: 'PIN harus terdiri dari 4 sampai 6 digit.' };
+      }
+
+      const pinCollision = users.find((u) => {
+        if (u.id === userId || u.pin !== nextPin) return false;
+        if (nextRole === 'admin' || u.role === 'admin') return true;
+        return u.branchId === nextBranchId;
+      });
+      if (pinCollision) {
+        return {
+          ok: false,
+          error: `PIN ${nextPin} sudah digunakan oleh ${pinCollision.fullName}.`,
+        };
+      }
+
+      if (
+        patch.password !== undefined &&
+        patch.password.length > 0 &&
+        patch.password.length < 4
+      ) {
+        return { ok: false, error: 'Password baru minimal 4 karakter.' };
+      }
+
+      const nextFullName =
+        patch.fullName !== undefined
+          ? patch.fullName.trim() || target.fullName
+          : target.fullName;
+
+      setAllUsers((prev) =>
+        prev.map((u) =>
+          u.id === userId
+            ? {
+                ...u,
+                fullName: nextFullName,
+                name: nextFullName.split(/\s+/)[0] || nextFullName,
+                email:
+                  patch.email !== undefined
+                    ? patch.email.trim().toLowerCase() || undefined
+                    : u.email,
+                role: nextRole,
+                branchId: nextBranchId,
+                pin: nextPin,
+                password:
+                  patch.password && patch.password.length >= 4
+                    ? patch.password
+                    : u.password,
+              }
+            : u
+        )
+      );
+      return { ok: true };
+    },
+    [users, activeBranches]
+  );
+
+  const deleteUser = useCallback(
+    (userId: string, currentActorId?: string) => {
+      const target = users.find((u) => u.id === userId);
+      if (!target) return { ok: false, error: 'Pengguna tidak ditemukan.' };
+      if (currentActorId && userId === currentActorId) {
+        return {
+          ok: false,
+          error: 'Anda tidak dapat menghapus akun yang sedang digunakan.',
+        };
+      }
+      if (target.role === 'admin' && target.isActive) {
+        const otherActiveAdmin = users.some(
+          (u) => u.id !== userId && u.role === 'admin' && u.isActive
+        );
+        if (!otherActiveAdmin) {
+          return {
+            ok: false,
+            error: 'Admin aktif terakhir tidak dapat dihapus.',
+          };
+        }
+      }
+      setAllUsers((prev) => prev.filter((u) => u.id !== userId));
+      return { ok: true };
     },
     [users]
   );
@@ -177,12 +747,59 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       }
 
       void authService.toggleUserActive(userId, users);
-      setUsers((prev) =>
+      setAllUsers((prev) =>
         prev.map((u) => (u.id === userId ? { ...u, isActive: !u.isActive } : u))
       );
       return { ok: true };
     },
     [users]
+  );
+
+  const changeUserPassword = useCallback(
+    (userId: string, currentPassword: string, newPassword: string) => {
+      const target = allUsers.find((u) => u.id === userId);
+      if (!target) return { ok: false, error: 'Akun tidak ditemukan.' };
+      if (target.password !== currentPassword) {
+        return { ok: false, error: 'Password saat ini tidak sesuai.' };
+      }
+      if (newPassword.length < 6) {
+        return { ok: false, error: 'Password baru minimal 6 karakter.' };
+      }
+      setAllUsers((prev) =>
+        prev.map((u) =>
+          u.id === userId ? { ...u, password: newPassword } : u
+        )
+      );
+      return { ok: true };
+    },
+    [allUsers]
+  );
+
+  const resetPasswordByIdentifier = useCallback(
+    (identifier: string, newPassword: string) => {
+      const cleaned = identifier.trim().toLowerCase();
+      const target = allUsers.find(
+        (u) =>
+          u.username.toLowerCase() === cleaned ||
+          u.email?.toLowerCase() === cleaned
+      );
+      if (!target) {
+        return {
+          ok: false,
+          error: 'Username atau email tidak ditemukan di sistem.',
+        };
+      }
+      if (newPassword.length < 6) {
+        return { ok: false, error: 'Password baru minimal 6 karakter.' };
+      }
+      setAllUsers((prev) =>
+        prev.map((u) =>
+          u.id === target.id ? { ...u, password: newPassword } : u
+        )
+      );
+      return { ok: true, user: target };
+    },
+    [allUsers]
   );
 
   const findActiveUserByPin = useCallback(
@@ -218,30 +835,48 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const updateBranchPaperSize = useCallback(
     (branchId: BranchId, receiptPaperSize: ReceiptPaperSize) => {
       void settingsService.updateBranchSettings(branchId, { receiptPaperSize });
-      setBranchSettings((prev) => ({
-        ...prev,
-        [branchId]: { ...prev[branchId], receiptPaperSize },
+      updateCurrentWorkspace((ws) => ({
+        ...ws,
+        branchSettings: {
+          ...ws.branchSettings,
+          [branchId]: {
+            ...(ws.branchSettings[branchId] ?? DEFAULT_BRANCH_SETTINGS),
+            receiptPaperSize,
+          },
+        },
       }));
     },
-    []
+    [updateCurrentWorkspace]
   );
 
   const updateBranchDeviceSettings = useCallback(
     (branchId: BranchId, patch: Partial<BranchSettings>) => {
       void settingsService.updateBranchSettings(branchId, patch);
-      setBranchSettings((prev) => ({
-        ...prev,
-        [branchId]: { ...prev[branchId], ...patch },
+      updateCurrentWorkspace((ws) => ({
+        ...ws,
+        branchSettings: {
+          ...ws.branchSettings,
+          [branchId]: {
+            ...(ws.branchSettings[branchId] ?? DEFAULT_BRANCH_SETTINGS),
+            ...patch,
+          },
+        },
       }));
     },
-    []
+    [updateCurrentWorkspace]
   );
 
-  const updateMaxCustomAmount = useCallback((amount: number) => {
-    const nextAmount = Math.max(0, Math.round(amount));
-    void settingsService.updateMaxCustomAmount(nextAmount);
-    setMaxCustomAmount(nextAmount);
-  }, []);
+  const updateMaxCustomAmount = useCallback(
+    (amount: number) => {
+      const nextAmount = Math.max(0, Math.round(amount));
+      void settingsService.updateMaxCustomAmount(nextAmount);
+      updateCurrentWorkspace((ws) => ({
+        ...ws,
+        maxCustomAmount: nextAmount,
+      }));
+    },
+    [updateCurrentWorkspace]
+  );
 
   const addDiscountPreset = useCallback(
     (preset: Omit<DiscountPreset, 'id' | 'isActive'>) => {
@@ -250,20 +885,35 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         id: `disc-${Date.now()}`,
         isActive: true,
       };
-      setDiscountPresets((prev) => [...prev, created]);
+      updateCurrentWorkspace((ws) => ({
+        ...ws,
+        discountPresets: [...ws.discountPresets, created],
+      }));
     },
-    []
+    [updateCurrentWorkspace]
   );
 
-  const toggleDiscountPreset = useCallback((presetId: string) => {
-    setDiscountPresets((prev) =>
-      prev.map((d) => (d.id === presetId ? { ...d, isActive: !d.isActive } : d))
-    );
-  }, []);
+  const toggleDiscountPreset = useCallback(
+    (presetId: string) => {
+      updateCurrentWorkspace((ws) => ({
+        ...ws,
+        discountPresets: ws.discountPresets.map((d) =>
+          d.id === presetId ? { ...d, isActive: !d.isActive } : d
+        ),
+      }));
+    },
+    [updateCurrentWorkspace]
+  );
 
-  const deleteDiscountPreset = useCallback((presetId: string) => {
-    setDiscountPresets((prev) => prev.filter((d) => d.id !== presetId));
-  }, []);
+  const deleteDiscountPreset = useCallback(
+    (presetId: string) => {
+      updateCurrentWorkspace((ws) => ({
+        ...ws,
+        discountPresets: ws.discountPresets.filter((d) => d.id !== presetId),
+      }));
+    },
+    [updateCurrentWorkspace]
+  );
 
   const addReviewFlag = useCallback(
     (flag: Omit<AdminReviewFlag, 'id' | 'createdAt' | 'resolved'>) => {
@@ -273,32 +923,65 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         createdAt: formatCurrentTimestamp(),
         resolved: false,
       };
-      setReviewFlags((prev) => [next, ...prev]);
+      updateCurrentWorkspace((ws) => ({
+        ...ws,
+        reviewFlags: [next, ...ws.reviewFlags],
+      }));
     },
-    []
+    [updateCurrentWorkspace]
   );
 
-  const appendReviewFlags = useCallback((flags: AdminReviewFlag[]) => {
-    if (flags.length === 0) return;
-    setReviewFlags((prev) => [...flags, ...prev]);
-  }, []);
+  const appendReviewFlags = useCallback(
+    (flags: AdminReviewFlag[]) => {
+      if (flags.length === 0) return;
+      updateCurrentWorkspace((ws) => ({
+        ...ws,
+        reviewFlags: [...flags, ...ws.reviewFlags],
+      }));
+    },
+    [updateCurrentWorkspace]
+  );
 
-  const resolveReviewFlag = useCallback((flagId: string) => {
-    setReviewFlags((prev) =>
-      prev.map((f) => (f.id === flagId ? { ...f, resolved: true } : f))
-    );
-  }, []);
+  const resolveReviewFlag = useCallback(
+    (flagId: string) => {
+      updateCurrentWorkspace((ws) => ({
+        ...ws,
+        reviewFlags: ws.reviewFlags.map((f) =>
+          f.id === flagId ? { ...f, resolved: true } : f
+        ),
+      }));
+    },
+    [updateCurrentWorkspace]
+  );
 
   return (
     <SettingsContext.Provider
       value={{
+        activeStoreId,
+        switchActiveStore,
+        getStoreProfileById,
+        getStoreBranchInfo,
+        storeProfile,
+        updateStoreProfile,
+        branches,
+        activeBranches,
+        getBranchInfo,
+        addBranch,
+        updateBranch,
+        deleteBranch,
+        registerNewStore,
         users,
+        allUsers,
         branchSettings,
         maxCustomAmount,
         discountPresets,
         reviewFlags,
         addUser,
+        updateUser,
+        deleteUser,
         toggleUserActive,
+        changeUserPassword,
+        resetPasswordByIdentifier,
         findActiveUserByPin,
         updateBranchPaperSize,
         updateBranchDeviceSettings,

@@ -7,6 +7,8 @@ import {
   ClipboardList,
   Package,
   Settings,
+  Store,
+  UserCog,
   Users,
 } from 'lucide-react';
 import { Outlet } from 'react-router-dom';
@@ -16,9 +18,8 @@ import {
 } from '@/src/components/store-management/layout/StoreManagementSidebar';
 import { StoreManagementTopBar } from '@/src/components/top-bar/StoreManagementTopBar';
 import { useCatalog } from '@/src/context/CatalogContext';
-import { useInventory } from '@/src/context/InventoryContext';
+import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import { BRANCHES } from '@/src/data/accounts';
 import type { UserAccount } from '@/src/types/auth';
 
 interface StoreManagementPageProps {
@@ -37,7 +38,7 @@ export function StoreManagementPage({
   onLogout,
 }: StoreManagementPageProps) {
   const { products } = useCatalog();
-  const { stockTransfers } = useInventory();
+  const { activeBranches } = useSettings();
   const { openConfirmDialog } = useUiFeedback();
 
   const handleLogoutClick = () => {
@@ -54,19 +55,14 @@ export function StoreManagementPage({
   const lowStockCount = useMemo(() => {
     let count = 0;
     for (const prod of products) {
-      for (const b of BRANCHES) {
+      for (const b of activeBranches) {
         if ((prod.stockByBranch[b.id] ?? 0) <= prod.minStockBase) {
           count += 1;
         }
       }
     }
     return count;
-  }, [products]);
-
-  const pendingTransferCount = useMemo(
-    () => stockTransfers.filter((t) => t.status === 'IN_TRANSIT').length,
-    [stockTransfers]
-  );
+  }, [products, activeBranches]);
 
   const navItems: StoreManagementNavItem[] = [
     {
@@ -99,7 +95,6 @@ export function StoreManagementPage({
       to: '/admin/transfers',
       label: 'Transfer Antar-Cabang',
       icon: ArrowLeftRight,
-      badge: pendingTransferCount > 0 ? pendingTransferCount : undefined,
     },
     {
       id: 'suppliers',
@@ -116,8 +111,22 @@ export function StoreManagementPage({
     {
       id: 'settings',
       to: '/admin/settings',
-      label: 'Pengaturan & Pengguna',
+      label: 'Pengaturan',
       icon: Settings,
+      children: [
+        {
+          id: 'settings-store',
+          to: '/admin/settings/store',
+          label: 'Toko & Pemilik',
+          icon: Store,
+        },
+        {
+          id: 'settings-users',
+          to: '/admin/settings/users',
+          label: 'Pengguna & Akun',
+          icon: UserCog,
+        },
+      ],
     },
   ];
 

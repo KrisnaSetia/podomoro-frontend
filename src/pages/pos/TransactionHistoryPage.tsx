@@ -5,7 +5,7 @@ import {
   TransactionHistoryList,
   type HistoryDateFilterMode,
 } from '@/src/components/pos/TransactionHistoryList';
-import { getBranchById } from '@/src/data/accounts';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { BranchId, UserAccount } from '@/src/types/auth';
 import type { Transaction } from '@/src/types/pos';
 import {
@@ -38,7 +38,8 @@ export function TransactionHistoryPage({
   onEditAddItems,
   onConfirmReturnVoid,
 }: TransactionHistoryPageProps) {
-  const activeBranch = getBranchById(activeBranchId);
+  const { getBranchInfo } = useSettings();
+  const activeBranch = getBranchInfo(activeBranchId);
 
   const [dateFilterMode, setDateFilterMode] =
     useState<HistoryDateFilterMode>('today');

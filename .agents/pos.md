@@ -11,7 +11,7 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Kasir / POS** p
 - `src/pages/pos/TransactionHistoryPage.tsx` — Halaman riwayat transaksi cabang aktif (`/pos/history`), cetak ulang struk, revisi tambah barang, dan retur/void.
 
 ### Top Bar (`src/components/top-bar/`)
-- `src/components/top-bar/PosTopBar.tsx` — Navigasi Menu Utama (`/`) / Kembali ke Kasir (`/pos`), dropdown ganti cabang (`C1`/`C2`/`C3`), toggle Online/Offline, tombol Transfer Stok (dengan badge jumlah `IN_TRANSIT`), tombol Riwayat Transaksi (`/pos/history`), pengaturan perangkat (indikator status printer), info akun, dan tombol keluar.
+- `src/components/top-bar/PosTopBar.tsx` — Navigasi Menu Utama (`/`) / Kembali ke Kasir (`/pos`), dropdown ganti cabang (`C1`/`C2`/`C3`), toggle Online/Offline, tombol Riwayat Transaksi (`/pos/history`), pengaturan perangkat (indikator status printer), info akun, dan tombol keluar. *(Tidak ada lagi tombol Transfer Stok manual; transfer dipicu otomatis dari permintaan barang saat stok cabang kurang di `UnitPriceModal`.)*
 
 ### Komponen UI (`src/components/pos/`)
 - **Keranjang Belanja**:
@@ -30,11 +30,10 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Kasir / POS** p
   - `TransactionDetailPanel.tsx` — Rincian nota terpilih dan 3 aksi (*Cetak Struk*, *Tambah Barang*, *Retur / Void*).
 
 ### Modal POS (`src/components/modal/pos/`)
-- `UnitPriceModal.tsx` — Pilih varian, satuan bertingkat jual aktif, timbangan curah (`isBulk`), input Harga Nego (total sesuai qty), serta mode edit (`Update Barang`) untuk item yang sudah ada di keranjang.
+- `UnitPriceModal.tsx` — Pilih varian, satuan bertingkat jual aktif, timbangan curah (`isBulk`), input Harga Nego (total sesuai qty), mode edit (`Update Barang`), serta section **"Stok Cabang Lain Tersedia"** + form **"Minta Barang"** saat stok cabang aktif kurang (khusus mode Online).
 - `DiscountModal.tsx` — Pilih preset diskon aktif atau input diskon manual (Nominal `Rp` / Persen `%`).
 - `PaymentModal.tsx` — Metode bayar **Tunai** (smart cash suggestions & kalkulator kembalian) dan **Transfer / QRIS** (nomor referensi wajib), plus verifikasi **PIN**. *(Tanpa Tempo / DP / Piutang).*
 - `CustomerModal.tsx` — Pilih pelanggan terdaftar atau tambah pelanggan baru cepat dari POS.
-- `PosTransferModal.tsx` — Kirim stok ke cabang lain & terima transfer masuk (`IN_TRANSIT`) beserta deteksi selisih fisik.
 - `PosDeviceSettingsModal.tsx` — Simulasi koneksi printer thermal, pilih ukuran kertas (`58mm` / `80mm`), tes cetak, dan tes scan barcode.
 - `ReceiptModal.tsx` — Pratinjau & cetak struk (`58mm` / `80mm`) dengan banner *SALINAN CETAK ULANG* atau *REVISI KE-N* (mempertahankan kelas CSS `receipt-modal-overlay` & `receipt-modal-card`).
 - `ReturnVoidModal.tsx` — Pilih item retur/void, alasan, status layak jual kembali vs rusak, dan otorisasi **PIN**.
@@ -58,7 +57,8 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Kasir / POS** p
    - **Offline**: Tetap diizinkan dengan peringatan, lalu otomatis dicatat ke `reviewFlags` (*Daftar Tinjauan Admin*) dan antrean sinkronisasi offline.
 7. **Ganti Cabang & Logout**: Jika keranjang masih berisi item atau sedang revisi nota, wajib memunculkan `openConfirmDialog` sebelum mengosongkan keranjang.
 8. **Revisi Nota (*Tambah Barang*)**: Item dari nota sebelumnya dikunci (`locked: true`); kasir hanya menambah item baru dan membayar selisihnya.
-9. **Retur / Void & Transfer**:
-   - Wajib verifikasi **PIN** pengguna aktif (`findActiveUserByPin`).
-   - Pada Retur/Void, hanya barang **Layak Jual Kembali** yang stoknya dikembalikan ke cabang; barang **Rusak / Tidak Layak** tidak mengembalikan stok.
-   - Pada Terima Transfer, jika jumlah fisik yang diterima kurang dari `qty` kirim, sistem mencatat selisih (`receivedQty < qty`) dan membuat flag peringatan Admin.
+9. **Transfer Otomatis Berbasis Kebutuhan POS & Retur/Void**:
+   - Wajib verifikasi **PIN** pengguna aktif (`findActiveUserByPin`) saat pembayaran maupun Retur/Void.
+   - Saat stok cabang aktif kurang di mode **Online**, kasir dapat memilih cabang lain yang stoknya cukup di `UnitPriceModal` dan menekan **"Minta Barang"**. Item masuk keranjang dengan badge transfer (`CartItem.transferRequest`).
+   - Saat checkout berhasil (`completeSale`), sistem otomatis memotong stok cabang asal (`transfer_keluar`), menambah stok cabang aktif (`transfer_masuk`), memotong penjualan (`penjualan`), dan mencatat `StockTransfer` berstatus **`BERHASIL`** terhubung ke `transactionId` & `receiptNumber`.
+   - Pada Retur/Void (`processReturnVoid`), hanya barang **Layak Jual Kembali** yang stoknya dikembalikan — dan selalu dikembalikan ke **cabang aktif (cabang penerima)**, tidak ke cabang asal; catatan `StockTransfer` terkait otomatis berubah status dari `'BERHASIL'` menjadi **`'REFUND'`**.

@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, Sparkles } from 'lucide-react';
-import { BRANCHES } from '@/src/data/accounts';
+import { SelectDropdown } from '@/src/components/SelectDropdown';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { BranchId } from '@/src/types/auth';
 import type {
   MarginWarningItem,
@@ -75,6 +76,7 @@ export function StockReceiveForm({
   onSaveAdjustedPrices,
   onDismissPriceEditor,
 }: StockReceiveFormProps) {
+  const { activeBranches } = useSettings();
   const isPending = rcvProduct.costStatus === 'pending';
 
   return (
@@ -103,70 +105,74 @@ export function StockReceiveForm({
             <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
               Cabang Penerima
             </label>
-            <select
+            <SelectDropdown<BranchId>
               value={rcvBranchId}
-              onChange={(e) => onBranchChange(e.target.value as BranchId)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
-            >
-              {BRANCHES.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+              onChange={(nextBranch) => onBranchChange(nextBranch)}
+              ariaLabel="Pilih cabang penerima"
+              variant="surface"
+              size="md"
+              options={activeBranches.map((b) => ({
+                value: b.id,
+                label: b.name,
+              }))}
+              className="w-full"
+            />
           </div>
 
           <div>
             <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
               Supplier Pengirim
             </label>
-            <select
+            <SelectDropdown<string>
               value={rcvSupplierId}
-              onChange={(e) => onSupplierChange(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
-            >
-              {supplierCompanies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+              onChange={(nextSupId) => onSupplierChange(nextSupId)}
+              ariaLabel="Pilih supplier pengirim"
+              variant="surface"
+              size="md"
+              align="right"
+              options={supplierCompanies.map((c) => ({
+                value: c.id,
+                label: c.name,
+              }))}
+              className="w-full"
+            />
           </div>
 
           <div>
             <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
               Pilih Barang
             </label>
-            <select
+            <SelectDropdown<string>
               value={rcvProduct.id}
-              onChange={(e) => onProductChange(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
-            >
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                  {p.costStatus === 'pending' ? ' (Modal Belum Diatur)' : ''}
-                </option>
-              ))}
-            </select>
+              onChange={(nextProdId) => onProductChange(nextProdId)}
+              ariaLabel="Pilih barang diterima"
+              variant="surface"
+              size="md"
+              options={products.map((p) => ({
+                value: p.id,
+                label: `${p.name}${p.costStatus === 'pending' ? ' (Modal Belum Diatur)' : ''}`,
+              }))}
+              className="w-full"
+            />
           </div>
 
           <div>
             <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
               Satuan Terima
             </label>
-            <select
+            <SelectDropdown<string>
               value={rcvUnit.id}
-              onChange={(e) => onUnitChange(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
-            >
-              {receiveUnits.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.label}
-                  {u.baseReferenceLabel ? ` (${u.baseReferenceLabel})` : ''}
-                </option>
-              ))}
-            </select>
+              onChange={(nextUnitId) => onUnitChange(nextUnitId)}
+              ariaLabel="Pilih satuan terima"
+              variant="surface"
+              size="md"
+              align="right"
+              options={receiveUnits.map((u) => ({
+                value: u.id,
+                label: `${u.label}${u.baseReferenceLabel ? ` (${u.baseReferenceLabel})` : ''}`,
+              }))}
+              className="w-full"
+            />
           </div>
 
           <div>

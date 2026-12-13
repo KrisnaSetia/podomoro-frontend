@@ -1,4 +1,5 @@
 import type { FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 interface LoginFormProps {
@@ -29,7 +30,7 @@ export function LoginForm({
           htmlFor="login-username"
           className="block text-sm font-medium text-[#435B4D] mb-1.5"
         >
-          Username
+          Username atau Email
         </label>
         <input
           id="login-username"
@@ -37,18 +38,26 @@ export function LoginForm({
           autoComplete="username"
           value={username}
           onChange={(e) => onUsernameChange(e.target.value)}
-          placeholder="Masukkan username"
+          placeholder="Masukkan username atau email"
           className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] placeholder:text-[#6F866C]/70 text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57] transition-colors"
         />
       </div>
 
       <div>
-        <label
-          htmlFor="login-password"
-          className="block text-sm font-medium text-[#435B4D] mb-1.5"
-        >
-          Password
-        </label>
+        <div className="flex items-center justify-between gap-2 mb-1.5">
+          <label
+            htmlFor="login-password"
+            className="block text-sm font-medium text-[#435B4D]"
+          >
+            Password
+          </label>
+          <Link
+            to="/forgot-password"
+            className="text-xs font-semibold text-[#506F57] hover:text-[#1C342C] hover:underline transition-colors"
+          >
+            Lupa Password?
+          </Link>
+        </div>
         <div className="relative">
           <input
             id="login-password"

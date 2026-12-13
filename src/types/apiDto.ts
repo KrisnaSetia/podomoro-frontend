@@ -100,6 +100,27 @@ export interface TransactionItemDto {
   subtotal: number; // DECIMAL(15,2)
   is_custom: boolean;
   is_negotiated: boolean;
+  transfer_from_branch_id?: BranchId | null;
+  transfer_requested_base_units?: number;
+}
+
+export type StockTransferStatusDto = 'BERHASIL' | 'REFUND';
+
+export interface StockTransferDto {
+  id: string;
+  transfer_code: string;
+  transaction_id: string;
+  invoice_number: string;
+  from_branch_id: BranchId;
+  to_branch_id: BranchId;
+  product_id: string;
+  unit_id?: string | null;
+  unit_label: string;
+  qty: number;
+  total_base_units: number; // DECIMAL(15,4)
+  status: StockTransferStatusDto;
+  requested_by: string;
+  created_at: string; // ISO-8601
 }
 
 export type TransactionPaymentMethodDto = 'cash' | 'transfer' | 'qris';

@@ -6,8 +6,9 @@ import {
   ImagePlus,
   Package,
 } from 'lucide-react';
-import { ModalShell } from '@/src/components/ModalShell';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
+import { SelectDropdown } from '@/src/components/SelectDropdown';
+import { SlideOverDrawer } from '@/src/components/SlideOverDrawer';
 import { hasDistributorPrefix } from '@/src/components/modal/store-management/CategoryManagerModal';
 import { ProductUnitTierEditor } from '@/src/components/store-management/products/ProductUnitTierEditor';
 import { ProductVariantEditor } from '@/src/components/store-management/products/ProductVariantEditor';
@@ -30,8 +31,8 @@ import {
 import { useCatalog } from '@/src/context/CatalogContext';
 import { useInventory } from '@/src/context/InventoryContext';
 import { usePartners } from '@/src/context/PartnerContext';
+import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import { BRANCHES } from '@/src/data/accounts';
 import type { BranchId } from '@/src/types/auth';
 import type {
   PackagingPreset,
@@ -101,12 +102,18 @@ export function ProductFormModal({
   const { categories, addCategory, addProduct, updateProduct } = useCatalog();
   const { recordInitialStockSaldoAwal } = useInventory();
   const { supplierCompanies } = usePartners();
+  const { activeBranches } = useSettings();
   const { showToast } = useUiFeedback();
 
-  const defaultSupplierId = supplierCompanies[0]?.id ?? 'sup-indofood';
+  const defaultSupplierId = supplierCompanies[0]?.id ?? 'sup-umum';
   const initial = useMemo(
     () =>
-      buildInitial4SectionState(editingProduct, categories, defaultSupplierId),
+      buildInitial4SectionState(
+        editingProduct,
+        categories,
+        defaultSupplierId,
+        activeBranches
+      ),
     // Only recompute when switching which product is being edited
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [editingProduct]
@@ -164,9 +171,37 @@ export function ProductFormModal({
     );
   };
 
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
+
   const handleImageFileUpload = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (!ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
+      showToast(
+        'error',
+        'Format foto tidak didukung. Gunakan file JPG, PNG, atau WEBP.',
+        'Format Foto Ditolak'
+      );
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > MAX_PRODUCT_IMAGE_BYTES) {
+      showToast(
+        'error',
+        'Ukuran foto melebihi batas maksimal 200 KB. Pilih foto yang lebih ringan.',
+        'Ukuran Foto Terlalu Besar'
+      );
+      e.target.value = '';
+      return;
+    }
+
     void compressImageToDataUrl(file)
       .then((dataUrl) => {
         if (dataUrl) setImageUrl(dataUrl);
@@ -412,14 +447,17 @@ export function ProductFormModal({
         : builtUnits.find((u) => u.barcode && u.price > 0)?.barcode ||
           builtUnits.find((u) => u.barcode)?.barcode) ?? '';
 
-    const stockByBranch: Record<BranchId, number> =
-      hasInitialStock || Boolean(editingProduct)
-        ? {
-            C1: computeBranchInitialStockBase('C1', branchUnitStocks, childRows),
-            C2: computeBranchInitialStockBase('C2', branchUnitStocks, childRows),
-            C3: computeBranchInitialStockBase('C3', branchUnitStocks, childRows),
-          }
-        : { C1: 0, C2: 0, C3: 0 };
+    const stockByBranch: Record<BranchId, number> = {};
+    for (const branch of activeBranches) {
+      stockByBranch[branch.id] =
+        hasInitialStock || Boolean(editingProduct)
+          ? computeBranchInitialStockBase(
+              branch.id,
+              branchUnitStocks,
+              childRows
+            )
+          : 0;
+    }
 
     const defaultMinStock = isBulk
       ? 5000
@@ -490,10 +528,11 @@ export function ProductFormModal({
   }, [hasGeneratedUnits, hasInitialStock, editingProduct, childRows, section2]);
 
   return (
-    <ModalShell
+    <SlideOverDrawer
       title={editingProduct ? 'Edit Data Barang' : 'Tambah Barang Baru'}
+      subtitle="Atur identitas, satuan bertingkat, harga modal/jual, dan varian produk"
       icon={<Package className="h-5 w-5" aria-hidden="true" />}
-      maxWidthClassName="max-w-[920px]"
+      size="xl"
       bodyClassName="space-y-5"
       onClose={onClose}
       footer={
@@ -536,7 +575,7 @@ export function ProductFormModal({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               onChange={handleImageFileUpload}
               className="hidden"
             />
@@ -559,6 +598,9 @@ export function ProductFormModal({
                 </button>
               )}
             </div>
+            <p className="text-[11px] font-medium text-[#6F866C] leading-snug">
+              Format: JPG, PNG, WEBP • Maks. 200 KB
+            </p>
           </div>
 
           <div className="space-y-3">
@@ -581,26 +623,23 @@ export function ProductFormModal({
                   Kategori
                 </label>
                 <div className="flex items-center gap-1.5">
-                  <select
+                  <SelectDropdown<ProductCategory>
                     value={category}
-                    onChange={(e) =>
-                      setCategory(e.target.value as ProductCategory)
-                    }
-                    className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C]"
-                  >
-                    {categories.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(nextCat) => setCategory(nextCat)}
+                    ariaLabel="Pilih kategori barang"
+                    variant="surface"
+                    size="md"
+                    options={categories.map((c) => ({ value: c, label: c }))}
+                    className="flex-1 min-w-0"
+                    menuClassName="w-full min-w-[200px]"
+                  />
                   <button
                     type="button"
                     onClick={() => {
                       setShowQuickCategory((prev) => !prev);
                       setQuickCategoryError('');
                     }}
-                    className={`min-h-[42px] px-3 rounded-xl border text-xs font-bold whitespace-nowrap cursor-pointer transition-colors shrink-0 ${
+                    className={`min-h-[40px] px-3 rounded-xl border text-xs font-bold whitespace-nowrap cursor-pointer transition-colors shrink-0 ${
                       showQuickCategory
                         ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
                         : 'border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C]'
@@ -658,35 +697,21 @@ export function ProductFormModal({
                 <label className="block text-xs font-bold text-[#435B4D] mb-1">
                   Supplier Utama
                 </label>
-                <select
+                <SelectDropdown<string>
                   value={supplierId}
-                  onChange={(e) => setSupplierId(e.target.value)}
-                  className="w-full min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C]"
-                >
-                  {supplierCompanies.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(nextSupId) => setSupplierId(nextSupId)}
+                  ariaLabel="Pilih supplier utama"
+                  variant="surface"
+                  size="md"
+                  menuAlign="right"
+                  options={supplierCompanies.map((c) => ({
+                    value: c.id,
+                    label: c.name,
+                  }))}
+                  className="w-full"
+                  menuClassName="w-full min-w-[240px] max-w-[340px]"
+                />
               </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-[#435B4D] mb-1">
-                Tautan Foto Produk (Opsional)
-              </label>
-              <input
-                type="text"
-                value={imageUrl.startsWith('data:') ? '' : imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
-                placeholder={
-                  imageUrl.startsWith('data:')
-                    ? 'Foto dari file perangkat sudah terpasang'
-                    : 'https://... (kosongkan jika tidak perlu)'
-                }
-                className="w-full min-h-[40px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-xs text-[#1C342C]"
-              />
             </div>
           </div>
         </div>
@@ -749,7 +774,7 @@ export function ProductFormModal({
 
           {stockPreviewMeta && (
             <div className="space-y-2.5 pt-1">
-              {BRANCHES.map((branch) => {
+              {activeBranches.map((branch) => {
                 const branchTotalBase = computeBranchInitialStockBase(
                   branch.id,
                   branchUnitStocks,
@@ -810,6 +835,6 @@ export function ProductFormModal({
           {formError}
         </p>
       )}
-    </ModalShell>
+    </SlideOverDrawer>
   );
 }

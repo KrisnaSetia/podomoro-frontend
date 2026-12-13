@@ -5,7 +5,6 @@ import { CustomerModal } from '@/src/components/modal/pos/CustomerModal';
 import { DiscountModal } from '@/src/components/modal/pos/DiscountModal';
 import { PaymentModal } from '@/src/components/modal/pos/PaymentModal';
 import { PosDeviceSettingsModal } from '@/src/components/modal/pos/PosDeviceSettingsModal';
-import { PosTransferModal } from '@/src/components/modal/pos/PosTransferModal';
 import { ReceiptModal } from '@/src/components/modal/pos/ReceiptModal';
 import { UnitPriceModal } from '@/src/components/modal/pos/UnitPriceModal';
 import { CartPanel } from '@/src/components/pos/CartPanel';
@@ -14,8 +13,8 @@ import { PosTopBar } from '@/src/components/top-bar/PosTopBar';
 import { useCatalog } from '@/src/context/CatalogContext';
 import { usePartners } from '@/src/context/PartnerContext';
 import { useSales } from '@/src/context/SalesContext';
+import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import { getBranchById } from '@/src/data/accounts';
 import { TransactionHistoryPage } from '@/src/pages/pos/TransactionHistoryPage';
 import type { BranchId, UserAccount } from '@/src/types/auth';
 import type {
@@ -67,6 +66,7 @@ export function PosPage({
     completeSale,
     processReturnVoid,
   } = useSales();
+  const { getBranchInfo } = useSettings();
   const { showToast, openConfirmDialog } = useUiFeedback();
 
   const activeProducts = useMemo(
@@ -99,7 +99,6 @@ export function PosPage({
   const [showDiscountModal, setShowDiscountModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showDeviceSettingsModal, setShowDeviceSettingsModal] = useState(false);
-  const [showTransferModal, setShowTransferModal] = useState(false);
   const [receiptPreview, setReceiptPreview] = useState<{
     transaction: Transaction;
     bannerLabel?: string;
@@ -132,7 +131,7 @@ export function PosPage({
     setShowPaymentModal(false);
     showToast(
       'success',
-      `Berhasil beralih ke ${getBranchById(nextBranchId).name}.`,
+      `Berhasil beralih ke ${getBranchInfo(nextBranchId).name}.`,
       'Cabang Aktif Diubah'
     );
   };
@@ -142,8 +141,8 @@ export function PosPage({
 
     const hasUnpaidCart = cartItems.length > 0 || Boolean(editingTransaction);
     if (hasUnpaidCart) {
-      const currentBranch = getBranchById(activeBranchId);
-      const nextBranch = getBranchById(nextBranchId);
+      const currentBranch = getBranchInfo(activeBranchId);
+      const nextBranch = getBranchInfo(nextBranchId);
       openConfirmDialog({
         title: 'Keranjang Masih Berisi Barang',
         message: editingTransaction
@@ -181,6 +180,10 @@ export function PosPage({
         Boolean(existing.isNegotiated) &&
         Math.abs(existing.unitPrice - incoming.unitPrice) < 1e-4
       );
+    }
+
+    if (existing.transferRequest || incoming.transferRequest) {
+      return false;
     }
 
     return !existing.isNegotiated && !incoming.isBulk;
@@ -704,7 +707,6 @@ export function PosPage({
               onBackToCashier={() => onChangeView('cashier')}
               onToggleOnline={onToggleOnline}
               onToggleHistory={() => onChangeView('history')}
-              onOpenTransferModal={() => setShowTransferModal(true)}
               onOpenDeviceSettings={() => setShowDeviceSettingsModal(true)}
               onLogout={handleRequestLogout}
             />
@@ -829,7 +831,6 @@ export function PosPage({
             onBackToCashier={() => onChangeView('cashier')}
             onToggleOnline={onToggleOnline}
             onToggleHistory={() => onChangeView('cashier')}
-            onOpenTransferModal={() => setShowTransferModal(true)}
             onOpenDeviceSettings={() => setShowDeviceSettingsModal(true)}
             onLogout={handleRequestLogout}
           />
@@ -903,14 +904,6 @@ export function PosPage({
           onClose={() => setShowCustomerModal(false)}
           onSelectCustomer={setSelectedCustomer}
           onAddCustomer={handleAddCustomer}
-        />
-      )}
-
-      {showTransferModal && (
-        <PosTransferModal
-          activeBranchId={activeBranchId}
-          currentUser={user}
-          onClose={() => setShowTransferModal(false)}
         />
       )}
 

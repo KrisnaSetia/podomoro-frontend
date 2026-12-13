@@ -5,7 +5,9 @@ import {
   type DataTableColumn,
 } from '@/src/components/DataTable';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
+import { SelectDropdown } from '@/src/components/SelectDropdown';
 import { StockMovementHistoryCard } from '@/src/components/store-management/stock/StockMovementHistoryCard';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { BranchId } from '@/src/types/auth';
 import type { Product, StockMovement } from '@/src/types/pos';
 import {
@@ -37,6 +39,8 @@ export const StockOverviewTable = memo(function StockOverviewTable({
   onSelectProduct,
   onChangeBranchFilter,
 }: StockOverviewTableProps) {
+  const { activeBranches } = useSettings();
+
   const columns = useMemo<DataTableColumn<Product>[]>(
     () => [
       {
@@ -58,20 +62,20 @@ export const StockOverviewTable = memo(function StockOverviewTable({
           </div>
         ),
       },
-      ...(['C1', 'C2', 'C3'] as BranchId[]).map((bid, idx) => ({
-        id: `branch-${bid}`,
-        header: `Cabang ${idx + 1}`,
+      ...activeBranches.map((b) => ({
+        id: `branch-${b.id}`,
+        header: b.name,
         headerClassName: 'py-3 px-3',
         cellClassName: 'py-3 px-3 whitespace-nowrap',
         renderCell: (prod: Product) => {
-          const low = (prod.stockByBranch[bid] ?? 0) <= prod.minStockBase;
+          const low = (prod.stockByBranch[b.id] ?? 0) <= prod.minStockBase;
           return (
             <span
               className={`font-semibold ${
                 low ? 'text-amber-800 font-bold' : 'text-[#1C342C]'
               }`}
             >
-              {formatMultiUnitStock(prod, bid)}
+              {formatMultiUnitStock(prod, b.id)}
             </span>
           );
         },
@@ -87,7 +91,7 @@ export const StockOverviewTable = memo(function StockOverviewTable({
           formatStockBaseWithUnits(getTotalStockAllBranches(prod), prod),
       },
     ],
-    []
+    [activeBranches]
   );
 
   const toolbar = (
@@ -152,21 +156,25 @@ export const StockOverviewTable = memo(function StockOverviewTable({
           </span>
         ),
         getSubtitle: (prod) => `${prod.name} · ${prod.category}`,
-        getHeaderActions: () => (
-          <select
-            value={ledgerBranchFilter}
-            onChange={(e) =>
-              onChangeBranchFilter(e.target.value as 'ALL' | BranchId)
-            }
-            aria-label="Filter cabang kartu stok"
-            className="min-h-[36px] px-2.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-bold text-[#1C342C]"
-          >
-            <option value="ALL">Semua Cabang</option>
-            <option value="C1">Cabang 1</option>
-            <option value="C2">Cabang 2</option>
-            <option value="C3">Cabang 3</option>
-          </select>
-        ),
+        getHeaderActions: () =>
+          activeBranches.length > 1 ? (
+            <SelectDropdown<'ALL' | BranchId>
+              value={ledgerBranchFilter}
+              onChange={(nextFilter) => onChangeBranchFilter(nextFilter)}
+              ariaLabel="Filter cabang kartu stok"
+              variant="surface"
+              size="sm"
+              align="right"
+              options={[
+                { value: 'ALL', label: 'Semua Cabang' },
+                ...activeBranches.map((b) => ({
+                  value: b.id,
+                  label: b.name,
+                })),
+              ]}
+              className="w-[148px]"
+            />
+          ) : null,
         renderBody: (prod) => (
           <StockMovementHistoryCard
             selectedProduct={prod}

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
-  ArrowLeftRight,
   Building2,
   Calendar,
   Clock,
@@ -13,9 +12,7 @@ import {
   User,
 } from 'lucide-react';
 import { SelectDropdown } from '@/src/components/SelectDropdown';
-import { useInventory } from '@/src/context/InventoryContext';
 import { useSettings } from '@/src/context/SettingsContext';
-import { BRANCHES, STORE_INFO } from '@/src/data/accounts';
 import type { BranchId, UserAccount } from '@/src/types/auth';
 
 interface PosTopBarProps {
@@ -28,7 +25,6 @@ interface PosTopBarProps {
   onBackToCashier: () => void;
   onToggleOnline: () => void;
   onToggleHistory: () => void;
-  onOpenTransferModal: () => void;
   onOpenDeviceSettings: () => void;
   onLogout: () => void;
 }
@@ -62,17 +58,12 @@ export function PosTopBar({
   onBackToCashier,
   onToggleOnline,
   onToggleHistory,
-  onOpenTransferModal,
   onOpenDeviceSettings,
   onLogout,
 }: PosTopBarProps) {
-  const { branchSettings } = useSettings();
-  const { stockTransfers } = useInventory();
+  const { branchSettings, storeProfile, activeBranches } = useSettings();
   const deviceCfg = branchSettings[activeBranchId];
   const printerOk = deviceCfg?.printerConnected ?? true;
-  const incomingTransferCount = stockTransfers.filter(
-    (t) => t.toBranchId === activeBranchId && t.status === 'IN_TRANSIT'
-  ).length;
 
   const [now, setNow] = useState<Date>(() => new Date());
   useEffect(() => {
@@ -110,11 +101,19 @@ export function PosTopBar({
 
         {activeView === 'history' && (
           <div className="hidden md:flex items-center gap-2 pl-1">
-            <div className="w-8 h-8 rounded-full bg-[#1C342C] text-[#FCFBF8] flex items-center justify-center shrink-0">
-              <Store className="w-4 h-4" aria-hidden="true" />
+            <div className="w-8 h-8 rounded-full bg-[#1C342C] text-[#FCFBF8] flex items-center justify-center shrink-0 overflow-hidden border border-[#DFE5DC]">
+              {storeProfile.logoUrl ? (
+                <img
+                  src={storeProfile.logoUrl}
+                  alt={storeProfile.storeName}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <Store className="w-4 h-4" aria-hidden="true" />
+              )}
             </div>
-            <span className="text-sm font-bold tracking-tight text-[#1C342C] whitespace-nowrap">
-              {STORE_INFO.name}
+            <span className="text-sm font-bold tracking-tight text-[#1C342C] whitespace-nowrap truncate max-w-[180px]">
+              {storeProfile.storeName}
             </span>
           </div>
         )}
@@ -128,7 +127,7 @@ export function PosTopBar({
           variant="soft"
           size="md"
           leadingIcon={<Building2 className="w-3.5 h-3.5" aria-hidden="true" />}
-          options={BRANCHES.map((branch) => ({
+          options={activeBranches.map((branch) => ({
             value: branch.id,
             label: branch.name,
             description: branch.address,
@@ -160,22 +159,6 @@ export function PosTopBar({
       <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto shrink-0">
         {activeView === 'cashier' && (
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              onClick={onOpenTransferModal}
-              title="Transfer Stok Antar-Cabang"
-              aria-label="Transfer Stok"
-              className="relative h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-full bg-[#FCFBF8] text-[#1C342C] border border-[#DFE5DC] hover:bg-[#EAF3E7] hover:border-[#A9CD9E] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-[0_2px_8px_-4px_rgba(28,52,44,0.06)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#506F57]"
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5 text-[#506F57] shrink-0" aria-hidden="true" />
-              <span className="hidden md:inline">Transfer</span>
-              {incomingTransferCount > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-[#FCFBF8] text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums">
-                  {incomingTransferCount}
-                </span>
-              )}
-            </button>
-
             <button
               type="button"
               onClick={onToggleHistory}

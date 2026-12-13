@@ -8,7 +8,7 @@ import {
 import { useCatalog } from '@/src/context/CatalogContext';
 import { useInventory } from '@/src/context/InventoryContext';
 import { useSettings } from '@/src/context/SettingsContext';
-import { getBranchById } from '@/src/data/accounts';
+import { DEMO_STORE_ID } from '@/src/data/accounts';
 import { calculateCartTotals } from '@/src/domain/pricingGuard';
 import { posService } from '@/src/services/posService';
 import type { BranchId } from '@/src/types/auth';
@@ -20,6 +20,7 @@ import type {
   HeldCart,
   PaymentMethod,
   StockMovement,
+  StockTransfer,
   Transaction,
 } from '@/src/types/pos';
 import {
@@ -53,6 +54,16 @@ export interface ReturnVoidPayload {
   isResellable: boolean;
 }
 
+interface SalesStoreSlice {
+  transactions: Transaction[];
+  heldCarts: HeldCart[];
+}
+
+const EMPTY_SALES_SLICE: SalesStoreSlice = {
+  transactions: [],
+  heldCarts: [],
+};
+
 export interface SalesContextValue {
   transactions: Transaction[];
   heldCarts: HeldCart[];
@@ -74,13 +85,43 @@ const SalesContext = createContext<SalesContextValue | null>(null);
 
 export function SalesProvider({ children }: { children: ReactNode }) {
   const { setProducts } = useCatalog();
-  const { appendStockMovements } = useInventory();
-  const { maxCustomAmount, appendReviewFlags } = useSettings();
+  const {
+    stockTransfers,
+    appendStockMovements,
+    appendStockTransfers,
+    markTransfersRefundedByTransaction,
+  } = useInventory();
+  const {
+    activeStoreId,
+    getBranchInfo,
+    maxCustomAmount,
+    appendReviewFlags,
+  } = useSettings();
 
-  const [transactions, setTransactions] = useState<Transaction[]>(() =>
-    posService.getInitialTransactions()
+  const [byStore, setByStore] = useState<Record<string, SalesStoreSlice>>(
+    () => ({
+      [DEMO_STORE_ID]: {
+        transactions: posService.getInitialTransactions(),
+        heldCarts: [],
+      },
+    })
   );
-  const [heldCarts, setHeldCarts] = useState<HeldCart[]>([]);
+
+  const currentSlice = byStore[activeStoreId] ?? EMPTY_SALES_SLICE;
+  const { transactions, heldCarts } = currentSlice;
+
+  const updateCurrentSlice = useCallback(
+    (updater: (slice: SalesStoreSlice) => SalesStoreSlice) => {
+      setByStore((prev) => {
+        const base = prev[activeStoreId] ?? EMPTY_SALES_SLICE;
+        return {
+          ...prev,
+          [activeStoreId]: updater(base),
+        };
+      });
+    },
+    [activeStoreId]
+  );
 
   const holdCart = useCallback(
     (input: Omit<HeldCart, 'id' | 'heldAt'>): HeldCart => {
@@ -89,15 +130,24 @@ export function SalesProvider({ children }: { children: ReactNode }) {
         id: `held-${Date.now()}`,
         heldAt: formatCurrentTimestamp(),
       };
-      setHeldCarts((prev) => [created, ...prev]);
+      updateCurrentSlice((slice) => ({
+        ...slice,
+        heldCarts: [created, ...slice.heldCarts],
+      }));
       return created;
     },
-    []
+    [updateCurrentSlice]
   );
 
-  const removeHeldCart = useCallback((heldId: string) => {
-    setHeldCarts((prev) => prev.filter((h) => h.id !== heldId));
-  }, []);
+  const removeHeldCart = useCallback(
+    (heldId: string) => {
+      updateCurrentSlice((slice) => ({
+        ...slice,
+        heldCarts: slice.heldCarts.filter((h) => h.id !== heldId),
+      }));
+    },
+    [updateCurrentSlice]
+  );
 
   const completeSale = useCallback(
     (payload: CheckoutPayload) => {
@@ -120,6 +170,9 @@ export function SalesProvider({ children }: { children: ReactNode }) {
         ? Math.max(0, totals.total - editingTransaction.total)
         : totals.total;
       const timestamp = formatCurrentTimestamp();
+      const transactionId = editingTransaction
+        ? editingTransaction.id
+        : posService.createTransactionId();
       const receiptNo = editingTransaction
         ? editingTransaction.receiptNumber
         : generateReceiptNumber(transactions.length + 1);
@@ -129,7 +182,9 @@ export function SalesProvider({ children }: { children: ReactNode }) {
       );
 
       const generatedMovements: StockMovement[] = [];
+      const generatedTransfers: StockTransfer[] = [];
       const newFlags: AdminReviewFlag[] = [];
+      let transferSeq = stockTransfers.length;
 
       if (itemsToDeduct.length > 0) {
         setProducts((prevProducts) =>
@@ -137,28 +192,129 @@ export function SalesProvider({ children }: { children: ReactNode }) {
             const deductItems = itemsToDeduct.filter(
               (item) => item.productId === prod.id
             );
+            if (deductItems.length === 0) return prod;
+
+            const nextStockByBranch = { ...prod.stockByBranch };
+
+            // 1. Proses permintaan transfer otomatis antar-cabang (bila ada) sebelum pemotongan penjualan
+            for (const item of deductItems) {
+              const req = item.transferRequest;
+              if (
+                !req ||
+                req.requestedBaseUnits <= 0 ||
+                req.fromBranchId === branchId
+              ) {
+                continue;
+              }
+
+              const sourceBefore = nextStockByBranch[req.fromBranchId] ?? 0;
+              const actualMovedBase = Math.min(
+                sourceBefore,
+                Math.round(req.requestedBaseUnits)
+              );
+              if (actualMovedBase <= 0) continue;
+
+              const sourceAfter = Math.max(0, sourceBefore - actualMovedBase);
+              const destBefore = nextStockByBranch[branchId] ?? 0;
+              const destAfter = destBefore + actualMovedBase;
+
+              nextStockByBranch[req.fromBranchId] = sourceAfter;
+              nextStockByBranch[branchId] = destAfter;
+
+              transferSeq += 1;
+              const transferCode = `TRF-${getTodayIsoDate().replace(/-/g, '')}-${String(
+                transferSeq
+              ).padStart(2, '0')}`;
+
+              const destInfo = getBranchInfo(branchId);
+              const srcInfo = getBranchInfo(req.fromBranchId);
+
+              generatedMovements.push(
+                {
+                  id: `mov-trf-out-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  createdAt: timestamp,
+                  branchId: req.fromBranchId,
+                  productId: prod.id,
+                  productName: prod.name,
+                  type: 'transfer_keluar',
+                  deltaBase: -actualMovedBase,
+                  balanceAfterBase: sourceAfter,
+                  reference: transferCode,
+                  actorName: pinOwnerName,
+                  note: `Transfer otomatis POS ke ${destInfo.shortCode} untuk nota ${receiptNo} (${req.requestedQty} ${req.unitLabel})`,
+                },
+                {
+                  id: `mov-trf-in-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  createdAt: timestamp,
+                  branchId,
+                  productId: prod.id,
+                  productName: prod.name,
+                  type: 'transfer_masuk',
+                  deltaBase: actualMovedBase,
+                  balanceAfterBase: destAfter,
+                  reference: transferCode,
+                  actorName: pinOwnerName,
+                  note: `Terima otomatis POS dari ${srcInfo.shortCode} untuk nota ${receiptNo} (${req.requestedQty} ${req.unitLabel})`,
+                }
+              );
+
+              generatedTransfers.push({
+                id: `trf-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                transferCode,
+                transactionId,
+                receiptNumber: receiptNo,
+                createdAt: timestamp,
+                fromBranchId: req.fromBranchId,
+                fromBranchName: srcInfo.name,
+                toBranchId: branchId,
+                toBranchName: destInfo.name,
+                productId: prod.id,
+                productName: prod.name,
+                unitId: item.unitId,
+                unitLabel: req.unitLabel,
+                unitConversion: item.baseUnitsPerQty,
+                qty: req.requestedQty,
+                totalBaseUnits: actualMovedBase,
+                status: 'BERHASIL',
+                requestedBy: pinOwnerName,
+                loggedInSenderName: payload.loggedInCashierName ?? pinOwnerName,
+                note: `Permintaan otomatis POS saat checkout nota ${receiptNo}`,
+              });
+            }
+
+            // 2. Potong stok penjualan di cabang aktif setelah penambahan transfer_masuk
             const totalDeduct = deductItems.reduce(
               (sum, item) => sum + Math.round(item.qty * item.baseUnitsPerQty),
               0
             );
-            if (totalDeduct <= 0) return prod;
+            if (totalDeduct <= 0) {
+              return {
+                ...prod,
+                stockByBranch: nextStockByBranch,
+              };
+            }
 
-            const currentStock = prod.stockByBranch[branchId] ?? 0;
-            const nextStock = Math.max(0, currentStock - totalDeduct);
+            const currentStockAfterTransfer = nextStockByBranch[branchId] ?? 0;
+            const nextStock = Math.max(
+              0,
+              currentStockAfterTransfer - totalDeduct
+            );
 
-            if (isOffline && totalDeduct > currentStock) {
+            if (isOffline && totalDeduct > currentStockAfterTransfer) {
               newFlags.push({
                 id: `rev-stk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
                 createdAt: timestamp,
                 branchId,
                 category: 'offline_stock_shortage',
                 title: `Transaksi Offline Melebihi Stok (${prod.name})`,
-                detail: `Nota ${receiptNo} menjual ${totalDeduct.toLocaleString('id-ID')} satuan dasar saat stok cabang ${currentStock.toLocaleString('id-ID')}.`,
+                detail: `Nota ${receiptNo} menjual ${totalDeduct.toLocaleString('id-ID')} satuan dasar saat stok cabang ${currentStockAfterTransfer.toLocaleString('id-ID')}.`,
                 actorName: pinOwnerName,
                 reference: receiptNo,
                 resolved: false,
               });
             }
+
+            nextStockByBranch[branchId] = nextStock;
 
             generatedMovements.push({
               id: `mov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -179,15 +335,13 @@ export function SalesProvider({ children }: { children: ReactNode }) {
             return {
               ...prod,
               soldCount: (prod.soldCount ?? 0) + deductItems.length,
-              stockByBranch: {
-                ...prod.stockByBranch,
-                [branchId]: nextStock,
-              },
+              stockByBranch: nextStockByBranch,
             };
           })
         );
 
         appendStockMovements(generatedMovements);
+        appendStockTransfers(generatedTransfers);
       }
 
       const overLimitCustoms = cartItems.filter(
@@ -218,7 +372,7 @@ export function SalesProvider({ children }: { children: ReactNode }) {
 
         const updatedTrx: Transaction = {
           ...editingTransaction,
-          branchName: getBranchById(editingTransaction.branchId).name,
+          branchName: getBranchInfo(editingTransaction.branchId).name,
           createdAt: timestamp,
           cashierName: pinOwnerName,
           loggedInCashierName: payload.loggedInCashierName ?? pinOwnerName,
@@ -240,9 +394,12 @@ export function SalesProvider({ children }: { children: ReactNode }) {
           status: 'lunas',
         };
 
-        setTransactions((prev) =>
-          prev.map((t) => (t.id === updatedTrx.id ? updatedTrx : t))
-        );
+        updateCurrentSlice((slice) => ({
+          ...slice,
+          transactions: slice.transactions.map((t) =>
+            t.id === updatedTrx.id ? updatedTrx : t
+          ),
+        }));
 
         return {
           transaction: updatedTrx,
@@ -251,10 +408,10 @@ export function SalesProvider({ children }: { children: ReactNode }) {
       }
 
       const newTrx: Transaction = {
-        id: posService.createTransactionId(),
+        id: transactionId,
         receiptNumber: receiptNo,
         branchId,
-        branchName: getBranchById(branchId).name,
+        branchName: getBranchInfo(branchId).name,
         createdAt: timestamp,
         dateIso: getTodayIsoDate(),
         dateBucket: 'today',
@@ -278,15 +435,22 @@ export function SalesProvider({ children }: { children: ReactNode }) {
       };
 
       void posService.submitTransaction(newTrx, !isOffline);
-      setTransactions((prev) => [newTrx, ...prev]);
+      updateCurrentSlice((slice) => ({
+        ...slice,
+        transactions: [newTrx, ...slice.transactions],
+      }));
       return { transaction: newTrx };
     },
     [
       transactions.length,
+      stockTransfers.length,
       setProducts,
       appendStockMovements,
+      appendStockTransfers,
+      getBranchInfo,
       maxCustomAmount,
       appendReviewFlags,
+      updateCurrentSlice,
     ]
   );
 
@@ -306,6 +470,7 @@ export function SalesProvider({ children }: { children: ReactNode }) {
       const timestamp = formatCurrentTimestamp();
       const restoreMovements: StockMovement[] = [];
 
+      // Stok layak jual kembali SELALU dikembalikan ke cabang aktif (cabang penerima), bukan cabang asal
       if (payload.isResellable) {
         setProducts((prevProducts) =>
           prevProducts.map((prod) => {
@@ -366,6 +531,14 @@ export function SalesProvider({ children }: { children: ReactNode }) {
         Boolean(item.returnedQty)
       );
 
+      const returnedProductIds = returnedItems
+        .map((i) => i.productId)
+        .filter((id): id is string => id !== null);
+      markTransfersRefundedByTransaction(
+        targetTrx.id,
+        allReturned ? undefined : returnedProductIds
+      );
+
       const proportionalDiscountReturned = allReturned
         ? targetTrx.discountAmount
         : activeSubtotalBefore > 0
@@ -401,8 +574,9 @@ export function SalesProvider({ children }: { children: ReactNode }) {
         isResellable: payload.isResellable,
       };
 
-      setTransactions((prev) =>
-        prev.map((trx) => {
+      updateCurrentSlice((slice) => ({
+        ...slice,
+        transactions: slice.transactions.map((trx) => {
           if (trx.id !== targetTrx.id) return trx;
           return {
             ...trx,
@@ -413,8 +587,8 @@ export function SalesProvider({ children }: { children: ReactNode }) {
             status: allReturned ? 'void' : 'retur_sebagian',
             returns: [returnRecord, ...(trx.returns ?? [])],
           };
-        })
-      );
+        }),
+      }));
 
       return {
         isFullVoid: allReturned,
@@ -423,7 +597,13 @@ export function SalesProvider({ children }: { children: ReactNode }) {
         restoredStock: payload.isResellable,
       };
     },
-    [transactions, setProducts, appendStockMovements]
+    [
+      transactions,
+      setProducts,
+      appendStockMovements,
+      markTransfersRefundedByTransaction,
+      updateCurrentSlice,
+    ]
   );
 
   return (

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Building2, Plus } from 'lucide-react';
-import { ModalShell } from '@/src/components/ModalShell';
+import { SelectDropdown } from '@/src/components/SelectDropdown';
+import { SlideOverDrawer } from '@/src/components/SlideOverDrawer';
 import { usePartners } from '@/src/context/PartnerContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { Supplier } from '@/src/types/pos';
@@ -103,10 +104,11 @@ export function AddSupplierModal({
   };
 
   return (
-    <ModalShell
+    <SlideOverDrawer
       title={editingSupplier ? 'Edit Supplier & Sales' : 'Tambah Supplier & Sales Baru'}
+      subtitle="Kelola kontak tim sales dan perusahaan distributor"
       icon={<Building2 className="h-5 w-5" aria-hidden="true" />}
-      maxWidthClassName="max-w-[480px]"
+      size="md"
       bodyClassName="space-y-4"
       onClose={onClose}
       footer={
@@ -151,20 +153,22 @@ export function AddSupplierModal({
           Nama Perusahaan (PT / CV) <span className="text-red-600">*</span>
         </label>
         <div className="flex items-center gap-2">
-          <select
+          <SelectDropdown<string>
             value={companyId}
-            onChange={(e) => {
-              setCompanyId(e.target.value);
+            onChange={(nextCompanyId) => {
+              setCompanyId(nextCompanyId);
               if (formError) setFormError('');
             }}
-            className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
-          >
-            {supplierCompanies.map((comp) => (
-              <option key={comp.id} value={comp.id}>
-                {comp.name}
-              </option>
-            ))}
-          </select>
+            ariaLabel="Pilih nama perusahaan supplier"
+            variant="surface"
+            size="md"
+            options={supplierCompanies.map((comp) => ({
+              value: comp.id,
+              label: comp.name,
+            }))}
+            className="flex-1 min-w-0"
+            menuClassName="w-full max-w-[360px]"
+          />
           <button
             type="button"
             onClick={() => {
@@ -263,6 +267,6 @@ export function AddSupplierModal({
           {formError}
         </p>
       )}
-    </ModalShell>
+    </SlideOverDrawer>
   );
 }

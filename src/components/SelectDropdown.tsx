@@ -1,4 +1,14 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 
@@ -20,15 +30,20 @@ interface SelectDropdownProps<T extends string = string> {
   variant?: 'pill' | 'soft' | 'surface';
   size?: 'sm' | 'md';
   menuAlign?: 'left' | 'right';
+  align?: 'left' | 'right';
   disabled?: boolean;
   className?: string;
   menuClassName?: string;
 }
 
-const VARIANT_CLASSES: Record<NonNullable<SelectDropdownProps['variant']>, string> = {
+const VARIANT_CLASSES: Record<
+  NonNullable<SelectDropdownProps['variant']>,
+  string
+> = {
   pill: 'rounded-full border border-[#DFE5DC] bg-[#FCFBF8] hover:bg-[#EAF3E7] hover:border-[#A9CD9E] text-[#1C342C] shadow-[0_2px_8px_-4px_rgba(28,52,44,0.08)]',
   soft: 'rounded-full border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C]',
-  surface: 'rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] hover:bg-[#EAF3E7] hover:border-[#A9CD9E] text-[#1C342C]',
+  surface:
+    'rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] hover:bg-[#EAF3E7] hover:border-[#A9CD9E] text-[#1C342C]',
 };
 
 const SIZE_CLASSES: Record<NonNullable<SelectDropdownProps['size']>, string> = {
@@ -46,44 +61,107 @@ export function SelectDropdown<T extends string = string>({
   leadingIcon,
   variant = 'pill',
   size = 'md',
-  menuAlign = 'left',
+  menuAlign,
+  align,
   disabled = false,
   className = '',
   menuClassName = '',
 }: SelectDropdownProps<T>) {
+  const effectiveAlign = align ?? menuAlign ?? 'left';
   const [isOpen, setIsOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
+  const [openUpward, setOpenUpward] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const listboxId = useId();
 
   const selectedOption = options.find((opt) => opt.value === value);
+
+  const updateMenuPosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+
+    const rect = trigger.getBoundingClientRect();
+    const viewportW = window.innerWidth;
+    const viewportH = window.innerHeight;
+    const estimatedMenuHeight = Math.min(260, options.length * 40 + 16);
+    const spaceBelow = viewportH - rect.bottom;
+    const spaceAbove = rect.top;
+    const shouldFlipUp =
+      spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow;
+
+    setOpenUpward(shouldFlipUp);
+
+    const minWidth = Math.max(rect.width, 160);
+    const maxWidth = Math.min(340, viewportW - 16);
+
+    const style: CSSProperties = {
+      position: 'fixed',
+      minWidth: `${minWidth}px`,
+      maxWidth: `${maxWidth}px`,
+      zIndex: 90,
+    };
+
+    if (shouldFlipUp) {
+      style.bottom = `${Math.max(8, viewportH - rect.top + 6)}px`;
+    } else {
+      style.top = `${Math.min(viewportH - 48, rect.bottom + 6)}px`;
+    }
+
+    if (effectiveAlign === 'right') {
+      const rightOffset = Math.max(8, viewportW - rect.right);
+      style.right = `${rightOffset}px`;
+    } else {
+      const maxLeft = Math.max(8, viewportW - minWidth - 8);
+      style.left = `${Math.min(Math.max(8, rect.left), maxLeft)}px`;
+    }
+
+    setMenuStyle(style);
+  }, [effectiveAlign, options.length]);
+
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    updateMenuPosition();
+  }, [isOpen, updateMenuPosition]);
 
   useEffect(() => {
     if (!isOpen) return;
 
     const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
       if (
-        containerRef.current &&
-        !containerRef.current.contains(event.target as Node)
+        containerRef.current?.contains(target) ||
+        menuRef.current?.contains(target)
       ) {
-        setIsOpen(false);
+        return;
       }
+      setIsOpen(false);
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.stopImmediatePropagation();
         setIsOpen(false);
         triggerRef.current?.focus();
       }
     };
 
+    const handleViewportChange = () => {
+      updateMenuPosition();
+    };
+
     document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('resize', handleViewportChange);
+    window.addEventListener('scroll', handleViewportChange, true);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('resize', handleViewportChange);
+      window.removeEventListener('scroll', handleViewportChange, true);
     };
-  }, [isOpen]);
+  }, [isOpen, updateMenuPosition]);
 
   const handleSelect = (option: SelectDropdownOption<T>) => {
     if (option.disabled) return;
@@ -91,6 +169,79 @@ export function SelectDropdown<T extends string = string>({
     setIsOpen(false);
     triggerRef.current?.focus();
   };
+
+  const menuPortal =
+    typeof document !== 'undefined'
+      ? createPortal(
+          <AnimatePresence>
+            {isOpen && (
+              <motion.div
+                ref={menuRef}
+                id={listboxId}
+                role="listbox"
+                aria-label={ariaLabel}
+                style={menuStyle}
+                initial={{
+                  opacity: 0,
+                  y: openUpward ? 4 : -4,
+                  scale: 0.98,
+                }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{
+                  opacity: 0,
+                  y: openUpward ? 4 : -4,
+                  scale: 0.98,
+                }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
+                className={`rounded-2xl border border-[#DFE5DC] bg-[#FCFBF8] p-1.5 shadow-[0_14px_32px_-8px_rgba(28,52,44,0.22)] ${
+                  openUpward ? 'origin-bottom' : 'origin-top'
+                } ${menuClassName}`}
+              >
+                <div className="max-h-60 overflow-y-auto space-y-0.5">
+                  {options.map((option) => {
+                    const isSelected = option.value === value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        disabled={option.disabled}
+                        onClick={() => handleSelect(option)}
+                        className={`w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between gap-2.5 transition-colors ${
+                          option.disabled
+                            ? 'opacity-45 cursor-not-allowed text-[#6F866C]'
+                            : isSelected
+                            ? 'bg-[#EAF3E7] text-[#1C342C] font-bold cursor-pointer'
+                            : 'text-[#435B4D] font-medium hover:bg-[#F6F5F0] hover:text-[#1C342C] cursor-pointer'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate leading-snug">
+                            {option.label}
+                          </p>
+                          {option.description && (
+                            <p className="text-[10.5px] font-normal text-[#6F866C] truncate mt-0.5">
+                              {option.description}
+                            </p>
+                          )}
+                        </div>
+                        {isSelected && (
+                          <Check
+                            className="w-3.5 h-3.5 text-[#506F57] shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )
+      : null;
 
   return (
     <div ref={containerRef} className={`relative inline-block ${className}`}>
@@ -129,60 +280,7 @@ export function SelectDropdown<T extends string = string>({
         />
       </button>
 
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            id={listboxId}
-            role="listbox"
-            aria-label={ariaLabel}
-            initial={{ opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.14, ease: 'easeOut' }}
-            className={`absolute top-full mt-1.5 z-50 min-w-full w-max max-w-[280px] rounded-2xl border border-[#DFE5DC] bg-[#FCFBF8] p-1.5 shadow-[0_14px_32px_-8px_rgba(28,52,44,0.2)] origin-top ${
-              menuAlign === 'right' ? 'right-0' : 'left-0'
-            } ${menuClassName}`}
-          >
-            <div className="max-h-60 overflow-y-auto space-y-0.5">
-              {options.map((option) => {
-                const isSelected = option.value === value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    disabled={option.disabled}
-                    onClick={() => handleSelect(option)}
-                    className={`w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between gap-2.5 transition-colors ${
-                      option.disabled
-                        ? 'opacity-45 cursor-not-allowed text-[#6F866C]'
-                        : isSelected
-                        ? 'bg-[#EAF3E7] text-[#1C342C] font-bold cursor-pointer'
-                        : 'text-[#435B4D] font-medium hover:bg-[#F6F5F0] hover:text-[#1C342C] cursor-pointer'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate leading-snug">{option.label}</p>
-                      {option.description && (
-                        <p className="text-[10.5px] font-normal text-[#6F866C] truncate mt-0.5">
-                          {option.description}
-                        </p>
-                      )}
-                    </div>
-                    {isSelected && (
-                      <Check
-                        className="w-3.5 h-3.5 text-[#506F57] shrink-0"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {menuPortal}
     </div>
   );
 }

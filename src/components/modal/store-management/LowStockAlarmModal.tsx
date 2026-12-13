@@ -1,5 +1,5 @@
 import { AlertTriangle, MessageCircle, X } from 'lucide-react';
-import { getBranchById } from '@/src/data/accounts';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { BranchId } from '@/src/types/auth';
 
 export interface LowStockAlertItem {
@@ -23,6 +23,8 @@ export function LowStockAlarmModal({
   onClose,
   onOrderViaWhatsApp,
 }: LowStockAlarmModalProps) {
+  const { getBranchInfo } = useSettings();
+
   return (
     <div
       className="fixed inset-0 z-50 bg-[#1C342C]/50 flex items-center justify-center p-4"
@@ -56,7 +58,7 @@ export function LowStockAlarmModal({
         <div className="p-5 max-h-[65vh] overflow-y-auto space-y-2.5">
           {alerts.length === 0 ? (
             <p className="py-8 text-center text-sm text-[#526B65]">
-              Semua stok di 3 cabang berada di atas batas minimum.
+              Semua stok cabang berada di atas batas minimum.
             </p>
           ) : (
             alerts.map((alert) => (
@@ -74,7 +76,7 @@ export function LowStockAlarmModal({
                     </p>
                   </div>
                   <p className="text-xs text-amber-800 font-semibold mt-1">
-                    Sisa stok: {alert.stockText} · {getBranchById(alert.branchId).name}
+                    Sisa stok: {alert.stockText} · {getBranchInfo(alert.branchId).name}
                   </p>
                   <p className="text-[11px] text-[#6F866C]">
                     Sales: {alert.salesName} ({alert.supplierName})

@@ -1,6 +1,6 @@
 import { LogOut, Store, User, Wifi, WifiOff } from 'lucide-react';
+import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import { STORE_INFO, getBranchById } from '@/src/data/accounts';
 import type { UserAccount } from '@/src/types/auth';
 
 interface TopBarProps {
@@ -17,7 +17,8 @@ export function TopBar({
   onLogout,
 }: TopBarProps) {
   const { openConfirmDialog } = useUiFeedback();
-  const boundBranch = user.branchId ? getBranchById(user.branchId) : null;
+  const { storeProfile, getBranchInfo } = useSettings();
+  const boundBranch = user.branchId ? getBranchInfo(user.branchId) : null;
 
   const handleLogoutClick = () => {
     openConfirmDialog({
@@ -33,11 +34,19 @@ export function TopBar({
   return (
     <header className="w-full min-h-[64px] bg-[#FCFBF8] border-b border-[#DFE5DC] px-3 sm:px-6 lg:px-8 py-2 sm:py-0 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4 shrink-0 shadow-[0_2px_10px_-6px_rgba(28,52,44,0.08)]">
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-        <div className="w-9 h-9 rounded-lg bg-[#1C342C] text-[#FCFBF8] flex items-center justify-center shrink-0">
-          <Store className="w-5 h-5" aria-hidden="true" />
+        <div className="w-9 h-9 rounded-lg bg-[#1C342C] text-[#FCFBF8] flex items-center justify-center shrink-0 overflow-hidden border border-[#DFE5DC]">
+          {storeProfile.logoUrl ? (
+            <img
+              src={storeProfile.logoUrl}
+              alt={storeProfile.storeName}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <Store className="w-5 h-5" aria-hidden="true" />
+          )}
         </div>
-        <span className="text-base sm:text-lg font-bold tracking-tight text-[#1C342C] whitespace-nowrap">
-          {STORE_INFO.name}
+        <span className="text-base sm:text-lg font-bold tracking-tight text-[#1C342C] whitespace-nowrap truncate max-w-[180px] sm:max-w-[260px]">
+          {storeProfile.storeName}
         </span>
 
         {/* Strictly show branch badge ONLY for branch-bound Cashiers; omit for Admin Pusat */}

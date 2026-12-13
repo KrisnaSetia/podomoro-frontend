@@ -1,5 +1,6 @@
 import { memo, useState } from 'react';
 import { Barcode, Plus, RotateCcw, Tags, Trash2 } from 'lucide-react';
+import { SelectDropdown } from '@/src/components/SelectDropdown';
 import type {
   ChildUnitRowDraft,
   VariantRowDraft,
@@ -147,21 +148,22 @@ export const ProductVariantEditor = memo(function ProductVariantEditor({
                 </div>
 
                 <div className="md:col-span-3">
-                  <select
+                  <SelectDropdown<string>
                     value={row.unitRowId}
-                    onChange={(e) =>
+                    onChange={(nextUnitRowId) =>
                       onUpdateVariantRow(row.rowId, {
-                        unitRowId: e.target.value,
+                        unitRowId: nextUnitRowId,
                       })
                     }
-                    className="w-full min-h-[40px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-semibold text-[#1C342C]"
-                  >
-                    {eligibleUnits.map((u) => (
-                      <option key={u.rowId} value={u.rowId}>
-                        {u.name}
-                      </option>
-                    ))}
-                  </select>
+                    ariaLabel="Pilih satuan varian"
+                    variant="surface"
+                    size="md"
+                    options={eligibleUnits.map((u) => ({
+                      value: u.rowId,
+                      label: u.name,
+                    }))}
+                    className="w-full"
+                  />
                 </div>
 
                 <div className="md:col-span-3 flex items-center gap-1">

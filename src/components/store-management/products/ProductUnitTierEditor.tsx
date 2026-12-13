@@ -9,6 +9,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import { SelectDropdown } from '@/src/components/SelectDropdown';
 import {
   extractShortUnitName,
   type ChildUnitRowDraft,
@@ -587,21 +588,22 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
                     <label className="block text-[11px] font-semibold text-[#526B65] mb-1">
                       Mengacu ke Satuan
                     </label>
-                    <select
+                    <SelectDropdown<string>
                       value={
                         customRefRowId ||
                         selectableRefRows[selectableRefRows.length - 1]?.rowId ||
                         ''
                       }
-                      onChange={(e) => setCustomRefRowId(e.target.value)}
-                      className="w-full min-h-[40px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-semibold text-[#1C342C]"
-                    >
-                      {selectableRefRows.map((ref) => (
-                        <option key={ref.rowId} value={ref.rowId}>
-                          {ref.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setCustomRefRowId}
+                      ariaLabel="Pilih satuan acuan"
+                      variant="surface"
+                      size="md"
+                      options={selectableRefRows.map((ref) => ({
+                        value: ref.rowId,
+                        label: ref.name,
+                      }))}
+                      className="w-full"
+                    />
                   </div>
                   <div className="flex items-end gap-1.5">
                     <button

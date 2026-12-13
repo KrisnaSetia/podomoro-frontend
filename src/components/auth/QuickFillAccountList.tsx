@@ -1,4 +1,4 @@
-import { getBranchById } from '@/src/data/accounts';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { UserAccount } from '@/src/types/auth';
 
 interface QuickFillAccountListProps {
@@ -12,16 +12,24 @@ export function QuickFillAccountList({
   selectedUsername,
   onSelectAccount,
 }: QuickFillAccountListProps) {
+  const { getStoreProfileById, getStoreBranchInfo } = useSettings();
+
   return (
     <div className="mt-6 pt-5 border-t border-[#E8ECE5]">
       <p className="text-xs font-medium text-[#6F866C] mb-2.5">
-        Isi Cepat Akun Aktif:
+        Isi Cepat Akun Demo &amp; Terdaftar:
       </p>
       <div className="grid grid-cols-2 gap-2.5">
         {accounts.map((account) => {
-          const subtitle = account.branchId
-            ? getBranchById(account.branchId).city
+          const storeName =
+            getStoreProfileById(account.storeId)?.storeName ?? 'Toko';
+          const branch = account.branchId
+            ? getStoreBranchInfo(account.storeId, account.branchId)
+            : null;
+          const locationLabel = branch
+            ? branch.city || branch.name
             : 'Semua Cabang';
+          const subtitle = `${storeName} • ${locationLabel}`;
           const isSelected = selectedUsername.trim().toLowerCase() === account.username;
 
           return (

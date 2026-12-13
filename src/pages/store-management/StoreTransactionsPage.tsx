@@ -7,7 +7,7 @@ import {
 } from '@/src/components/store-management/transactions/StoreTransactionFilterBar';
 import { StoreTransactionTable } from '@/src/components/store-management/transactions/StoreTransactionTable';
 import { useSales } from '@/src/context/SalesContext';
-import { getBranchById } from '@/src/data/accounts';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { Transaction } from '@/src/types/pos';
 import {
   getMonthStartIsoDate,
@@ -17,6 +17,7 @@ import {
 
 export function StoreTransactionsPage() {
   const { transactions } = useSales();
+  const { getBranchInfo, activeBranches } = useSettings();
   const [branchFilter, setBranchFilter] =
     useState<TransactionsBranchFilter>('ALL');
   const [dateRange, setDateRange] = useState<{
@@ -33,15 +34,21 @@ export function StoreTransactionsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reprintTarget, setReprintTarget] = useState<Transaction | null>(null);
 
+  const effectiveBranchFilter: TransactionsBranchFilter =
+    branchFilter !== 'ALL' && !activeBranches.some((b) => b.id === branchFilter)
+      ? 'ALL'
+      : branchFilter;
+
   const filtered = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
     return transactions.filter((trx) => {
-      if (branchFilter !== 'ALL' && trx.branchId !== branchFilter) return false;
+      if (effectiveBranchFilter !== 'ALL' && trx.branchId !== effectiveBranchFilter)
+        return false;
       if (!matchesDateRange(trx, dateRange.startDate, dateRange.endDate)) {
         return false;
       }
       if (!q) return true;
-      const branchName = getBranchById(trx.branchId).name.toLowerCase();
+      const branchName = getBranchInfo(trx.branchId).name.toLowerCase();
       return (
         trx.receiptNumber.toLowerCase().includes(q) ||
         trx.cashierName.toLowerCase().includes(q) ||
@@ -51,7 +58,7 @@ export function StoreTransactionsPage() {
         trx.items.some((item) => item.name.toLowerCase().includes(q))
       );
     });
-  }, [transactions, branchFilter, dateRange, deferredSearch]);
+  }, [transactions, effectiveBranchFilter, dateRange, deferredSearch, getBranchInfo]);
 
   const selectedTrx = useMemo(
     () =>
@@ -98,7 +105,7 @@ export function StoreTransactionsPage() {
   return (
     <div className="space-y-5">
       <StoreTransactionFilterBar
-        branchFilter={branchFilter}
+        branchFilter={effectiveBranchFilter}
         searchQuery={searchQuery}
         dateRange={dateRange}
         onBranchFilterChange={handleBranchFilterChange}

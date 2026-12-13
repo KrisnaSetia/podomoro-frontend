@@ -3,6 +3,7 @@ import {
   DateRangeFilterBar,
   type DatePresetId,
 } from '@/src/components/DateRangeFilterBar';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { BranchId } from '@/src/types/auth';
 
 export type TransactionsBranchFilter = 'ALL' | BranchId;
@@ -32,41 +33,49 @@ export function StoreTransactionFilterBar({
   onSearchQueryChange,
   onDateRangeChange,
 }: StoreTransactionFilterBarProps) {
+  const { activeBranches } = useSettings();
+  const isSingleBranch = activeBranches.length <= 1;
+
+  const filterOptions: { id: TransactionsBranchFilter; label: string }[] = [
+    { id: 'ALL', label: 'Semua' },
+    ...activeBranches.map((b) => ({
+      id: b.id,
+      label: b.name,
+    })),
+  ];
+
   return (
     <div className="space-y-3.5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#1C342C]">
-            Riwayat Transaksi 3 Cabang
+            {isSingleBranch
+              ? 'Riwayat Transaksi'
+              : `Riwayat Transaksi ${activeBranches.length} Cabang`}
           </h1>
           <p className="text-sm text-[#526B65] mt-0.5">
-            Pantau seluruh nota penjualan dan pengawasan harga lintas cabang
+            Pantau seluruh nota penjualan dan pengawasan harga
           </p>
         </div>
 
-        <div className="inline-flex flex-wrap p-1 rounded-xl bg-[#FCFBF8] border border-[#DFE5DC] self-start sm:self-auto shrink-0">
-          {(
-            [
-              { id: 'ALL', label: 'Semua' },
-              { id: 'C1', label: 'Cabang 1' },
-              { id: 'C2', label: 'Cabang 2' },
-              { id: 'C3', label: 'Cabang 3' },
-            ] as { id: TransactionsBranchFilter; label: string }[]
-          ).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => onBranchFilterChange(opt.id)}
-              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                branchFilter === opt.id
-                  ? 'bg-[#1C342C] text-[#FCFBF8]'
-                  : 'text-[#435B4D] hover:text-[#1C342C]'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        {!isSingleBranch && (
+          <div className="inline-flex flex-wrap p-1 rounded-xl bg-[#FCFBF8] border border-[#DFE5DC] self-start sm:self-auto shrink-0">
+            {filterOptions.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onBranchFilterChange(opt.id)}
+                className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  branchFilter === opt.id
+                    ? 'bg-[#1C342C] text-[#FCFBF8]'
+                    : 'text-[#435B4D] hover:text-[#1C342C]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Filter Waktu (Kiri) + Search Bar (Kanan) */}
