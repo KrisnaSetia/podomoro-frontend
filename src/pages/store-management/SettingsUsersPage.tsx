@@ -3,18 +3,14 @@ import { Percent, UserPlus, Users } from 'lucide-react';
 import { AddUserModal } from '@/src/components/modal/store-management/AddUserModal';
 import { DiscountPresetsSection } from '@/src/components/store-management/settings/DiscountPresetsSection';
 import { UsersTable } from '@/src/components/store-management/settings/UsersTable';
-import { useStore } from '@/src/context/StoreContext';
+import { useSettings } from '@/src/context/SettingsContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 
 type SettingsSubTab = 'users' | 'presets';
 
 export function SettingsUsersPage() {
-  const {
-    users,
-    discountPresets,
-    toggleUserActive,
-    openConfirmDialog,
-    showToast,
-  } = useStore();
+  const { users, discountPresets, toggleUserActive } = useSettings();
+  const { openConfirmDialog, showToast } = useUiFeedback();
 
   const [subTab, setSubTab] = useState<SettingsSubTab>('users');
   const [revealedPinIds, setRevealedPinIds] = useState<Record<string, boolean>>({});

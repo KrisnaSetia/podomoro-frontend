@@ -71,7 +71,7 @@ Seluruh komponen reusable wajib menggunakan utility class **Tailwind CSS v4** de
   - Bungkus modal standar dengan `@/src/components/ModalShell` agar konsisten memakai permukaan `#FCFBF8` (*Warm Ivory*, tanpa `#FFFFFF`), radius `rounded-3xl`, ikon & tombol tutup bulat (`rounded-full`), `max-h-[90dvh]` dengan body scrollable, serta tutup via tombol `Escape` dan klik backdrop.
   - Gunakan tombol & segmented tab berbentuk pill (`rounded-full`) dan kartu bagian internal yang ringan (`bg-[#F6F5F0]/80 border-[#ECEFE9] rounded-2xl`).
 - **Komponen Interaktif Lain**:
-  - Hindari `window.alert` / `window.confirm`; gunakan `showToast` dan `openConfirmDialog` dari `useStore()`.
+  - Hindari `window.alert` / `window.confirm`; gunakan `showToast` dan `openConfirmDialog` dari `useUiFeedback()`.
 
 ---
 

@@ -94,7 +94,6 @@ export function TransactionHistoryPage({
   const getStatusLabel = (trx: Transaction) => {
     if (trx.status === 'void') return 'Void / Dibatalkan';
     if (trx.status === 'retur_sebagian') return 'Sebagian Retur';
-    if (trx.status === 'tempo') return 'Tempo / DP';
     return 'Lunas';
   };
 
@@ -103,8 +102,6 @@ export function TransactionHistoryPage({
       return 'bg-red-50 text-red-700 border-red-200';
     if (trx.status === 'retur_sebagian')
       return 'bg-amber-50 text-amber-800 border-amber-200';
-    if (trx.status === 'tempo')
-      return 'bg-[#E5EDF0] text-[#435B4D] border-[#C8D5D9]';
     return 'bg-[#EAF3E7] text-[#1C342C] border-[#A9CD9E]';
   };
 

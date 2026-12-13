@@ -1,10 +1,11 @@
 import { XCircle } from 'lucide-react';
 import { ToastNotificationItem } from '@/src/components/ToastNotificationItem';
 import { ConfirmDialogModal } from '@/src/components/modal/ConfirmDialogModal';
-import { useStore } from '@/src/context/StoreContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 
 export function ToastContainer() {
-  const { toasts, dismissToast, confirmDialog, closeConfirmDialog } = useStore();
+  const { toasts, dismissToast, confirmDialog, closeConfirmDialog } =
+    useUiFeedback();
 
   const bannerToasts = toasts.filter((t) => t.type !== 'error');
   const errorToasts = toasts.filter((t) => t.type === 'error');

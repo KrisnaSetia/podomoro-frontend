@@ -11,7 +11,10 @@ import { UnitPriceModal } from '@/src/components/modal/pos/UnitPriceModal';
 import { CartPanel } from '@/src/components/pos/CartPanel';
 import { CatalogPanel } from '@/src/components/pos/CatalogPanel';
 import { PosTopBar } from '@/src/components/top-bar/PosTopBar';
-import { useStore } from '@/src/context/StoreContext';
+import { useCatalog } from '@/src/context/CatalogContext';
+import { usePartners } from '@/src/context/PartnerContext';
+import { useSales } from '@/src/context/SalesContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { getBranchById } from '@/src/data/accounts';
 import { TransactionHistoryPage } from '@/src/pages/pos/TransactionHistoryPage';
 import type { BranchId, UserAccount } from '@/src/types/auth';
@@ -35,6 +38,8 @@ interface PosPageProps {
   user: UserAccount;
   activeBranchId: BranchId;
   isOnline: boolean;
+  activeView: 'cashier' | 'history';
+  onChangeView: (view: 'cashier' | 'history') => void;
   onChangeBranch: (branchId: BranchId) => void;
   onBackToMenu: () => void;
   onToggleOnline: () => void;
@@ -45,24 +50,24 @@ export function PosPage({
   user,
   activeBranchId,
   isOnline,
+  activeView,
+  onChangeView,
   onChangeBranch,
   onBackToMenu,
   onToggleOnline,
   onLogout,
 }: PosPageProps) {
+  const { products } = useCatalog();
+  const { customers, addCustomer } = usePartners();
   const {
-    products,
-    customers,
     transactions,
     heldCarts,
     holdCart,
     removeHeldCart,
     completeSale,
     processReturnVoid,
-    addCustomer,
-    showToast,
-    openConfirmDialog,
-  } = useStore();
+  } = useSales();
+  const { showToast, openConfirmDialog } = useUiFeedback();
 
   const activeProducts = useMemo(
     () => products.filter((p) => p.isActive !== false),
@@ -73,7 +78,6 @@ export function PosPage({
     [customers]
   );
 
-  const [activeView, setActiveView] = useState<'cashier' | 'history'>('cashier');
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
   // Active cart state
@@ -600,7 +604,7 @@ export function PosPage({
           }
         : null
     );
-    setActiveView('cashier');
+    onChangeView('cashier');
     showToast(
       'success',
       `Nota ${trx.receiptNumber} dibuka. Item lama terkunci, silakan tambah barang baru.`
@@ -616,10 +620,8 @@ export function PosPage({
     paymentMethod: PaymentMethod;
     amountPaid: number;
     changeAmount: number;
-    remainingDebt: number;
     referenceNumber?: string;
     pinOwnerName: string;
-    offlineTempoOverLimit?: boolean;
   }) => {
     const result = completeSale({
       branchId: activeBranchId,
@@ -699,13 +701,9 @@ export function PosPage({
               activeView={activeView}
               onChangeBranch={handleBranchSwitch}
               onBackToMenu={onBackToMenu}
-              onBackToCashier={() => setActiveView('cashier')}
+              onBackToCashier={() => onChangeView('cashier')}
               onToggleOnline={onToggleOnline}
-              onToggleHistory={() =>
-                setActiveView((prev) =>
-                  prev === 'cashier' ? 'history' : 'cashier'
-                )
-              }
+              onToggleHistory={() => onChangeView('history')}
               onOpenTransferModal={() => setShowTransferModal(true)}
               onOpenDeviceSettings={() => setShowDeviceSettingsModal(true)}
               onLogout={handleRequestLogout}
@@ -828,13 +826,9 @@ export function PosPage({
             activeView={activeView}
             onChangeBranch={handleBranchSwitch}
             onBackToMenu={onBackToMenu}
-            onBackToCashier={() => setActiveView('cashier')}
+            onBackToCashier={() => onChangeView('cashier')}
             onToggleOnline={onToggleOnline}
-            onToggleHistory={() =>
-              setActiveView((prev) =>
-                prev === 'cashier' ? 'history' : 'cashier'
-              )
-            }
+            onToggleHistory={() => onChangeView('cashier')}
             onOpenTransferModal={() => setShowTransferModal(true)}
             onOpenDeviceSettings={() => setShowDeviceSettingsModal(true)}
             onLogout={handleRequestLogout}
@@ -890,7 +884,6 @@ export function PosPage({
         <PaymentModal
           activeBranchId={activeBranchId}
           currentUser={user}
-          isOnline={isOnline}
           amountDue={amountDue}
           isRevision={Boolean(editingTransaction)}
           revisionLabel={
@@ -898,8 +891,6 @@ export function PosPage({
               ? `REVISI KE-${editingTransaction.revisionCount + 1}`
               : undefined
           }
-          selectedCustomer={selectedCustomer}
-          onOpenCustomerPicker={() => setShowCustomerModal(true)}
           onClose={() => setShowPaymentModal(false)}
           onCompletePayment={handleCompletePayment}
         />

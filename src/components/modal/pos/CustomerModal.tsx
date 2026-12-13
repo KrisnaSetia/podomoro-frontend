@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, Check, Search, UserPlus, Users, X } from 'lucide-react';
 import { ModalShell } from '@/src/components/ModalShell';
-import { useStore } from '@/src/context/StoreContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { Customer, CustomerType } from '@/src/types/pos';
 import { hasForbiddenCustomerNameKeyword } from '@/src/utils/posHelpers';
 
@@ -20,7 +20,7 @@ export function CustomerModal({
   onSelectCustomer,
   onAddCustomer,
 }: CustomerModalProps) {
-  const { showToast } = useStore();
+  const { showToast } = useUiFeedback();
   const [search, setSearch] = useState('');
   const [isAdding, setIsAdding] = useState(false);
 

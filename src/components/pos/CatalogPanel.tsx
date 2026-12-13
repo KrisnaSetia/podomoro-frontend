@@ -7,7 +7,8 @@ import {
 import { CatalogFilterBar } from '@/src/components/pos/CatalogFilterBar';
 import { CatalogProductCard } from '@/src/components/pos/CatalogProductCard';
 import { CustomNominalNumpad } from '@/src/components/pos/CustomNominalNumpad';
-import { useStore } from '@/src/context/StoreContext';
+import { useCatalog } from '@/src/context/CatalogContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { BranchId } from '@/src/types/auth';
 import type { Product, ProductUnit, ProductVariantRow } from '@/src/types/pos';
 import { findProductAndUnitByBarcode } from '@/src/utils/posHelpers';
@@ -33,7 +34,8 @@ export function CatalogPanel({
   onBarcodeUnitScan,
   onAddCustomItem,
 }: CatalogPanelProps) {
-  const { categories, showToast } = useStore();
+  const { categories } = useCatalog();
+  const { showToast } = useUiFeedback();
   const [searchQuery, setSearchQuery] = useState('');
   const [sideFilter, setSideFilter] = useState<SideFilterMode>('all');
 

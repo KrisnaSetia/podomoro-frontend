@@ -7,7 +7,9 @@ import {
   type ProductStatusFilter,
 } from '@/src/components/store-management/products/ProductFilterBar';
 import { ProductTable } from '@/src/components/store-management/products/ProductTable';
-import { useStore } from '@/src/context/StoreContext';
+import { useCatalog } from '@/src/context/CatalogContext';
+import { usePartners } from '@/src/context/PartnerContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { Product, ProductCategory } from '@/src/types/pos';
 
 function getProductStatusFilterValue(prod: Product): ProductStatusFilter {
@@ -17,15 +19,9 @@ function getProductStatusFilterValue(prod: Product): ProductStatusFilter {
 }
 
 export function MasterProductsPage() {
-  const {
-    products,
-    categories,
-    suppliers,
-    supplierCompanies,
-    toggleProductActive,
-    openConfirmDialog,
-    showToast,
-  } = useStore();
+  const { products, categories, toggleProductActive } = useCatalog();
+  const { suppliers, supplierCompanies } = usePartners();
+  const { openConfirmDialog, showToast } = useUiFeedback();
 
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);

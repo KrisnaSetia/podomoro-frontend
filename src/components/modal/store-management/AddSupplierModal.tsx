@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Building2, Plus } from 'lucide-react';
 import { ModalShell } from '@/src/components/ModalShell';
-import { useStore } from '@/src/context/StoreContext';
+import { usePartners } from '@/src/context/PartnerContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { Supplier } from '@/src/types/pos';
 
 interface AddSupplierModalProps {
@@ -18,8 +19,8 @@ export function AddSupplierModal({
     addSupplierCompany,
     addSupplier,
     updateSupplier,
-    showToast,
-  } = useStore();
+  } = usePartners();
+  const { showToast } = useUiFeedback();
 
   const initialCompanyId =
     editingSupplier?.companyId ??

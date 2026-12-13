@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AlertCircle, Percent } from 'lucide-react';
 import { ModalShell } from '@/src/components/ModalShell';
-import { useStore } from '@/src/context/StoreContext';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { UserRole } from '@/src/types/auth';
 import type { CartDiscount, CartItem } from '@/src/types/pos';
 import {
@@ -25,7 +25,7 @@ export function DiscountModal({
   onClose,
   onApplyDiscount,
 }: DiscountModalProps) {
-  const { discountPresets } = useStore();
+  const { discountPresets } = useSettings();
   const activePresets = discountPresets.filter((p) => p.isActive);
 
   const [manualType, setManualType] = useState<'amount' | 'percent'>(

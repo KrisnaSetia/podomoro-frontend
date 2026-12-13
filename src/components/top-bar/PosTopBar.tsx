@@ -13,7 +13,8 @@ import {
   User,
 } from 'lucide-react';
 import { SelectDropdown } from '@/src/components/SelectDropdown';
-import { useStore } from '@/src/context/StoreContext';
+import { useInventory } from '@/src/context/InventoryContext';
+import { useSettings } from '@/src/context/SettingsContext';
 import { BRANCHES, STORE_INFO } from '@/src/data/accounts';
 import type { BranchId, UserAccount } from '@/src/types/auth';
 
@@ -65,7 +66,8 @@ export function PosTopBar({
   onOpenDeviceSettings,
   onLogout,
 }: PosTopBarProps) {
-  const { branchSettings, stockTransfers } = useStore();
+  const { branchSettings } = useSettings();
+  const { stockTransfers } = useInventory();
   const deviceCfg = branchSettings[activeBranchId];
   const printerOk = deviceCfg?.printerConnected ?? true;
   const incomingTransferCount = stockTransfers.filter(

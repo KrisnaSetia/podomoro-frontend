@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, Printer, X } from 'lucide-react';
-import { useStore } from '@/src/context/StoreContext';
+import { useSettings } from '@/src/context/SettingsContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { STORE_INFO, getBranchById } from '@/src/data/accounts';
 import type { Transaction } from '@/src/types/pos';
 import {
@@ -20,7 +21,8 @@ export function ReceiptModal({
   bannerLabel,
   onClose,
 }: ReceiptModalProps) {
-  const { branchSettings, showToast } = useStore();
+  const { branchSettings } = useSettings();
+  const { showToast } = useUiFeedback();
   const [printedNotice, setPrintedNotice] = useState(false);
 
   const branchInfo = getBranchById(transaction.branchId);
@@ -30,11 +32,7 @@ export function ReceiptModal({
   const is80mm = paperSize === '80mm';
 
   const methodLabel =
-    transaction.paymentMethod === 'tunai'
-      ? 'Tunai'
-      : transaction.paymentMethod === 'transfer_qris'
-      ? 'Transfer / QRIS'
-      : 'Tempo / DP';
+    transaction.paymentMethod === 'tunai' ? 'Tunai' : 'Transfer / QRIS';
 
   const effectiveBanner =
     bannerLabel ??
@@ -247,12 +245,6 @@ export function ReceiptModal({
                 <div className="flex justify-between font-bold">
                   <span>Kembalian</span>
                   <span>{formatRupiah(transaction.changeAmount)}</span>
-                </div>
-              )}
-              {transaction.remainingDebt > 0 && (
-                <div className="flex justify-between font-bold">
-                  <span>Sisa Piutang</span>
-                  <span>{formatRupiah(transaction.remainingDebt)}</span>
                 </div>
               )}
               {transaction.totalSavings > 0 && (

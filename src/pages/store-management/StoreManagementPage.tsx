@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   ArrowLeftRight,
   BarChart3,
@@ -9,22 +9,16 @@ import {
   Settings,
   Users,
 } from 'lucide-react';
+import { Outlet } from 'react-router-dom';
 import {
   StoreManagementSidebar,
-  type StoreManagementMenuId,
   type StoreManagementNavItem,
 } from '@/src/components/store-management/layout/StoreManagementSidebar';
 import { StoreManagementTopBar } from '@/src/components/top-bar/StoreManagementTopBar';
-import { useStore } from '@/src/context/StoreContext';
+import { useCatalog } from '@/src/context/CatalogContext';
+import { useInventory } from '@/src/context/InventoryContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { BRANCHES } from '@/src/data/accounts';
-import { CustomersDebtPage } from '@/src/pages/store-management/CustomersDebtPage';
-import { DashboardPage } from '@/src/pages/store-management/DashboardPage';
-import { MasterProductsPage } from '@/src/pages/store-management/MasterProductsPage';
-import { SettingsUsersPage } from '@/src/pages/store-management/SettingsUsersPage';
-import { StockManagementPage } from '@/src/pages/store-management/StockManagementPage';
-import { StoreTransactionsPage } from '@/src/pages/store-management/StoreTransactionsPage';
-import { SuppliersPage } from '@/src/pages/store-management/SuppliersPage';
-import { TransferStockPage } from '@/src/pages/store-management/TransferStockPage';
 import type { UserAccount } from '@/src/types/auth';
 
 interface StoreManagementPageProps {
@@ -42,8 +36,9 @@ export function StoreManagementPage({
   onBackToMenu,
   onLogout,
 }: StoreManagementPageProps) {
-  const { products, stockTransfers, openConfirmDialog } = useStore();
-  const [activeMenu, setActiveMenu] = useState<StoreManagementMenuId>('dashboard');
+  const { products } = useCatalog();
+  const { stockTransfers } = useInventory();
+  const { openConfirmDialog } = useUiFeedback();
 
   const handleLogoutClick = () => {
     openConfirmDialog({
@@ -76,26 +71,54 @@ export function StoreManagementPage({
   const navItems: StoreManagementNavItem[] = [
     {
       id: 'dashboard',
+      to: '/admin/dashboard',
       label: 'Dashboard Analitik',
       icon: BarChart3,
     },
-    { id: 'transactions', label: 'Riwayat Transaksi', icon: ClipboardList },
-    { id: 'products', label: 'Manajemen Barang & Harga', icon: Package },
+    {
+      id: 'transactions',
+      to: '/admin/transactions',
+      label: 'Riwayat Transaksi',
+      icon: ClipboardList,
+    },
+    {
+      id: 'products',
+      to: '/admin/products',
+      label: 'Manajemen Barang & Harga',
+      icon: Package,
+    },
     {
       id: 'stock',
+      to: '/admin/stock',
       label: 'Stok, Terima & Opname',
       icon: Boxes,
       badge: lowStockCount > 0 ? lowStockCount : undefined,
     },
     {
       id: 'transfers',
+      to: '/admin/transfers',
       label: 'Transfer Antar-Cabang',
       icon: ArrowLeftRight,
       badge: pendingTransferCount > 0 ? pendingTransferCount : undefined,
     },
-    { id: 'suppliers', label: 'Supplier & Tim Sales', icon: Building2 },
-    { id: 'customers', label: 'Pelanggan & Piutang', icon: Users },
-    { id: 'settings', label: 'Pengaturan & Pengguna', icon: Settings },
+    {
+      id: 'suppliers',
+      to: '/admin/suppliers',
+      label: 'Supplier & Tim Sales',
+      icon: Building2,
+    },
+    {
+      id: 'customers',
+      to: '/admin/customers',
+      label: 'Pelanggan & Top Spender',
+      icon: Users,
+    },
+    {
+      id: 'settings',
+      to: '/admin/settings',
+      label: 'Pengaturan & Pengguna',
+      icon: Settings,
+    },
   ];
 
   return (
@@ -109,22 +132,11 @@ export function StoreManagementPage({
       />
 
       <div className="flex flex-1 min-h-0 flex-col overflow-hidden lg:flex-row">
-        <StoreManagementSidebar
-          navItems={navItems}
-          activeMenu={activeMenu}
-          onSelectMenu={setActiveMenu}
-        />
+        <StoreManagementSidebar navItems={navItems} />
 
         <main className="min-w-0 flex-1 overflow-y-auto p-3 sm:p-6">
           <div className="mx-auto max-w-[1160px]">
-            {activeMenu === 'dashboard' && <DashboardPage />}
-            {activeMenu === 'transactions' && <StoreTransactionsPage />}
-            {activeMenu === 'products' && <MasterProductsPage />}
-            {activeMenu === 'stock' && <StockManagementPage user={user} />}
-            {activeMenu === 'transfers' && <TransferStockPage />}
-            {activeMenu === 'suppliers' && <SuppliersPage />}
-            {activeMenu === 'customers' && <CustomersDebtPage />}
-            {activeMenu === 'settings' && <SettingsUsersPage />}
+            <Outlet />
           </div>
         </main>
       </div>

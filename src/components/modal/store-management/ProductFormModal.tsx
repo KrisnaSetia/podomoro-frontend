@@ -27,7 +27,10 @@ import {
   type Section2Draft,
   type VariantRowDraft,
 } from '@/src/components/store-management/products/productFormHelpers';
-import { useStore } from '@/src/context/StoreContext';
+import { useCatalog } from '@/src/context/CatalogContext';
+import { useInventory } from '@/src/context/InventoryContext';
+import { usePartners } from '@/src/context/PartnerContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { BRANCHES } from '@/src/data/accounts';
 import type { BranchId } from '@/src/types/auth';
 import type {
@@ -95,14 +98,10 @@ export function ProductFormModal({
   editingProduct,
   onClose,
 }: ProductFormModalProps) {
-  const {
-    categories,
-    supplierCompanies,
-    addCategory,
-    addProduct,
-    updateProduct,
-    showToast,
-  } = useStore();
+  const { categories, addCategory, addProduct, updateProduct } = useCatalog();
+  const { recordInitialStockSaldoAwal } = useInventory();
+  const { supplierCompanies } = usePartners();
+  const { showToast } = useUiFeedback();
 
   const defaultSupplierId = supplierCompanies[0]?.id ?? 'sup-indofood';
   const initial = useMemo(
@@ -452,9 +451,10 @@ export function ProductFormModal({
         'Barang Berhasil Diperbarui'
       );
     } else {
-      addProduct(payload, {
-        recordInitialStockAsSaldoAwal: hasInitialStock,
-      });
+      const created = addProduct(payload);
+      if (hasInitialStock) {
+        recordInitialStockSaldoAwal(created);
+      }
       showToast(
         'success',
         isPendingCost

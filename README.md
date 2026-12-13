@@ -1,17 +1,17 @@
 # PODOMORO APP — Sistem POS & ERP Warung Grosir
 
-Prototype frontend aplikasi **Kasir / POS** dan **Pengelolaan & Laporan** multi-cabang untuk warung grosir **PODOMORO APP** (Cabang 1 Bantargebang, Cabang 2 Cikarang, Cabang 3 Bekasi).
+Frontend aplikasi **Kasir / POS** dan **Pengelolaan & Laporan** multi-cabang untuk warung grosir **PODOMORO APP** (Cabang 1 Bantargebang, Cabang 2 Cikarang, Cabang 3 Bekasi), disusun dengan **Clean Architecture** yang siap disambungkan ke Backend REST API + PostgreSQL 16 (On-Premise Mini PC) dan mode **Offline-First**.
 
-> **Catatan Arsitektur:** Seluruh data dan interaksi saat ini berjalan **100% client-side (in-memory)** menggunakan React Context (`StoreContext`) dengan seed data lokal. Refresh browser akan mengembalikan data ke kondisi awal.
+> **Mode Data:** Secara default aplikasi berjalan dengan **Mock In-Memory** (tanpa backend). Isi `VITE_API_BASE_URL` di `.env` (lihat `.env.example`) untuk mengaktifkan adapter REST API pada `src/services/`.
 
 ---
 
 ## Tech Stack
 
 - **React 19** + **TypeScript 7**
-- **Vite 8**
-- **Tailwind CSS v4**
-- **Lucide React** & **Motion**
+- **Vite 8** + **React Router (`react-router-dom`)**
+- **Tailwind CSS v4** (palet warm-stone & forest-sage, tanpa `#FFFFFF` / `bg-white`)
+- **Recharts**, **Lucide React**, & **Motion**
 
 ---
 
@@ -27,7 +27,7 @@ Prototype frontend aplikasi **Kasir / POS** dan **Pengelolaan & Laporan** multi-
    ```bash
    npm run dev
    ```
-   Aplikasi berjalan di `http://localhost:3000`. *(Tidak perlu membuat `.env` atau mengisi API key karena tidak ada backend/API eksternal.)*
+   Aplikasi berjalan di `http://localhost:3000`.
 
 3. **Cek TypeScript & build produksi:**
    ```bash
@@ -41,10 +41,19 @@ Prototype frontend aplikasi **Kasir / POS** dan **Pengelolaan & Laporan** multi-
 
 | Username | Password | Role | Cabang | PIN Kasir | Akses |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `ahmad` | `123456` | `admin` | Semua Cabang | `123456` | Kasir/POS & Pengelolaan/Laporan |
-| `budi` | `123456` | `kasir` | `C1` (Bantargebang) | `1234` | Kasir/POS |
-| `siti` | `123456` | `kasir` | `C2` (Cikarang) | `2222` | Kasir/POS |
-| `joko` | `123456` | `kasir` | `C3` (Bekasi) | `3333` | Kasir/POS |
+| `ahmad` | `123456` | `admin` | Semua Cabang | `123456` | Kasir/POS (`/pos/*`) & Pengelolaan (`/admin/*`) |
+| `budi` | `123456` | `kasir` | `C1` (Bantargebang) | `1234` | Kasir/POS (`/pos/*`) |
+| `siti` | `123456` | `kasir` | `C2` (Cikarang) | `2222` | Kasir/POS (`/pos/*`) |
+| `joko` | `123456` | `kasir` | `C3` (Bekasi) | `3333` | Kasir/POS (`/pos/*`) |
+
+---
+
+## Peta Rute & Guard
+
+- `/login` — Halaman login (`RequireGuest`)
+- `/` — Pilihan 2 Modul: Kasir / POS & Pengelolaan & Laporan (`RequireAuth`)
+- `/pos` & `/pos/history` — Layar Kasir & Riwayat Transaksi cabang aktif (`RequireAuth`, beroperasi Online & Offline; pembayaran **Tunai** & **Transfer / QRIS** saja)
+- `/admin/dashboard`, `/admin/transactions`, `/admin/products`, `/admin/stock`, `/admin/transfers`, `/admin/suppliers`, `/admin/customers`, `/admin/settings` — Pengelolaan & Laporan (`RequireAuth` + `RequireRole(['admin'])` + `RequireOnline`)
 
 ---
 
@@ -52,21 +61,45 @@ Prototype frontend aplikasi **Kasir / POS** dan **Pengelolaan & Laporan** multi-
 
 ```text
 src/
-├── App.tsx                  # Shell autentikasi, pilihan modul & cabang aktif
-├── pages/                   # Halaman utama (auth, home, pos, store-management)
-├── components/              # Komponen UI granular, top-bar, dan modal per domain
-├── context/StoreContext.tsx # State management & aturan bisnis in-memory
-├── data/                    # Data awal akun, cabang, produk, transaksi, stok
-├── types/                   # Definisi tipe TypeScript (auth & pos)
-└── utils/posHelpers.ts      # Helper kalkulasi harga, diskon, stok, & barcode
+├── App.tsx                  # Root shell: StoreProvider, SessionProvider, AppRouter, ToastContainer
+├── routes/                  # AppRouter.tsx & RouteGuards.tsx (auth, role, online guard)
+├── context/                 # 6 domain context + SessionContext + StoreProvider composer
+│   ├── UiFeedbackContext.tsx
+│   ├── SessionContext.tsx
+│   ├── SettingsContext.tsx
+│   ├── PartnerContext.tsx
+│   ├── CatalogContext.tsx
+│   ├── InventoryContext.tsx
+│   ├── SalesContext.tsx
+│   └── StoreContext.tsx
+├── domain/                  # Pure TypeScript business logic (bebas React)
+│   ├── unitConversion.ts    # Tangga satuan, presisi desimal 0.1g, barcode lookup
+│   ├── inventoryMath.ts     # Moving Average Cost (MAC) & deteksi margin warning
+│   └── pricingGuard.ts      # Margin Guard anti-rugi, proteksi pending HPP, diskon guard
+├── services/                # Abstraksi data layer (Mock default -> siap REST API + Offline Queue)
+│   ├── apiClient.ts         # HTTP wrapper (VITE_API_BASE_URL, JWT Bearer, timeout)
+│   ├── endpoints.ts         # Kontrak endpoint /api/v1/*
+│   ├── offlineQueue.ts      # Antrean FIFO transaksi offline (UUID v4 + sync-batch)
+│   ├── authService.ts
+│   ├── catalogService.ts
+│   ├── inventoryService.ts
+│   ├── posService.ts
+│   ├── partnerService.ts
+│   └── settingsService.ts
+├── pages/                   # Halaman layar penuh (auth, home, pos, store-management)
+├── components/              # Komponen UI granular, top-bar, modal, dan shared UI
+├── data/                    # Seed data awal akun, cabang, produk, transaksi, stok
+├── types/                   # Model domain (auth.ts, pos.ts) & kontrak DTO PostgreSQL (apiDto.ts)
+└── utils/posHelpers.ts      # Formatting UI, helper tanggal, EAN-13, UUID v4
 ```
 
 ---
 
 ## Dokumentasi untuk AI Coding Agent
 
-Aturan singkat pengembangan tersedia di [AGENTS.md](AGENTS.md), dan rincian domain/modul tersimpan di folder `.agents/`:
+Aturan pengembangan tersedia di [AGENTS.md](AGENTS.md), blueprint arsitektur di [konteks_proyek_blueprint_clean_architecture_podomoro.md](konteks_proyek_blueprint_clean_architecture_podomoro.md), dan rincian domain di folder `.agents/`:
 - `.agents/pos.md` — Spesifikasi & aturan bisnis Modul Kasir / POS
 - `.agents/store-management.md` — Spesifikasi 8 menu Modul Pengelolaan & Laporan
-- `.agents/data-model.md` — Arsitektur data, state, cabang, akun demo, & alur Auth/Home
-- `.agents/plans/redesign-products-stock.md` — Rencana implementasi redesign manajemen barang & stok
+- `.agents/data-model.md` — Arsitektur routing, context per domain, pure domain logic, & service layer
+- `.agents/ux-guidelines.md` — Standar warna warm-ivory, anti-clipping, & responsivitas 320px–ultrawide
+- `.agents/skills/reusable-ui-components/SKILL.md` — Panduan komponen UI reusable
