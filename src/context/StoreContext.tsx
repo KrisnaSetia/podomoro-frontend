@@ -99,8 +99,6 @@ export function useStore() {
     stockTransfers: inventory.stockTransfers,
     receiveGoods: inventory.receiveGoods,
     submitStockOpname: inventory.submitStockOpname,
-    createAndShipTransfer: inventory.createAndShipTransfer,
-    receiveTransfer: inventory.receiveTransfer,
 
     // Sales
     transactions: sales.transactions,

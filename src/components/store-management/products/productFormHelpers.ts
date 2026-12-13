@@ -1,5 +1,4 @@
-import { BRANCHES } from '@/src/data/accounts';
-import type { BranchId } from '@/src/types/auth';
+import type { BranchId, BranchInfo } from '@/src/types/auth';
 import type {
   ParentPurchaseUnitConfig,
   Product,
@@ -251,9 +250,14 @@ export function computeBranchInitialStockBase(
 export function buildInitial4SectionState(
   editingProduct: Product | null,
   categories: ProductCategory[],
-  defaultSupplierId: string
+  defaultSupplierId: string,
+  branches: BranchInfo[]
 ) {
   if (!editingProduct) {
+    const emptyBranchStocks: BranchMultiUnitStock = {};
+    for (const b of branches) {
+      emptyBranchStocks[b.id] = {};
+    }
     const defaultSection2: Section2Draft = {
       presetId: '',
       parentUnitName: 'Dus',
@@ -281,7 +285,7 @@ export function buildInitial4SectionState(
       childRows: [] as ChildUnitRowDraft[],
       variantRows: [] as VariantRowDraft[],
       hasInitialStock: false,
-      branchUnitStocks: { C1: {}, C2: {}, C3: {} } as BranchMultiUnitStock,
+      branchUnitStocks: emptyBranchStocks,
     };
   }
 
@@ -367,9 +371,9 @@ export function buildInitial4SectionState(
     }
   );
 
-  const branchUnitStocks: BranchMultiUnitStock = { C1: {}, C2: {}, C3: {} };
+  const branchUnitStocks: BranchMultiUnitStock = {};
   const eligibleStockUnits = sortedUnits.filter((u) => u.conversion >= 1);
-  for (const b of BRANCHES) {
+  for (const b of branches) {
     const split = decomposeStockToUnits(
       editingProduct.stockByBranch[b.id] ?? 0,
       eligibleStockUnits

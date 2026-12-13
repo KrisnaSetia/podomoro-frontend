@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
+import { SlideOverDrawer } from '@/src/components/SlideOverDrawer';
 import { useCatalog } from '@/src/context/CatalogContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { ProductCategory } from '@/src/types/pos';
@@ -222,62 +223,83 @@ export function CategoryManagerModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-[#1C342C]/55 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="category-manager-title"
-    >
-      <div className="w-full max-w-[780px] max-h-[90vh] bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] shadow-[0_24px_56px_-16px_rgba(28,52,44,0.32)] flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-[#DFE5DC] flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            {assignTargetCategory ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setAssignTargetCategory(null);
-                  setSelectedProductIds([]);
-                }}
-                className="min-h-[40px] px-3 rounded-xl border border-[#DFE5DC] bg-[#F6F5F0] hover:bg-[#EAF3E7] text-[#1C342C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Kembali</span>
-              </button>
-            ) : (
-              <div className="w-10 h-10 rounded-xl bg-[#EAF3E7] border border-[#A9CD9E] text-[#506F57] flex items-center justify-center shrink-0">
-                <FolderCog className="w-5 h-5" />
-              </div>
-            )}
-            <div className="min-w-0">
-              <h2
-                id="category-manager-title"
-                className="text-lg font-extrabold text-[#1C342C] truncate"
-              >
-                {assignTargetCategory
-                  ? `Pilih Barang → ${assignTargetCategory}`
-                  : 'Kelola Kategori Produk'}
-              </h2>
-              <p className="text-xs text-[#526B65]">
-                {assignTargetCategory
-                  ? 'Centang beberapa barang sekaligus untuk langsung dimasukkan ke kategori ini'
-                  : 'Tambah, ubah nama, tetapkan barang massal, atau hapus kategori kosong (tersinkronisasi langsung ke Kasir POS)'}
-              </p>
-            </div>
-          </div>
-
+    <SlideOverDrawer
+      title={
+        assignTargetCategory
+          ? `Pilih Barang → ${assignTargetCategory}`
+          : 'Kelola Kategori Produk'
+      }
+      subtitle={
+        assignTargetCategory
+          ? 'Centang beberapa barang sekaligus untuk langsung dimasukkan ke kategori ini'
+          : 'Tambah, ubah nama, tetapkan barang massal, atau hapus kategori kosong (tersinkronisasi langsung ke Kasir POS)'
+      }
+      icon={
+        assignTargetCategory ? (
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Tutup kelola kategori"
-            className="w-10 h-10 rounded-xl border border-[#DFE5DC] text-[#526B65] hover:bg-[#F6F5F0] flex items-center justify-center shrink-0 cursor-pointer"
+            onClick={() => {
+              setAssignTargetCategory(null);
+              setSelectedProductIds([]);
+            }}
+            className="min-h-[38px] px-3 rounded-full border border-[#DFE5DC] bg-[#F6F5F0] hover:bg-[#EAF3E7] text-[#1C342C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
           >
-            <X className="w-5 h-5" />
+            <ArrowLeft className="w-4 h-4" />
+            <span>Kembali</span>
           </button>
-        </div>
-
-        {/* BODY: Either Main Category Manager OR Assign-to-Items Sub-View */}
-        {assignTargetCategory ? (
+        ) : (
+          <FolderCog className="w-5 h-5" aria-hidden="true" />
+        )
+      }
+      plainIcon={Boolean(assignTargetCategory)}
+      size="lg"
+      bodyClassName="p-0 flex flex-col"
+      onClose={onClose}
+      footer={
+        assignTargetCategory ? (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setAssignTargetCategory(null);
+                setSelectedProductIds([]);
+              }}
+              className="min-h-[46px] px-5 rounded-full border border-[#DFE5DC] bg-[#FCFBF8] text-[#435B4D] font-semibold text-xs sm:text-sm cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={selectedProductIds.length === 0}
+              onClick={handleConfirmAssign}
+              className={`min-h-[46px] px-5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors ${
+                selectedProductIds.length > 0
+                  ? 'bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] cursor-pointer'
+                  : 'bg-[#DCE2DE] text-[#6F866C] cursor-not-allowed'
+              }`}
+            >
+              <ListChecks className="w-4 h-4" />
+              <span>
+                Masukkan {selectedProductIds.length} Barang ke{' '}
+                {assignTargetCategory}
+              </span>
+            </button>
+          </div>
+        ) : (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[46px] px-6 rounded-full bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-xs sm:text-sm font-bold cursor-pointer"
+            >
+              Tutup
+            </button>
+          </div>
+        )
+      }
+    >
+      {/* BODY: Either Main Category Manager OR Assign-to-Items Sub-View */}
+      {assignTargetCategory ? (
           <>
             <div className="p-5 pb-3 border-b border-[#ECEFE9] bg-[#F6F5F0]/70 space-y-3 shrink-0">
               <div className="flex flex-wrap items-center gap-2.5">
@@ -397,35 +419,6 @@ export function CategoryManagerModal({
                   Tidak ada barang yang cocok dengan kata kunci pencarian.
                 </p>
               )}
-            </div>
-
-            <div className="px-6 py-4 bg-[#F6F5F0] border-t border-[#DFE5DC] flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setAssignTargetCategory(null);
-                  setSelectedProductIds([]);
-                }}
-                className="min-h-[46px] px-5 rounded-xl border border-[#DFE5DC] bg-[#FCFBF8] hover:bg-[#EFEFE8] text-[#435B4D] text-sm font-semibold cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={selectedProductIds.length === 0}
-                onClick={handleConfirmAssign}
-                className={`min-h-[46px] px-6 rounded-xl text-sm font-bold inline-flex items-center gap-2 transition-colors ${
-                  selectedProductIds.length > 0
-                    ? 'bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] cursor-pointer'
-                    : 'bg-[#DCE2DE] text-[#6F866C] cursor-not-allowed'
-                }`}
-              >
-                <ListChecks className="w-4 h-4" />
-                <span>
-                  Masukkan {selectedProductIds.length} Barang ke{' '}
-                  {assignTargetCategory}
-                </span>
-              </button>
             </div>
           </>
         ) : (
@@ -662,20 +655,8 @@ export function CategoryManagerModal({
                 </div>
               </div>
             </div>
-
-            {/* Footer */}
-            <div className="px-6 py-4 bg-[#F6F5F0] border-t border-[#DFE5DC] flex justify-end shrink-0">
-              <button
-                type="button"
-                onClick={onClose}
-                className="min-h-[46px] px-6 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-sm font-bold cursor-pointer"
-              >
-                Tutup
-              </button>
-            </div>
           </>
         )}
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 }

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Check, Printer, X } from 'lucide-react';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import { STORE_INFO, getBranchById } from '@/src/data/accounts';
 import type { Transaction } from '@/src/types/pos';
 import {
   formatCartItemRateLabel,
@@ -21,11 +20,11 @@ export function ReceiptModal({
   bannerLabel,
   onClose,
 }: ReceiptModalProps) {
-  const { branchSettings } = useSettings();
+  const { branchSettings, storeProfile, getBranchInfo } = useSettings();
   const { showToast } = useUiFeedback();
   const [printedNotice, setPrintedNotice] = useState(false);
 
-  const branchInfo = getBranchById(transaction.branchId);
+  const branchInfo = getBranchInfo(transaction.branchId);
   const currentBranchSettings = branchSettings[transaction.branchId];
   const paperSize = currentBranchSettings?.receiptPaperSize ?? '58mm';
   const printerConnected = currentBranchSettings?.printerConnected ?? true;
@@ -104,13 +103,25 @@ export function ReceiptModal({
             )}
 
             <div className="text-center pb-3 border-b border-dashed border-[#6F866C]">
+              {storeProfile.logoUrl && (
+                <img
+                  src={storeProfile.logoUrl}
+                  alt={storeProfile.storeName}
+                  className="w-10 h-10 mx-auto mb-1.5 rounded-lg object-cover border border-[#DFE5DC]"
+                />
+              )}
               <p className="text-[15px] font-extrabold tracking-wide">
-                {STORE_INFO.name}
+                {storeProfile.storeName}
               </p>
               <p className="text-[11px] font-semibold">
                 {transaction.branchName ?? branchInfo.name}
               </p>
               <p className="text-[10px] text-[#526B65]">{branchInfo.address}</p>
+              {currentBranchSettings?.receiptHeaderNote && (
+                <p className="text-[10px] text-[#435B4D] mt-0.5">
+                  {currentBranchSettings.receiptHeaderNote}
+                </p>
+              )}
             </div>
 
             <div className="py-2.5 border-b border-dashed border-[#6F866C] text-[11px] space-y-0.5">
@@ -256,8 +267,14 @@ export function ReceiptModal({
             </div>
 
             <div className="pt-3 text-center text-[10.5px] text-[#526B65]">
-              <p>Terima kasih telah berbelanja</p>
-              <p>di {STORE_INFO.name}</p>
+              {currentBranchSettings?.receiptFooterNote ? (
+                <p>{currentBranchSettings.receiptFooterNote}</p>
+              ) : (
+                <>
+                  <p>Terima kasih telah berbelanja</p>
+                  <p>di {storeProfile.storeName}</p>
+                </>
+              )}
             </div>
           </div>
         </div>

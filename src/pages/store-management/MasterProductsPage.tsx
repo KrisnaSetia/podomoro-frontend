@@ -108,14 +108,34 @@ export function MasterProductsPage() {
     setDetailProductId(null);
   }, []);
 
-  const handleOpenAddModal = () => {
+  const handleOpenAddModal = useCallback(() => {
+    setDetailProductId(null);
+    setShowCategoryModal(false);
     setEditingProduct(null);
     setShowProductModal(true);
-  };
+  }, []);
 
   const handleOpenEditModal = useCallback((prod: Product) => {
+    setDetailProductId(null);
+    setShowCategoryModal(false);
     setEditingProduct(prod);
     setShowProductModal(true);
+  }, []);
+
+  const handleOpenCategoryModal = useCallback(() => {
+    setDetailProductId(null);
+    setShowProductModal(false);
+    setEditingProduct(null);
+    setShowCategoryModal(true);
+  }, []);
+
+  const handleSelectProduct = useCallback((productId: string | null) => {
+    if (productId !== null) {
+      setShowProductModal(false);
+      setEditingProduct(null);
+      setShowCategoryModal(false);
+    }
+    setDetailProductId(productId);
   }, []);
 
   const handleRequestToggleActive = useCallback(
@@ -162,7 +182,7 @@ export function MasterProductsPage() {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setShowCategoryModal(true)}
+            onClick={handleOpenCategoryModal}
             className="min-h-[44px] px-4 rounded-xl border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C] text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-colors"
           >
             <FolderCog className="w-4 h-4 text-[#506F57]" />
@@ -193,44 +213,48 @@ export function MasterProductsPage() {
         onResetFilters={handleResetFilters}
       />
 
-      <ProductTable
-        products={filteredProducts}
-        suppliers={suppliers}
-        supplierCompanies={supplierCompanies}
-        selectedProductId={detailProductId}
-        selectedProduct={detailProduct}
-        onSelectProduct={setDetailProductId}
-        onToggleActive={handleRequestToggleActive}
-        onEdit={handleOpenEditModal}
-      />
+      <div className="flex items-start gap-5">
+        <div className="min-w-0 flex-1">
+          <ProductTable
+            products={filteredProducts}
+            suppliers={suppliers}
+            supplierCompanies={supplierCompanies}
+            selectedProductId={detailProductId}
+            selectedProduct={detailProduct}
+            onSelectProduct={handleSelectProduct}
+            onToggleActive={handleRequestToggleActive}
+            onEdit={handleOpenEditModal}
+          />
+        </div>
 
-      {showProductModal && (
-        <ProductFormModal
-          editingProduct={editingProduct}
-          onClose={() => {
-            setShowProductModal(false);
-            setEditingProduct(null);
-          }}
-        />
-      )}
+        {showProductModal && (
+          <ProductFormModal
+            editingProduct={editingProduct}
+            onClose={() => {
+              setShowProductModal(false);
+              setEditingProduct(null);
+            }}
+          />
+        )}
 
-      {showCategoryModal && (
-        <CategoryManagerModal
-          onClose={() => setShowCategoryModal(false)}
-          onCategoryRenamed={(oldName, newName) => {
-            setSelectedCategories((prev) =>
-              prev.map((cat) => (cat === oldName ? newName : cat))
-            );
-          }}
-          onCategoryDeleted={(deletedName) => {
-            setSelectedCategories((prev) => {
-              if (!prev.includes(deletedName)) return prev;
-              setDetailProductId(null);
-              return prev.filter((cat) => cat !== deletedName);
-            });
-          }}
-        />
-      )}
+        {showCategoryModal && (
+          <CategoryManagerModal
+            onClose={() => setShowCategoryModal(false)}
+            onCategoryRenamed={(oldName, newName) => {
+              setSelectedCategories((prev) =>
+                prev.map((cat) => (cat === oldName ? newName : cat))
+              );
+            }}
+            onCategoryDeleted={(deletedName) => {
+              setSelectedCategories((prev) => {
+                if (!prev.includes(deletedName)) return prev;
+                setDetailProductId(null);
+                return prev.filter((cat) => cat !== deletedName);
+              });
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

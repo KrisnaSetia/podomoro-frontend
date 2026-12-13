@@ -1,5 +1,5 @@
 import { Building2, ChevronRight, MapPin, X } from 'lucide-react';
-import { BRANCHES } from '@/src/data/accounts';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { BranchId } from '@/src/types/auth';
 
 interface BranchSelectorModalProps {
@@ -15,6 +15,8 @@ export function BranchSelectorModal({
   onSelectBranch,
   onClose,
 }: BranchSelectorModalProps) {
+  const { activeBranches } = useSettings();
+
   return (
     <div
       className="fixed inset-0 z-50 bg-[#1C342C]/50 flex items-center justify-center p-3 sm:p-4"
@@ -51,7 +53,7 @@ export function BranchSelectorModal({
         </div>
 
         <div className="min-h-0 overflow-y-auto p-3.5 sm:p-6 space-y-3">
-          {BRANCHES.map((branch) => {
+          {activeBranches.map((branch) => {
             const isCurrent = currentBranchId === branch.id;
             const isDefault = defaultBranchId === branch.id;
 

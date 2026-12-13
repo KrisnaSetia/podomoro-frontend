@@ -1,47 +1,94 @@
-import type { BranchId, BranchInfo, UserAccount } from '../types/auth';
+import type { BranchId, BranchInfo, UserAccount } from '@/src/types/auth';
+import type { StoreProfile } from '@/src/types/pos';
+
+export const DEMO_STORE_ID = 'demo-podomoro';
+
+export const PLATFORM_INFO = {
+  name: 'LokaPOS',
+  tagline: 'Sistem Kasir & Manajemen Toko Multi-Cabang',
+} as const;
+
+export const INITIAL_STORE_PROFILE: StoreProfile = {
+  storeId: DEMO_STORE_ID,
+  storeName: 'PODOMORO TK',
+  logoUrl: '',
+  ownerName: 'Ahmad Fauzi',
+  ownerEmail: 'ahmad@podomorotk.id',
+  ownerPhone: '+62 812-8800-1122',
+};
 
 export const STORE_INFO = {
-  name: 'PODOMORO TK',
+  name: INITIAL_STORE_PROFILE.storeName,
 } as const;
 
 export const BRANCHES: BranchInfo[] = [
   {
     id: 'C1',
+    code: 'C1',
     shortCode: 'C1',
     name: 'Cabang 1 - Bantargebang',
     city: 'Bantargebang',
     address: 'Jl. Raya Narogong KM 11, Bantargebang',
+    phone: '+62 812-1000-0001',
+    isMainBranch: true,
+    isActive: true,
   },
   {
     id: 'C2',
+    code: 'C2',
     shortCode: 'C2',
     name: 'Cabang 2 - Cikarang',
     city: 'Cikarang',
     address: 'Jl. Raya Industri Jababeka No. 48, Cikarang',
+    phone: '+62 812-1000-0002',
+    isMainBranch: false,
+    isActive: true,
   },
   {
     id: 'C3',
+    code: 'C3',
     shortCode: 'C3',
     name: 'Cabang 3 - Bekasi',
     city: 'Bekasi',
     address: 'Jl. Cut Mutia Raya No. 21, Bekasi Timur',
+    phone: '+62 812-1000-0003',
+    isMainBranch: false,
+    isActive: true,
   },
 ];
 
-export const BRANCH_MAP: Record<BranchId, BranchInfo> = {
+export const BRANCH_MAP: Record<string, BranchInfo> = {
   C1: BRANCHES[0],
   C2: BRANCHES[1],
   C3: BRANCHES[2],
 };
 
-export function getBranchById(branchId: BranchId): BranchInfo {
-  return BRANCH_MAP[branchId];
+export function getBranchById(
+  branchId: BranchId,
+  branchList?: BranchInfo[]
+): BranchInfo {
+  const fromList = branchList?.find((b) => b.id === branchId);
+  if (fromList) return fromList;
+  if (!branchList) {
+    const fromSeed = BRANCH_MAP[branchId];
+    if (fromSeed) return fromSeed;
+  }
+  return {
+    id: branchId,
+    code: branchId,
+    shortCode: branchId,
+    name: branchId,
+    address: '-',
+    isActive: true,
+  };
 }
 
 export const DEMO_ACCOUNTS: UserAccount[] = [
   {
     id: 'usr-ahmad',
+    storeId: DEMO_STORE_ID,
     username: 'ahmad',
+    email: 'ahmad@podomorotk.id',
     password: '123456',
     name: 'Ahmad',
     fullName: 'Ahmad Fauzi',
@@ -53,7 +100,9 @@ export const DEMO_ACCOUNTS: UserAccount[] = [
   },
   {
     id: 'usr-budi',
+    storeId: DEMO_STORE_ID,
     username: 'budi',
+    email: 'budi@podomorotk.id',
     password: '123456',
     name: 'Budi',
     fullName: 'Budi Santoso',
@@ -65,7 +114,9 @@ export const DEMO_ACCOUNTS: UserAccount[] = [
   },
   {
     id: 'usr-siti',
+    storeId: DEMO_STORE_ID,
     username: 'siti',
+    email: 'siti@podomorotk.id',
     password: '123456',
     name: 'Siti',
     fullName: 'Siti Rahmawati',
@@ -77,7 +128,9 @@ export const DEMO_ACCOUNTS: UserAccount[] = [
   },
   {
     id: 'usr-joko',
+    storeId: DEMO_STORE_ID,
     username: 'joko',
+    email: 'joko@podomorotk.id',
     password: '123456',
     name: 'Joko',
     fullName: 'Joko Prasetyo',

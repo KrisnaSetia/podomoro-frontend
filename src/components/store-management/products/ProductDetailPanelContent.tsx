@@ -1,5 +1,5 @@
 import { Building2, Layers, Tags } from 'lucide-react';
-import { BRANCHES } from '@/src/data/accounts';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { Product } from '@/src/types/pos';
 import {
   formatCostRupiah,
@@ -16,6 +16,14 @@ interface ProductDetailPanelContentProps {
 export function ProductDetailPanelContent({
   product,
 }: ProductDetailPanelContentProps) {
+  const { activeBranches } = useSettings();
+  const stockGridCols =
+    activeBranches.length <= 1
+      ? 'grid-cols-1'
+      : activeBranches.length === 2
+      ? 'grid-cols-1 sm:grid-cols-2'
+      : 'grid-cols-1 sm:grid-cols-3';
+
   return (
     <div className="space-y-5">
       {/* Rincian Tangga Satuan, Barcode & HPP Rahasia */}
@@ -157,8 +165,8 @@ export function ProductDetailPanelContent({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          {BRANCHES.map((branch) => {
+        <div className={`grid ${stockGridCols} gap-2.5`}>
+          {activeBranches.map((branch) => {
             const baseQty = product.stockByBranch[branch.id] ?? 0;
             const isLow = baseQty <= product.minStockBase;
             return (

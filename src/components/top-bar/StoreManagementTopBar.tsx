@@ -1,5 +1,5 @@
 import { ArrowLeft, LogOut, Store, User, Wifi, WifiOff } from 'lucide-react';
-import { STORE_INFO } from '@/src/data/accounts';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { UserAccount } from '@/src/types/auth';
 
 interface StoreManagementTopBarProps {
@@ -17,6 +17,8 @@ export function StoreManagementTopBar({
   onBackToMenu,
   onLogout,
 }: StoreManagementTopBarProps) {
+  const { storeProfile } = useSettings();
+
   return (
     <header className="w-full min-h-16 bg-[#FCFBF8] border-b border-[#DFE5DC] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 shrink-0 shadow-[0_2px_10px_-6px_rgba(28,52,44,0.08)]">
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -33,11 +35,19 @@ export function StoreManagementTopBar({
         <div className="hidden h-6 w-px bg-[#DFE5DC] shrink-0 sm:block" aria-hidden="true" />
 
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="hidden w-9 h-9 rounded-lg bg-[#1C342C] text-[#FCFBF8] sm:flex items-center justify-center shrink-0">
-            <Store className="w-5 h-5" aria-hidden="true" />
+          <div className="hidden w-9 h-9 rounded-lg bg-[#1C342C] text-[#FCFBF8] sm:flex items-center justify-center shrink-0 overflow-hidden border border-[#DFE5DC]">
+            {storeProfile.logoUrl ? (
+              <img
+                src={storeProfile.logoUrl}
+                alt={storeProfile.storeName}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <Store className="w-5 h-5" aria-hidden="true" />
+            )}
           </div>
           <span className="truncate text-sm sm:text-lg font-bold tracking-tight text-[#1C342C]">
-            {STORE_INFO.name}
+            {storeProfile.storeName}
           </span>
         </div>
       </div>

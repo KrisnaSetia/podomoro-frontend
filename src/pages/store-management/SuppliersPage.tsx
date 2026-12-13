@@ -64,13 +64,23 @@ export function SuppliersPage() {
   }, []);
 
   const handleOpenAddModal = useCallback(() => {
+    setSelectedSupplierId(null);
     setEditingSupplier(null);
     setShowSupplierModal(true);
   }, []);
 
   const handleOpenEditModal = useCallback((supplier: Supplier) => {
+    setSelectedSupplierId(null);
     setEditingSupplier(supplier);
     setShowSupplierModal(true);
+  }, []);
+
+  const handleSelectSupplier = useCallback((supplierId: string | null) => {
+    if (supplierId !== null) {
+      setShowSupplierModal(false);
+      setEditingSupplier(null);
+    }
+    setSelectedSupplierId(supplierId);
   }, []);
 
   const handleDeleteSupplier = useCallback(
@@ -143,26 +153,30 @@ export function SuppliersPage() {
         )}
       </div>
 
-      <SupplierTable
-        suppliers={filteredSuppliers}
-        products={products}
-        selectedSupplierId={selectedSupplierId}
-        selectedSupplier={selectedSupplier}
-        searchQuery={searchQuery}
-        onSelectSupplier={setSelectedSupplierId}
-        onEditSupplier={handleOpenEditModal}
-        onDeleteSupplier={handleDeleteSupplier}
-      />
+      <div className="flex items-start gap-5">
+        <div className="min-w-0 flex-1">
+          <SupplierTable
+            suppliers={filteredSuppliers}
+            products={products}
+            selectedSupplierId={selectedSupplierId}
+            selectedSupplier={selectedSupplier}
+            searchQuery={searchQuery}
+            onSelectSupplier={handleSelectSupplier}
+            onEditSupplier={handleOpenEditModal}
+            onDeleteSupplier={handleDeleteSupplier}
+          />
+        </div>
 
-      {showSupplierModal && (
-        <AddSupplierModal
-          editingSupplier={editingSupplier}
-          onClose={() => {
-            setShowSupplierModal(false);
-            setEditingSupplier(null);
-          }}
-        />
-      )}
+        {showSupplierModal && (
+          <AddSupplierModal
+            editingSupplier={editingSupplier}
+            onClose={() => {
+              setShowSupplierModal(false);
+              setEditingSupplier(null);
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-export type TransferFilter = 'ALL' | 'IN_TRANSIT' | 'RECEIVED' | 'SHORTAGE';
+export type TransferFilter = 'ALL' | 'BERHASIL' | 'REFUND';
 
 export interface TransferFilterTab {
   id: TransferFilter;
@@ -30,10 +30,10 @@ export function TransferFilterBar({
             className={`min-h-[44px] px-4 rounded-xl border text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer ${
               isActive
                 ? tab.tone === 'danger'
-                  ? 'bg-red-700 border-red-700 text-[#FCFBF8] shadow-sm'
+                  ? 'bg-amber-800 border-amber-800 text-[#FCFBF8] shadow-sm'
                   : 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8] shadow-sm'
                 : tab.tone === 'danger' && tab.count > 0
-                ? 'bg-red-50 border-red-200 text-red-800 hover:bg-red-100'
+                ? 'bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100'
                 : 'bg-[#FCFBF8] border-[#DFE5DC] text-[#435B4D] hover:bg-[#EAF3E7] hover:border-[#A9CD9E]'
             }`}
           >
@@ -43,7 +43,7 @@ export function TransferFilterBar({
                 isActive
                   ? 'bg-[#FCFBF8]/20 text-[#FCFBF8]'
                   : tab.tone === 'danger' && tab.count > 0
-                  ? 'bg-red-600 text-[#FCFBF8]'
+                  ? 'bg-amber-700 text-[#FCFBF8]'
                   : 'bg-[#EFEFE8] text-[#1C342C]'
               }`}
             >

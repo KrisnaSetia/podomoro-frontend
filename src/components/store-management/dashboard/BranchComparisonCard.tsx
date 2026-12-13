@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { BarChart3 } from 'lucide-react';
 import {
   Area,
@@ -8,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { BRANCH_MAP } from '@/src/data/accounts';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { BranchId, BranchInfo } from '@/src/types/auth';
 import { formatRupiah } from '@/src/utils/posHelpers';
 
@@ -24,9 +25,7 @@ export interface BranchTimeSeriesPoint {
   key: string;
   label: string;
   fullLabel: string;
-  C1: number;
-  C2: number;
-  C3: number;
+  [branchId: string]: string | number;
 }
 
 interface BranchComparisonCardProps {
@@ -38,11 +37,14 @@ interface BranchComparisonCardProps {
   granularity: 'hour' | 'day' | 'month';
 }
 
-const BRANCH_COLORS: Record<BranchId, string> = {
-  C1: '#3848dc',
-  C2: '#12c63c',
-  C3: '#de15c3',
-};
+const BRANCH_COLOR_PALETTE = [
+  '#3848dc',
+  '#12c63c',
+  '#de15c3',
+  '#e07a1f',
+  '#0d9488',
+  '#7c3aed',
+];
 
 const GRANULARITY_LABEL: Record<'hour' | 'day' | 'month', string> = {
   hour: 'per jam',
@@ -81,6 +83,8 @@ interface CustomTooltipProps {
   payload?: CustomTooltipPayloadItem[];
   visibleBranchIds: BranchId[];
   metricLabel: string;
+  getBranchInfo: (branchId: BranchId) => BranchInfo;
+  getColor: (branchId: BranchId) => string;
 }
 
 function ChartTooltip({
@@ -88,6 +92,8 @@ function ChartTooltip({
   payload,
   visibleBranchIds,
   metricLabel,
+  getBranchInfo,
+  getColor,
 }: CustomTooltipProps) {
   if (!active || !payload || payload.length === 0) return null;
   const point = payload[0]?.payload;
@@ -100,7 +106,8 @@ function ChartTooltip({
       </p>
       <div className="space-y-1">
         {visibleBranchIds.map((branchId) => {
-          const val = point[branchId] ?? 0;
+          const val = Number(point[branchId] ?? 0);
+          const branchInfo = getBranchInfo(branchId);
           return (
             <div
               key={branchId}
@@ -109,10 +116,10 @@ function ChartTooltip({
               <span className="inline-flex items-center gap-1.5 text-[#435B4D] font-medium">
                 <span
                   className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: BRANCH_COLORS[branchId] }}
+                  style={{ backgroundColor: getColor(branchId) }}
                 />
-                {BRANCH_MAP[branchId].shortCode} ·{' '}
-                {BRANCH_MAP[branchId].name.replace(/^Cabang \d+ - /, '')}
+                {branchInfo.shortCode} ·{' '}
+                {branchInfo.name.replace(/^Cabang \d+ - /, '')}
               </span>
               <span className="font-bold text-[#1C342C] tabular-nums">
                 {formatRupiah(val)}
@@ -133,11 +140,30 @@ export function BranchComparisonCard({
   onMetricChange,
   granularity,
 }: BranchComparisonCardProps) {
+  const { activeBranches, getBranchInfo } = useSettings();
+
+  const colorMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    activeBranches.forEach((b, idx) => {
+      map[b.id] = BRANCH_COLOR_PALETTE[idx % BRANCH_COLOR_PALETTE.length];
+    });
+    return map;
+  }, [activeBranches]);
+
+  const getColor = (branchId: BranchId) => colorMap[branchId] ?? '#506F57';
+
   const isSingleBranch = visibleBranchIds.length === 1 && rows.length === 1;
   const metricLabel = metric === 'omzet' ? 'Omzet' : 'Laba Bersih';
   const titleText = isSingleBranch
     ? `Tren Performa ${rows[0].branch.name}`
-    : 'Perbandingan Performa 3 Cabang';
+    : `Perbandingan Performa ${rows.length} Cabang`;
+
+  const summaryGridClass =
+    rows.length <= 1
+      ? 'grid-cols-1'
+      : rows.length === 2
+      ? 'grid-cols-1 sm:grid-cols-2'
+      : 'grid-cols-1 sm:grid-cols-3';
 
   return (
     <section className="xl:col-span-8 bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] p-5 shadow-[0_8px_24px_-14px_rgba(28,52,44,0.1)] flex flex-col">
@@ -159,9 +185,9 @@ export function BranchComparisonCard({
               <span key={branchId} className="inline-flex items-center gap-1.5">
                 <span
                   className="w-2.5 h-2.5 rounded-full"
-                  style={{ backgroundColor: BRANCH_COLORS[branchId] }}
+                  style={{ backgroundColor: getColor(branchId) }}
                 />
-                {BRANCH_MAP[branchId].shortCode}
+                {getBranchInfo(branchId).shortCode}
               </span>
             ))}
           </div>
@@ -216,12 +242,12 @@ export function BranchComparisonCard({
                   >
                     <stop
                       offset="5%"
-                      stopColor={BRANCH_COLORS[branchId]}
+                      stopColor={getColor(branchId)}
                       stopOpacity={0.28}
                     />
                     <stop
                       offset="95%"
-                      stopColor={BRANCH_COLORS[branchId]}
+                      stopColor={getColor(branchId)}
                       stopOpacity={0.02}
                     />
                   </linearGradient>
@@ -251,6 +277,8 @@ export function BranchComparisonCard({
                   <ChartTooltip
                     visibleBranchIds={visibleBranchIds}
                     metricLabel={metricLabel}
+                    getBranchInfo={getBranchInfo}
+                    getColor={getColor}
                   />
                 }
               />
@@ -259,8 +287,8 @@ export function BranchComparisonCard({
                   key={branchId}
                   type="monotone"
                   dataKey={branchId}
-                  name={BRANCH_MAP[branchId].name}
-                  stroke={BRANCH_COLORS[branchId]}
+                  name={getBranchInfo(branchId).name}
+                  stroke={getColor(branchId)}
                   strokeWidth={2.25}
                   fill={`url(#grad-${branchId})`}
                   activeDot={{
@@ -275,11 +303,7 @@ export function BranchComparisonCard({
         )}
       </div>
 
-      <div
-        className={`mt-4 grid gap-2.5 ${
-          rows.length > 1 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1'
-        }`}
-      >
+      <div className={`mt-4 grid gap-2.5 ${summaryGridClass}`}>
         {rows.map((row) => (
           <div
             key={row.branch.id}
@@ -289,7 +313,7 @@ export function BranchComparisonCard({
               <span className="inline-flex items-center gap-1.5 min-w-0">
                 <span
                   className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: BRANCH_COLORS[row.branch.id] }}
+                  style={{ backgroundColor: getColor(row.branch.id) }}
                 />
                 <span className="text-xs font-bold text-[#1C342C] truncate">
                   {row.branch.shortCode} ·{' '}

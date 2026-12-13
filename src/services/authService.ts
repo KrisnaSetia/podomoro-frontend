@@ -1,4 +1,4 @@
-import { DEMO_ACCOUNTS } from '@/src/data/accounts';
+import { DEMO_ACCOUNTS, DEMO_STORE_ID } from '@/src/data/accounts';
 import {
   apiRequest,
   DATA_SOURCE_MODE,
@@ -20,6 +20,7 @@ export interface LoginResult {
 }
 
 export interface CreateUserInput {
+  storeId?: string;
   fullName: string;
   username: string;
   password: string;
@@ -141,6 +142,7 @@ const mockAuthService: IAuthService = {
 
     const created: UserAccount = {
       id: `usr-${Date.now()}`,
+      storeId: input.storeId ?? DEMO_STORE_ID,
       name: cleanFullName.split(' ')[0] || cleanFullName,
       fullName: cleanFullName,
       username: cleanUsername,

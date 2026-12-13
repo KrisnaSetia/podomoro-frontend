@@ -10,7 +10,9 @@ import {
 import { BranchSelectorModal } from '@/src/components/modal/home/BranchSelectorModal';
 import { TopBar } from '@/src/components/top-bar/TopBar';
 import { useSession } from '@/src/context/SessionContext';
+import { ForgotPasswordPage } from '@/src/pages/auth/ForgotPasswordPage';
 import { LoginPage } from '@/src/pages/auth/LoginPage';
+import { RegisterStorePage } from '@/src/pages/auth/RegisterStorePage';
 import { ModuleSelectPage } from '@/src/pages/home/ModuleSelectPage';
 import { PosPage } from '@/src/pages/pos/PosPage';
 import { CustomersPage } from '@/src/pages/store-management/CustomersPage';
@@ -18,6 +20,7 @@ import { DashboardPage } from '@/src/pages/store-management/DashboardPage';
 import { MasterProductsPage } from '@/src/pages/store-management/MasterProductsPage';
 import { SettingsUsersPage } from '@/src/pages/store-management/SettingsUsersPage';
 import { StockManagementPage } from '@/src/pages/store-management/StockManagementPage';
+import { StoreInfoPage } from '@/src/pages/store-management/StoreInfoPage';
 import { StoreManagementPage } from '@/src/pages/store-management/StoreManagementPage';
 import { StoreTransactionsPage } from '@/src/pages/store-management/StoreTransactionsPage';
 import { SuppliersPage } from '@/src/pages/store-management/SuppliersPage';
@@ -180,6 +183,8 @@ export function AppRouter() {
       <Routes>
         <Route element={<RequireGuest />}>
           <Route path="/login" element={<LoginRoute />} />
+          <Route path="/register" element={<RegisterStorePage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         </Route>
 
         <Route element={<RequireAuth />}>
@@ -200,7 +205,16 @@ export function AppRouter() {
                 <Route path="transfers" element={<TransferStockPage />} />
                 <Route path="suppliers" element={<SuppliersPage />} />
                 <Route path="customers" element={<CustomersPage />} />
-                <Route path="settings" element={<SettingsUsersPage />} />
+                <Route
+                  path="store-info"
+                  element={<Navigate to="/admin/settings/store" replace />}
+                />
+                <Route
+                  path="settings"
+                  element={<Navigate to="/admin/settings/store" replace />}
+                />
+                <Route path="settings/store" element={<StoreInfoPage />} />
+                <Route path="settings/users" element={<SettingsUsersPage />} />
                 <Route
                   path="*"
                   element={<Navigate to="/admin/dashboard" replace />}

@@ -1,6 +1,6 @@
 # Data Model, State, Routing & Alur Aplikasi
 
-Dokumen acuan arsitektur data, routing, service layer, pure domain logic, autentikasi, cabang, dan helper global pada **PODOMORO TK**.
+Dokumen acuan arsitektur data, routing, service layer, pure domain logic, autentikasi, cabang dinamis, dan helper global pada aplikasi POS & Manajemen Toko white-label (**LokaPOS**).
 
 ---
 
@@ -8,19 +8,23 @@ Dokumen acuan arsitektur data, routing, service layer, pure domain logic, autent
 
 - **Routing (`src/routes/`)**:
   - `src/routes/AppRouter.tsx` — Menggunakan `BrowserRouter` (`react-router-dom`) untuk seluruh navigasi berbasis URL:
-    - `/login` → `LoginPage` (`RequireGuest`)
+    - `/login` → `LoginPage` (`RequireGuest`, mendukung login dengan Username atau Email)
+    - `/register` → `RegisterStorePage` (`RequireGuest`, wizard 3 langkah onboarding toko baru: Akun & OTP 6 digit → Detail Pemilik & Toko + Logo → Daftar Cabang)
+    - `/forgot-password` → `ForgotPasswordPage` (`RequireGuest`, reset password 2 tahap dengan simulasi kode verifikasi 6 digit)
     - `/` → `ModuleSelectPage` + `BranchSelectorModal` (`RequireAuth`)
     - `/pos` & `/pos/history` → `PosPage` (`RequireAuth`, beroperasi penuh saat Online maupun Offline)
-    - `/admin/*` (`/admin/dashboard`, `/admin/transactions`, `/admin/products`, `/admin/stock`, `/admin/transfers`, `/admin/suppliers`, `/admin/customers`, `/admin/settings`) → `StoreManagementPage` dengan `<Outlet />` (`RequireAuth` + `RequireRole(['admin'])` + `RequireOnline`).
+    - `/admin/*` (`/admin/dashboard`, `/admin/transactions`, `/admin/products`, `/admin/stock`, `/admin/transfers`, `/admin/suppliers`, `/admin/customers`, `/admin/settings/store`, `/admin/settings/users`, dengan `/admin/settings` dan `/admin/store-info` otomatis redirect ke `/admin/settings/store`) → `StoreManagementPage` dengan `<Outlet />` (`RequireAuth` + `RequireRole(['admin'])` + `RequireOnline`).
   - `src/routes/RouteGuards.tsx` — Menyediakan `RequireGuest`, `RequireAuth`, `RequireRole`, dan `RequireOnline` (otomatis redirect ke `/` disertai toast peringatan bila role tidak sesuai atau koneksi menjadi Offline).
-- **State Management per Domain (`src/context/`)**:
+- **State Management per Domain & Isolasi Multi-Store (`src/context/`)**:
+  - Setiap toko diidentifikasi oleh `storeId: string` pada `StoreProfile` dan `UserAccount`.
+  - **Toko Demo (`storeId: 'demo-podomoro'`)** memuat profil `PODOMORO TK`, 3 cabang bawaan (`C1`, `C2`, `C3`), akun demo (`ahmad`, `budi`, `siti`, `joko`), serta seluruh seed data operasional. Mendaftarkan toko baru melalui `/register` membuat `storeId` baru yang terisolasi dengan profil/cabang hasil input dan workspace operasional bersih (`products: []`, `transactions: []`, `stockMovements: []`, `stockTransfers: []`, `suppliers: []`, `customers: []`, kategori dasar default) tanpa pernah menimpa workspace `demo-podomoro`.
   - `UiFeedbackContext.tsx` (`useUiFeedback`) — `toasts`, `showToast`, `dismissToast`, `confirmDialog`, `openConfirmDialog`, `closeConfirmDialog`.
-  - `SessionContext.tsx` (`useSession`) — `currentUser`, `activePosBranchId`, `isOnline` (persistensi ringan ID akun & cabang di `sessionStorage`).
-  - `SettingsContext.tsx` (`useSettings`) — `users`, `branchSettings`, `maxCustomAmount`, `discountPresets`, `reviewFlags`, verifikasi PIN aktif (`authService` & `settingsService`).
-  - `PartnerContext.tsx` (`usePartners`) — `suppliers`, `supplierCompanies`, `customers` (`partnerService`).
-  - `CatalogContext.tsx` (`useCatalog`) — `products`, `categories`, CRUD produk/kategori/harga (`catalogService`).
-  - `InventoryContext.tsx` (`useInventory`) — `stockMovements`, `stockTransfers`, penerimaan barang + MAC, opname/saldo awal, transfer antar-cabang (`inventoryService`).
-  - `SalesContext.tsx` (`useSales`) — `transactions`, `heldCarts`, checkout (UUID v4 + offline queue), revisi nota, retur/void (`posService`).
+  - `SessionContext.tsx` (`useSession`) — `currentUser`, `activePosBranchId`, `isOnline`; saat `login(user)` dipanggil atau sesi dipulihkan, otomatis memuat workspace `user.storeId` melalui `switchActiveStore`.
+  - `SettingsContext.tsx` (`useSettings`) — menyimpan map workspace pengaturan per `storeId` (`activeStoreId`, `switchActiveStore`, `storeProfile`, `branches`/`activeBranches`, `getBranchInfo`, `registerNewStore`), `allUsers` lintas toko untuk autentikasi `/login`/`/register`/`/forgot-password`, `users` terfilter khusus `activeStoreId`, serta `branchSettings` perangkat POS.
+  - `PartnerContext.tsx` (`usePartners`) — map per `storeId` untuk `suppliers`, `supplierCompanies`, `customers`.
+  - `CatalogContext.tsx` (`useCatalog`) — map per `storeId` untuk `products`, `categories`, CRUD produk/kategori/harga.
+  - `InventoryContext.tsx` (`useInventory`) — map per `storeId` untuk `stockMovements`, `stockTransfers` (`BERHASIL` | `REFUND`), penerimaan barang + MAC, opname/saldo awal.
+  - `SalesContext.tsx` (`useSales`) — map per `storeId` untuk `transactions`, `heldCarts`, checkout (UUID v4 + trigger transfer otomatis antar-cabang + offline queue), revisi nota, retur/void.
   - `StoreContext.tsx` — Composer `StoreProvider` yang menyusun seluruh domain provider tanpa circular dependency (`UiFeedback` → `Settings` → `Partner` → `Catalog` → `Inventory` → `Sales`) + facade kompatibilitas tipis `useStore()`. Seluruh halaman dan komponen sudah dimigrasikan langsung ke hook domain masing-masing.
 - **Pure Domain Logic (`src/domain/`)**:
   - `src/domain/unitConversion.ts` — Presisi 4 desimal (`roundCostPrecision`), deteksi keluarga satuan, generator tangga satuan 4-tahap (`generateSection3Units`), dekomposisi multi-satuan, satuan jual/terima, dan pencarian barcode terpadu (varian → satuan → produk).

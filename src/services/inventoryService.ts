@@ -47,20 +47,10 @@ export interface OpnameAdjustmentInput {
   reason: string;
 }
 
-export interface CreateTransferPayload {
-  fromBranchId: BranchId;
-  toBranchId: BranchId;
-  productId: string;
-  unitId: string;
-  qty: number;
-  requestedBy: string;
-  loggedInActorName?: string;
-  note?: string;
-}
-
 export interface IInventoryService {
   getInitialStockMovements: () => StockMovement[];
   getInitialTransfers: () => StockTransfer[];
+  fetchTransfers: () => Promise<StockTransfer[]>;
   computeReceiveGoodsOutcome: (
     product: Product,
     payload: ReceiveStockPayload
@@ -72,21 +62,15 @@ export interface IInventoryService {
     actorName: string,
     movementType?: Extract<StockMovementType, 'opname' | 'saldo_awal'>
   ) => Promise<void>;
-  createTransferRemote: (
-    payload: CreateTransferPayload,
-    isOnline: boolean
-  ) => Promise<{ ok: boolean; error?: string; transfer?: StockTransfer }>;
-  receiveTransferRemote: (
-    transferId: string,
-    actorName: string,
-    receivedQtyInUnit?: number,
-    isOnline?: boolean
-  ) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const mockInventoryService: IInventoryService = {
   getInitialStockMovements: () => INITIAL_STOCK_MOVEMENTS,
   getInitialTransfers: () => INITIAL_TRANSFERS,
+
+  async fetchTransfers() {
+    return INITIAL_TRANSFERS;
+  },
 
   computeReceiveGoodsOutcome(product, payload) {
     const receiveUnits = getReceiveUnitsForProduct(product);
@@ -139,31 +123,14 @@ const mockInventoryService: IInventoryService = {
   async submitOpnameRemote() {
     // Mock: ditangani oleh state domain lokal
   },
-
-  async createTransferRemote(_payload, isOnline) {
-    if (!isOnline) {
-      return {
-        ok: false,
-        error: 'Transfer stok antar-cabang hanya dapat dilakukan saat Online.',
-      };
-    }
-    return { ok: true };
-  },
-
-  async receiveTransferRemote(_transferId, _actorName, _qty, isOnline = true) {
-    if (!isOnline) {
-      return {
-        ok: false,
-        error:
-          'Penerimaan transfer antar-cabang hanya dapat dilakukan saat Online.',
-      };
-    }
-    return { ok: true };
-  },
 };
 
 const apiInventoryService: IInventoryService = {
   ...mockInventoryService,
+
+  async fetchTransfers() {
+    return apiRequest<StockTransfer[]>(API_ENDPOINTS.inventory.transfers);
+  },
 
   async receiveGoodsRemote(payload) {
     await apiRequest(API_ENDPOINTS.inventory.receive, {
@@ -182,40 +149,6 @@ const apiInventoryService: IInventoryService = {
       method: 'POST',
       body: { branchId, adjustments, actorName, movementType },
     });
-  },
-
-  async createTransferRemote(payload, isOnline) {
-    if (!isOnline) {
-      return {
-        ok: false,
-        error: 'Transfer stok antar-cabang hanya dapat dilakukan saat Online.',
-      };
-    }
-    const transfer = await apiRequest<StockTransfer>(
-      API_ENDPOINTS.inventory.transfers,
-      { method: 'POST', body: payload }
-    );
-    return { ok: true, transfer };
-  },
-
-  async receiveTransferRemote(
-    transferId,
-    actorName,
-    receivedQtyInUnit,
-    isOnline = true
-  ) {
-    if (!isOnline) {
-      return {
-        ok: false,
-        error:
-          'Penerimaan transfer antar-cabang hanya dapat dilakukan saat Online.',
-      };
-    }
-    await apiRequest(API_ENDPOINTS.inventory.receiveTransfer(transferId), {
-      method: 'PATCH',
-      body: { actorName, receivedQtyInUnit },
-    });
-    return { ok: true };
   },
 };
 

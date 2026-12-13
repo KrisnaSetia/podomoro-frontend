@@ -2,6 +2,8 @@ import { useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeftRight,
+  Building2,
   CheckCircle2,
   Lock,
   Minus,
@@ -12,8 +14,13 @@ import {
 } from 'lucide-react';
 import { ModalShell } from '@/src/components/ModalShell';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { BranchId } from '@/src/types/auth';
-import type { CartItem, Product } from '@/src/types/pos';
+import type {
+  CartItem,
+  CartItemTransferRequest,
+  Product,
+} from '@/src/types/pos';
 import {
   calculateBulkWeightPrice,
   evaluateNegotiatedPrice,
@@ -45,6 +52,7 @@ export function UnitPriceModal({
   onConfirmAdd,
 }: UnitPriceModalProps) {
   const branchStock = product.stockByBranch[activeBranchId] ?? 0;
+  const { activeBranches, getBranchInfo } = useSettings();
   const isPendingCost = product.costStatus === 'pending';
 
   const variantNames = product.hasVariants
@@ -146,7 +154,17 @@ export function UnitPriceModal({
     isPendingCost
   );
 
-  // Stock check for active branch (FR-POS-03: Online blocks, Offline allows with warning)
+  const [selectedTransferBranchId, setSelectedTransferBranchId] =
+    useState<BranchId | null>(
+      editingItem?.transferRequest?.fromBranchId ?? null
+    );
+  const [transferQtyInput, setTransferQtyInput] = useState<string>(
+    editingItem?.transferRequest
+      ? String(editingItem.transferRequest.requestedQty)
+      : ''
+  );
+
+  // Stock check for active branch (FR-POS-03: Online blocks unless transfer requested, Offline allows with warning)
   const maxAvailableKg = product.isBulk ? branchStock / 1000 : 0;
   const neededBaseUnits = isWeighingBulkMode
     ? Math.round(parsedWeightKg * 1000)
@@ -155,20 +173,53 @@ export function UnitPriceModal({
   const exceedsStock = alreadyInCartBase + neededBaseUnits > branchStock;
   const blockedByStock = isOnline && exceedsStock;
 
+  const shortageBaseUnits = Math.max(
+    0,
+    alreadyInCartBase + neededBaseUnits - branchStock
+  );
+  const activeUnitConversion = isWeighingBulkMode
+    ? 1000
+    : Math.max(0.0001, selectedUnit.conversion);
+  const activeUnitLabel = isWeighingBulkMode ? 'kg' : selectedUnit.shortLabel;
+  const defaultTransferQty =
+    shortageBaseUnits > 0
+      ? isWeighingBulkMode
+        ? Number((shortageBaseUnits / 1000).toFixed(2))
+        : Math.max(1, Math.ceil(shortageBaseUnits / activeUnitConversion))
+      : 0;
+  const otherBranches = activeBranches.filter((b) => b.id !== activeBranchId);
+
+  const parsedTransferQty = Number(transferQtyInput.replace(',', '.')) || 0;
+  const requestedTransferBaseUnits = Math.round(
+    parsedTransferQty * activeUnitConversion
+  );
+  const selectedSourceBranchStock = selectedTransferBranchId
+    ? product.stockByBranch[selectedTransferBranchId] ?? 0
+    : 0;
+  const maxRequestableQtyFromSource = isWeighingBulkMode
+    ? Number((selectedSourceBranchStock / 1000).toFixed(2))
+    : Math.floor(selectedSourceBranchStock / activeUnitConversion);
+  const isTransferRequestValid =
+    isOnline &&
+    exceedsStock &&
+    selectedTransferBranchId !== null &&
+    parsedTransferQty > 0 &&
+    requestedTransferBaseUnits >= shortageBaseUnits &&
+    requestedTransferBaseUnits <= selectedSourceBranchStock;
+
   const finalLineTotal =
     parsedSeadanya !== null && parsedSeadanya > 0
       ? parsedSeadanya
       : referenceStandardPrice;
 
-  const isDisabled =
-    blockedByStock ||
-    negotiatedEval.status === 'blocked' ||
-    (isWeighingBulkMode ? parsedWeightKg <= 0 : qty <= 0) ||
-    finalLineTotal <= 0;
+  const hasValidBaseInput =
+    negotiatedEval.status !== 'blocked' &&
+    (isWeighingBulkMode ? parsedWeightKg > 0 : qty > 0) &&
+    finalLineTotal > 0;
 
-  const handleConfirm = () => {
-    if (isDisabled) return;
+  const isDisabled = blockedByStock || !hasValidBaseInput;
 
+  const submitCartItem = (transferRequest?: CartItemTransferRequest) => {
     const itemDisplayName = selectedVariantName
       ? `${product.name} - ${selectedVariantName}`
       : product.name;
@@ -203,6 +254,7 @@ export function UnitPriceModal({
         negotiatedPackQty: isNegotiated ? parsedWeightKg : undefined,
         negotiatedPackPrice: isNegotiated ? effectiveTotal : undefined,
         offlineStockExceeded: !isOnline && exceedsStock,
+        transferRequest,
       });
       return;
     }
@@ -227,6 +279,24 @@ export function UnitPriceModal({
       negotiatedPackQty: isNegotiated ? qty : undefined,
       negotiatedPackPrice: isNegotiated ? parsedSeadanya : undefined,
       offlineStockExceeded: !isOnline && exceedsStock,
+      transferRequest,
+    });
+  };
+
+  const handleConfirm = () => {
+    if (isDisabled) return;
+    submitCartItem(undefined);
+  };
+
+  const handleConfirmTransferRequest = () => {
+    if (!hasValidBaseInput || !isTransferRequestValid || !selectedTransferBranchId) {
+      return;
+    }
+    submitCartItem({
+      fromBranchId: selectedTransferBranchId,
+      requestedQty: parsedTransferQty,
+      requestedBaseUnits: requestedTransferBaseUnits,
+      unitLabel: activeUnitLabel,
     });
   };
 
@@ -261,7 +331,11 @@ export function UnitPriceModal({
 
             const isSelected = selectedUnitId === unit.id;
             const maxUnits = Math.floor(branchStock / unit.conversion);
-            const disabledUnit = isOnline && maxUnits <= 0;
+            const hasOtherBranchStockForUnit = otherBranches.some(
+              (b) => Math.floor((product.stockByBranch[b.id] ?? 0) / unit.conversion) > 0
+            );
+            const disabledUnit =
+              isOnline && maxUnits <= 0 && !hasOtherBranchStockForUnit;
 
             return (
               <button
@@ -649,17 +723,137 @@ export function UnitPriceModal({
 
     {exceedsStock &&
       (isOnline ? (
-        <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700 flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>
-            Jumlah melebihi stok cabang saat ini. Tidak dapat ditambahkan saat mode Online.
-          </span>
+        <div className="space-y-3">
+          <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-semibold text-amber-900 flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+            <span>
+              Stok cabang aktif kurang ({defaultTransferQty} {activeUnitLabel}). Pilih cabang lain di bawah untuk meminta barang otomatis saat transaksi dibayar.
+            </span>
+          </div>
+
+          {/* Section: Stok Cabang Lain Tersedia */}
+          <div className="rounded-2xl bg-[#F6F5F0] border border-[#DFE5DC] p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-extrabold text-[#1C342C] inline-flex items-center gap-1.5">
+                <ArrowLeftRight className="w-3.5 h-3.5 text-[#506F57]" />
+                <span>Stok Cabang Lain Tersedia</span>
+              </p>
+              <span className="text-[11px] font-semibold text-[#6F866C]">
+                Butuh min. {defaultTransferQty} {activeUnitLabel}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {otherBranches.map((branch) => {
+                const otherStockBase = product.stockByBranch[branch.id] ?? 0;
+                const isEnough = otherStockBase >= shortageBaseUnits;
+                const isPicked = selectedTransferBranchId === branch.id;
+
+                return (
+                  <button
+                    key={branch.id}
+                    type="button"
+                    disabled={!isEnough}
+                    onClick={() => {
+                      setSelectedTransferBranchId(branch.id);
+                      setTransferQtyInput(String(defaultTransferQty));
+                    }}
+                    className={`p-3 rounded-xl border text-left transition-colors ${
+                      !isEnough
+                        ? 'bg-[#ECEEE9] border-[#D6DDD7] opacity-60 cursor-not-allowed'
+                        : isPicked
+                        ? 'bg-[#EAF3E7] border-[#506F57] ring-1 ring-[#506F57] cursor-pointer'
+                        : 'bg-[#FCFBF8] border-[#DFE5DC] hover:border-[#84AF78] hover:bg-[#EAF3E7]/50 cursor-pointer'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#1C342C] inline-flex items-center gap-1.5">
+                        <Building2 className="w-3.5 h-3.5 text-[#506F57]" />
+                        <span>{branch.name}</span>
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          isEnough
+                            ? 'bg-[#EAF3E7] text-[#1C342C]'
+                            : 'bg-[#EFEFE8] text-[#6F866C]'
+                        }`}
+                      >
+                        {isEnough ? 'Cukup' : 'Kurang'}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] font-semibold text-[#526B65] tabular-nums">
+                      Sisa stok: {formatMultiUnitStock(product, branch.id)}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Form Ringkas Minta Barang */}
+            {selectedTransferBranchId && (
+              <div className="rounded-xl bg-[#FCFBF8] border border-[#A9CD9E] p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-[#1C342C]">
+                    Minta dari {getBranchInfo(selectedTransferBranchId).name}
+                  </span>
+                  <span className="text-[#526B65] font-medium">
+                    {selectedVariantName
+                      ? `${product.name} - ${selectedVariantName}`
+                      : product.name}{' '}
+                    ({activeUnitLabel})
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-end gap-2.5">
+                  <div className="flex-1 min-w-[140px]">
+                    <label
+                      htmlFor="transfer-request-qty"
+                      className="block text-[11px] font-bold text-[#435B4D] mb-1"
+                    >
+                      Jumlah Diminta ({activeUnitLabel}) · Maks.{' '}
+                      {maxRequestableQtyFromSource}
+                    </label>
+                    <input
+                      id="transfer-request-qty"
+                      type="number"
+                      min={defaultTransferQty}
+                      max={maxRequestableQtyFromSource}
+                      step={isWeighingBulkMode ? '0.05' : '1'}
+                      value={transferQtyInput}
+                      onChange={(e) => setTransferQtyInput(e.target.value)}
+                      className="w-full min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-extrabold text-[#1C342C] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!hasValidBaseInput || !isTransferRequestValid}
+                    onClick={handleConfirmTransferRequest}
+                    className={`min-h-[42px] px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+                      hasValidBaseInput && isTransferRequestValid
+                        ? 'bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] cursor-pointer shadow-sm'
+                        : 'bg-[#DCE2DE] text-[#6F866C] cursor-not-allowed'
+                    }`}
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5" />
+                    <span>Minta Barang</span>
+                  </button>
+                </div>
+
+                {!isTransferRequestValid && parsedTransferQty > 0 && (
+                  <p className="text-[11px] font-semibold text-red-700">
+                    Jumlah diminta minimal {defaultTransferQty} {activeUnitLabel} dan tidak melebihi stok cabang asal ({maxRequestableQtyFromSource} {activeUnitLabel}).
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       ) : (
         <div className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 text-xs font-semibold text-amber-900 flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
           <span>
-            Mode Offline: Jumlah melebihi stok tercatat di cabang. Transaksi tetap diizinkan dan akan dicatat ke Daftar Tinjauan Admin.
+            Mode Offline: Minta stok dari cabang lain memerlukan koneksi Online. Transaksi tetap diizinkan dan akan dicatat ke Daftar Tinjauan Admin.
           </span>
         </div>
       ))}

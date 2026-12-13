@@ -1,36 +1,49 @@
 import { memo, useMemo } from 'react';
-import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Pencil, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   DataTable,
   type DataTableColumn,
 } from '@/src/components/DataTable';
-import { getBranchById } from '@/src/data/accounts';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { UserAccount } from '@/src/types/auth';
 
 interface UsersTableProps {
   users: UserAccount[];
+  currentUserId?: string;
   activeAdminCount: number;
   revealedPinIds: Record<string, boolean>;
+  selectedUserId?: string | null;
   onToggleRevealPin: (userId: string) => void;
   onToggleUser: (userId: string) => void;
+  onEditUser: (user: UserAccount) => void;
+  onDeleteUser: (user: UserAccount) => void;
 }
 
 export const UsersTable = memo(function UsersTable({
   users,
+  currentUserId,
   activeAdminCount,
   revealedPinIds,
+  selectedUserId,
   onToggleRevealPin,
   onToggleUser,
+  onEditUser,
+  onDeleteUser,
 }: UsersTableProps) {
+  const { getBranchInfo } = useSettings();
+
   const columns = useMemo<DataTableColumn<UserAccount>[]>(
     () => [
       {
         id: 'name',
-        header: 'Nama & Username',
+        header: 'Nama & Akun',
         renderCell: (u) => (
           <>
             <p className="font-bold text-[#1C342C]">{u.fullName}</p>
-            <p className="text-xs text-[#6F866C] font-mono">@{u.username}</p>
+            <p className="text-xs text-[#6F866C] font-mono">
+              @{u.username}
+              {u.email ? ` • ${u.email}` : ''}
+            </p>
           </>
         ),
       },
@@ -58,16 +71,16 @@ export const UsersTable = memo(function UsersTable({
         header: 'Cabang',
         cellClassName: 'text-xs font-semibold text-[#435B4D] whitespace-nowrap',
         renderCell: (u) =>
-          u.branchId ? getBranchById(u.branchId).name : 'Pusat / Semua Cabang',
+          u.branchId ? getBranchInfo(u.branchId).name : 'Pusat / Semua Cabang',
       },
       {
         id: 'pin',
-        header: 'PIN Verifikasi',
+        header: 'PIN',
         cellClassName: 'whitespace-nowrap',
         renderCell: (u) => {
           const pinVisible = Boolean(revealedPinIds[u.id]);
           return (
-            <div className="inline-flex items-center gap-2">
+            <div className="inline-flex items-center gap-1.5">
               <span className="font-mono text-xs font-bold text-[#1C342C] tracking-widest">
                 {pinVisible ? u.pin : '••••••'.slice(0, u.pin.length)}
               </span>
@@ -111,35 +124,77 @@ export const UsersTable = memo(function UsersTable({
         renderCell: (u) => {
           const isLastActiveAdmin =
             u.role === 'admin' && u.isActive && activeAdminCount <= 1;
+          const isSelf = u.id === currentUserId;
+          const cannotDelete = isLastActiveAdmin || isSelf;
+
           return (
-            <button
-              type="button"
-              disabled={isLastActiveAdmin}
-              onClick={() => onToggleUser(u.id)}
-              title={
-                isLastActiveAdmin
-                  ? 'Admin aktif terakhir tidak dapat dinonaktifkan'
-                  : undefined
-              }
-              className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-bold transition-colors ${
-                isLastActiveAdmin
-                  ? 'bg-[#ECEEE9] border-[#D6DDD7] text-[#6F866C] cursor-not-allowed'
+            <div className="inline-flex items-center justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => onEditUser(u)}
+                title="Edit pengguna"
+                aria-label={`Edit ${u.fullName}`}
+                className="min-h-[36px] px-2.5 rounded-lg border border-[#DFE5DC] bg-[#FCFBF8] hover:bg-[#EAF3E7] hover:border-[#A9CD9E] text-[#1C342C] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Edit</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isLastActiveAdmin}
+                onClick={() => onToggleUser(u.id)}
+                title={
+                  isLastActiveAdmin
+                    ? 'Admin aktif terakhir tidak dapat dinonaktifkan'
+                    : undefined
+                }
+                className={`min-h-[36px] px-2.5 rounded-lg border text-xs font-bold transition-colors ${
+                  isLastActiveAdmin
+                    ? 'bg-[#ECEEE9] border-[#D6DDD7] text-[#6F866C] cursor-not-allowed'
+                    : u.isActive
+                    ? 'bg-[#FCFBF8] border-amber-200 text-amber-800 hover:bg-amber-50 cursor-pointer'
+                    : 'bg-[#EAF3E7] border-[#A9CD9E] text-[#1C342C] hover:bg-[#DCECD7] cursor-pointer'
+                }`}
+              >
+                {isLastActiveAdmin
+                  ? 'Admin Terakhir'
                   : u.isActive
-                  ? 'bg-[#FCFBF8] border-red-200 text-red-700 hover:bg-red-50 cursor-pointer'
-                  : 'bg-[#EAF3E7] border-[#A9CD9E] text-[#1C342C] hover:bg-[#DCECD7] cursor-pointer'
-              }`}
-            >
-              {isLastActiveAdmin
-                ? 'Admin Terakhir'
-                : u.isActive
-                ? 'Nonaktifkan'
-                : 'Aktifkan'}
-            </button>
+                  ? 'Nonaktifkan'
+                  : 'Aktifkan'}
+              </button>
+
+              <button
+                type="button"
+                disabled={cannotDelete}
+                onClick={() => onDeleteUser(u)}
+                title={
+                  isSelf
+                    ? 'Tidak dapat menghapus akun yang sedang login'
+                    : isLastActiveAdmin
+                    ? 'Admin aktif terakhir tidak dapat dihapus'
+                    : 'Hapus akun pengguna'
+                }
+                aria-label={`Hapus ${u.fullName}`}
+                className="w-9 h-9 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
           );
         },
       },
     ],
-    [activeAdminCount, revealedPinIds, onToggleRevealPin, onToggleUser]
+    [
+      activeAdminCount,
+      currentUserId,
+      getBranchInfo,
+      revealedPinIds,
+      onToggleRevealPin,
+      onToggleUser,
+      onEditUser,
+      onDeleteUser,
+    ]
   );
 
   return (
@@ -148,7 +203,11 @@ export const UsersTable = memo(function UsersTable({
       data={users}
       columns={columns}
       getRowKey={(u) => u.id}
-      getRowClassName={(u) => (!u.isActive ? 'opacity-65' : '')}
+      getRowClassName={(u) =>
+        `${!u.isActive ? 'opacity-65' : ''} ${
+          selectedUserId === u.id ? 'bg-[#EAF3E7]/60' : ''
+        }`.trim()
+      }
     />
   );
 });

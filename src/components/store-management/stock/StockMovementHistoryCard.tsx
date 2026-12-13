@@ -1,4 +1,4 @@
-import { BRANCHES } from '@/src/data/accounts';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { Product, StockMovement } from '@/src/types/pos';
 import {
   formatMultiUnitStock,
@@ -25,10 +25,18 @@ export function StockMovementHistoryCard({
   selectedProduct,
   movements,
 }: StockMovementHistoryCardProps) {
+  const { activeBranches } = useSettings();
+  const gridCols =
+    activeBranches.length <= 1
+      ? 'grid-cols-1'
+      : activeBranches.length === 2
+      ? 'grid-cols-2'
+      : 'grid-cols-3';
+
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-2">
-        {BRANCHES.map((branch) => {
+      <div className={`grid ${gridCols} gap-2`}>
+        {activeBranches.map((branch) => {
           const baseQty = selectedProduct.stockByBranch[branch.id] ?? 0;
           const isLow = baseQty <= selectedProduct.minStockBase;
           return (

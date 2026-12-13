@@ -58,6 +58,10 @@ export function mapTransactionToDto(transaction: Transaction): TransactionDto {
       subtotal: Math.round(item.qty * item.unitPrice),
       is_custom: Boolean(item.isCustom),
       is_negotiated: Boolean(item.isNegotiated),
+      transfer_from_branch_id: item.transferRequest?.fromBranchId ?? null,
+      transfer_requested_base_units: item.transferRequest
+        ? roundCostPrecision(item.transferRequest.requestedBaseUnits, 4)
+        : 0,
     })),
   };
 }

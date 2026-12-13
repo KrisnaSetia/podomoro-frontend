@@ -19,8 +19,8 @@ import { StockReceiveForm } from '@/src/components/store-management/stock/StockR
 import { useCatalog } from '@/src/context/CatalogContext';
 import { useInventory } from '@/src/context/InventoryContext';
 import { usePartners } from '@/src/context/PartnerContext';
+import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import { BRANCHES, getBranchById } from '@/src/data/accounts';
 import { OPNAME_REASONS } from '@/src/data/posData';
 import type { BranchId, UserAccount } from '@/src/types/auth';
 import type { MarginWarningItem } from '@/src/types/pos';
@@ -43,6 +43,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
   const { products, updateProductUnitPrices } = useCatalog();
   const { suppliers, supplierCompanies } = usePartners();
   const { stockMovements, receiveGoods, submitStockOpname } = useInventory();
+  const { activeBranches, getBranchInfo, storeProfile } = useSettings();
   const { openConfirmDialog, showToast } = useUiFeedback();
 
   const [subTab, setSubTab] = useState<SubTab>('overview');
@@ -60,7 +61,12 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
     initialReceiveUnits.find((u) => u.isParentUnitRow) ??
     initialReceiveUnits[initialReceiveUnits.length - 1];
 
-  const [rcvBranchId, setRcvBranchId] = useState<BranchId>('C1');
+  const [rcvBranchIdState, setRcvBranchId] = useState<BranchId>(
+    activeBranches[0]?.id ?? 'C1'
+  );
+  const rcvBranchId = activeBranches.some((b) => b.id === rcvBranchIdState)
+    ? rcvBranchIdState
+    : activeBranches[0]?.id ?? rcvBranchIdState;
   const [rcvSupplierId, setRcvSupplierId] = useState<string>(
     initialProduct?.supplierId ?? suppliers[0]?.id ?? 'sup-wings'
   );
@@ -85,7 +91,12 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
 
   // Opname & Saldo Awal state
   const [opnameMode, setOpnameMode] = useState<'opname' | 'saldo_awal'>('opname');
-  const [opnameBranchId, setOpnameBranchId] = useState<BranchId>('C1');
+  const [opnameBranchIdState, setOpnameBranchId] = useState<BranchId>(
+    activeBranches[0]?.id ?? 'C1'
+  );
+  const opnameBranchId = activeBranches.some((b) => b.id === opnameBranchIdState)
+    ? opnameBranchIdState
+    : activeBranches[0]?.id ?? opnameBranchIdState;
   const [opnameSearch, setOpnameSearch] = useState('');
   const deferredOpnameSearch = useDeferredValue(opnameSearch);
   const [opnameMultiValues, setOpnameMultiValues] = useState<
@@ -132,7 +143,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
       const sup = suppliers.find(
         (s) => (s.companyId ?? s.id) === prod.supplierId
       );
-      for (const b of BRANCHES) {
+      for (const b of activeBranches) {
         if ((prod.stockByBranch[b.id] ?? 0) <= prod.minStockBase) {
           list.push({
             productId: prod.id,
@@ -147,7 +158,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
       }
     }
     return list;
-  }, [products, suppliers, supplierCompanies]);
+  }, [products, suppliers, supplierCompanies, activeBranches]);
 
   const filteredOverviewProducts = useMemo(
     () => products.filter((prod) => matchesSearch(prod, deferredOverviewSearch)),
@@ -289,7 +300,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
     const comp = supplierCompanies.find((c) => c.id === rcvSupplierId);
     const sup = suppliers.find((s) => (s.companyId ?? s.id) === rcvSupplierId);
     const supplierDisplayName = comp?.name ?? sup?.companyName ?? 'Supplier';
-    const branchName = getBranchById(rcvBranchId).name;
+    const branchName = getBranchInfo(rcvBranchId).name;
 
     openConfirmDialog({
       title: 'Konfirmasi Posting Penerimaan Barang',
@@ -407,7 +418,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
       return;
     }
 
-    const branchName = getBranchById(opnameBranchId).name;
+    const branchName = getBranchInfo(opnameBranchId).name;
     const isSaldoAwal = opnameMode === 'saldo_awal';
     openConfirmDialog({
       title: isSaldoAwal
@@ -603,7 +614,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
               recipientName: alert.salesName,
               companyName: alert.supplierName,
               phoneNumber: alert.whatsapp,
-              message: `Halo Pak/Bu ${alert.salesName} (${alert.supplierName}),\n\nDari PODOMORO TK (${getBranchById(alert.branchId).name}).\nStok *${alert.productName}* saat ini menipis (sisa ${alert.stockText}).\n\nMohon info ketersediaan dan jadwal kirim untuk restok minggu ini. Terima kasih.`,
+              message: `Halo Pak/Bu ${alert.salesName} (${alert.supplierName}),\n\nDari ${storeProfile.storeName} (${getBranchInfo(alert.branchId).name}).\nStok *${alert.productName}* saat ini menipis (sisa ${alert.stockText}).\n\nMohon info ketersediaan dan jadwal kirim untuk restok minggu ini. Terima kasih.`,
             })
           }
         />

@@ -65,10 +65,15 @@ Seluruh komponen reusable wajib menggunakan utility class **Tailwind CSS v4** de
 ## 4. Aksesibilitas & Interaksi Standar
 
 - **Dropdown / Popover (`SelectDropdown`)**:
-  - Gunakan atribut ARIA yang tepat: `aria-haspopup="listbox"`, `aria-expanded`, `role="listbox"`, `role="option"`, `aria-selected`.
-  - Wajib mendukung tutup menu saat **klik di luar container** (`mousedown` listener) dan tombol **`Escape`** (mengembalikan fokus ke trigger).
+  - Standar baku wajib pengganti seluruh `<select>` bawaan browser di seluruh proyek (`/admin/*` & `/pos/*`; nol raw `<select>`).
+  - Merender menu popover via `createPortal(..., document.body)` dengan posisi `fixed` anti-clipping (otomatis menyesuaikan flip ke atas & clamp tepi layar), `max-h-60 overflow-y-auto`, dukungan `size` (`sm` | `md`), `variant` (`pill` | `soft` | `surface`), dan `align`/`menuAlign` (`left` | `right`).
+  - Menggunakan atribut ARIA (`aria-haspopup="listbox"`, `aria-expanded`, `role="listbox"`, `role="option"`, `aria-selected`), tutup saat klik di luar (`mousedown`) dan tombol `Escape` (`stopImmediatePropagation` agar tidak ikut menutup drawer/modal induk).
+- **Slide-Over Drawer (`SlideOverDrawer`) — Inline Split-Pane ala Moka POS**:
+  - Standar baku untuk seluruh form Tambah/Edit di modul Pengelolaan & Laporan (`/admin/*`): `ProductFormModal` (`size="xl"` → `lg:w-[56%] xl:w-[58%]`), `CategoryManagerModal` (`size="lg"` → `lg:w-[500px] xl:w-[540px]`), `AddSupplierModal`, `AddCustomerModal`, `AddUserModal` (`size="md"` → `lg:w-[420px] xl:w-[460px]`).
+  - **Desktop (`lg+`)**: Dirender sebagai **inline push / split-pane** sejajar di sebelah kanan tabel (`flex items-start gap-5`) tepat di bawah Search/Filter Bar, **tanpa backdrop gelap** sehingga TopBar, Sidebar, Header, dan Filter tetap terlihat penuh; menggunakan `sticky top-0 max-h-[calc(100dvh-132px)]`, permukaan `#FCFBF8`, border `#DFE5DC`, Sticky Header, Scrollable Body, Sticky Footer, dan animasi `motion/react` ringan (`duration: 0.16`, `ease: 'easeOut'`).
+  - **Mobile / Tablet Sempit (`< lg`)**: Otomatis jatuh ke slide-over overlay penuh dari sisi kanan dengan backdrop semi-transparan dan tutup via klik backdrop; selalu mendukung tombol `Escape`.
 - **Dialog / Modal (`ModalShell`)**:
-  - Bungkus modal standar dengan `@/src/components/ModalShell` agar konsisten memakai permukaan `#FCFBF8` (*Warm Ivory*, tanpa `#FFFFFF`), radius `rounded-3xl`, ikon & tombol tutup bulat (`rounded-full`), `max-h-[90dvh]` dengan body scrollable, serta tutup via tombol `Escape` dan klik backdrop.
+  - Bungkus modal operasional POS (`src/components/modal/pos/*`) dan dialog konfirmasi (`ConfirmDialogModal`) dengan `@/src/components/ModalShell` agar konsisten memakai permukaan `#FCFBF8` (*Warm Ivory*, tanpa `#FFFFFF`), radius `rounded-3xl`, ikon & tombol tutup bulat (`rounded-full`), `max-h-[90dvh]` dengan body scrollable, serta tutup via tombol `Escape` dan klik backdrop.
   - Gunakan tombol & segmented tab berbentuk pill (`rounded-full`) dan kartu bagian internal yang ringan (`bg-[#F6F5F0]/80 border-[#ECEFE9] rounded-2xl`).
 - **Komponen Interaktif Lain**:
   - Hindari `window.alert` / `window.confirm`; gunakan `showToast` dan `openConfirmDialog` dari `useUiFeedback()`.
@@ -79,7 +84,8 @@ Seluruh komponen reusable wajib menggunakan utility class **Tailwind CSS v4** de
 
 | Komponen | Lokasi | Kegunaan |
 | :--- | :--- | :--- |
-| `ModalShell` | `src/components/ModalShell.tsx` | Kerangka modal/dialog reusable (`size`: `sm` \| `md` \| `lg` \| `xl`, ikon bulat, footer opsional, `Escape` + backdrop close, animasi Motion ringan, nyaman di mata `#FCFBF8`). |
+| `SlideOverDrawer` | `src/components/SlideOverDrawer.tsx` | Panel form **inline split-pane** ala Moka POS di desktop `lg+` (tanpa backdrop gelap, sejajar tabel di bawah Search/Filter Bar, `sticky`) dengan fallback slide-over overlay di `< lg` (`size`: `md` \| `lg` \| `xl`, Sticky Header, Scrollable Body, Sticky Footer, `Escape`, `#FCFBF8`). Standar baku seluruh form Tambah/Edit di `/admin/*`. |
+| `ModalShell` | `src/components/ModalShell.tsx` | Kerangka modal/dialog tengah reusable (`size`: `sm` \| `md` \| `lg` \| `xl`, ikon bulat, footer opsional, `Escape` + backdrop close, animasi Motion ringan, nyaman di mata `#FCFBF8`). |
 | `SelectDropdown` | `src/components/SelectDropdown.tsx` | Custom dropdown ter-style (varian `pill` \| `soft` \| `surface`, ukuran `sm` \| `md`, ikon opsional, deskripsi opsi, animasi Motion ringan). |
 | `DateRangeFilterBar` | `src/components/DateRangeFilterBar.tsx` | Filter tanggal cepat (*Hari Ini*, *Kemarin*, *Minggu Ini*, *Bulan Ini*) + rentang kustom. |
 | `ProductThumbnail` | `src/components/ProductThumbnail.tsx` | Thumbnail foto produk dengan fallback ikon paket otomatis. |

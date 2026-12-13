@@ -3,7 +3,6 @@ import { AlertCircle, CheckCircle2, KeyRound, RotateCcw } from 'lucide-react';
 import { ModalShell } from '@/src/components/ModalShell';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import { getBranchById } from '@/src/data/accounts';
 import { RETURN_REASONS } from '@/src/data/posData';
 import type { BranchId, UserAccount } from '@/src/types/auth';
 import type { Transaction } from '@/src/types/pos';
@@ -31,9 +30,9 @@ export function ReturnVoidModal({
   onClose,
   onConfirmReturnVoid,
 }: ReturnVoidModalProps) {
-  const { findActiveUserByPin } = useSettings();
+  const { findActiveUserByPin, getBranchInfo } = useSettings();
   const { showToast } = useUiFeedback();
-  const activeBranch = getBranchById(activeBranchId);
+  const activeBranch = getBranchInfo(activeBranchId);
 
   const [checkedItemIds, setCheckedItemIds] = useState<string[]>(() =>
     transaction.items.filter((item) => !item.returnedQty).map((item) => item.id)

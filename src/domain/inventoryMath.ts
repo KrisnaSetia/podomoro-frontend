@@ -2,10 +2,9 @@ import { roundCostPrecision } from '@/src/domain/unitConversion';
 import type { MarginWarningItem, Product, ProductUnit } from '@/src/types/pos';
 
 export function getTotalStockAllBranches(product: Product): number {
-  return (
-    (product.stockByBranch.C1 ?? 0) +
-    (product.stockByBranch.C2 ?? 0) +
-    (product.stockByBranch.C3 ?? 0)
+  return Object.values(product.stockByBranch).reduce(
+    (sum, qty) => sum + (Number.isFinite(qty) ? qty : 0),
+    0
   );
 }
 

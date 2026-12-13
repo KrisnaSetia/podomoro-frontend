@@ -1,5 +1,5 @@
 import { PlusCircle, Printer, RotateCcw } from 'lucide-react';
-import { getBranchById } from '@/src/data/accounts';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { Transaction } from '@/src/types/pos';
 import {
   formatCartItemRateLabel,
@@ -24,6 +24,8 @@ export function TransactionDetailPanel({
   onEditAddItems,
   onOpenReturnModal,
 }: TransactionDetailPanelProps) {
+  const { getBranchInfo } = useSettings();
+
   return (
     <section className="flex-1 lg:h-full lg:overflow-y-auto p-4 sm:p-6">
       {!transaction ? (
@@ -40,7 +42,7 @@ export function TransactionDetailPanel({
                     {transaction.receiptNumber}
                   </h2>
                   <span className="px-2.5 py-0.5 rounded-full bg-[#EFEFE8] border border-[#DFE5DC] text-[#435B4D] text-xs font-semibold">
-                    {getBranchById(transaction.branchId).name}
+                    {getBranchInfo(transaction.branchId).name}
                   </span>
                   <span
                     className={`px-3 py-0.5 rounded-full border text-xs font-bold ${getStatusClass(

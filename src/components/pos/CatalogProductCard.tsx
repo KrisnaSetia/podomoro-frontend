@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Package, Tags } from 'lucide-react';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { BranchId } from '@/src/types/auth';
 import type { Product } from '@/src/types/pos';
 import { formatMultiUnitStock, formatRupiah, getPrimaryDisplayUnit } from '@/src/utils/posHelpers';
@@ -17,11 +18,15 @@ export function CatalogProductCard({
   isOnline,
   onSelect,
 }: CatalogProductCardProps) {
+  const { activeBranches } = useSettings();
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const primaryUnit = getPrimaryDisplayUnit(product);
   const branchStock = product.stockByBranch[activeBranchId] ?? 0;
   const isOutOfStock = branchStock <= 0;
-  const isDisabled = isOutOfStock && isOnline;
+  const hasOtherBranchStock = activeBranches.some(
+    (b) => b.id !== activeBranchId && (product.stockByBranch[b.id] ?? 0) > 0
+  );
+  const isDisabled = isOutOfStock && isOnline && !hasOtherBranchStock;
   const stockText = formatMultiUnitStock(product, activeBranchId);
 
   const trimmedUrl = product.imageUrl?.trim() ?? '';
@@ -62,6 +67,11 @@ export function CatalogProductCard({
           {isOutOfStock && !isOnline && (
             <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold">
               Offline
+            </span>
+          )}
+          {isOutOfStock && isOnline && hasOtherBranchStock && (
+            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-[10px] font-bold">
+              Cabang Lain
             </span>
           )}
         </div>

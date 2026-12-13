@@ -112,6 +112,13 @@ export interface Customer {
   isActive?: boolean;
 }
 
+export interface CartItemTransferRequest {
+  fromBranchId: BranchId;
+  requestedQty: number;
+  requestedBaseUnits: number;
+  unitLabel: string;
+}
+
 export interface CartItem {
   id: string;
   productId: string | null; // null for Custom nominal item
@@ -137,6 +144,7 @@ export interface CartItem {
   returnedQty?: number;
   offlineStockExceeded?: boolean;
   offlineCustomOverLimit?: boolean;
+  transferRequest?: CartItemTransferRequest;
 }
 
 export interface CartDiscount {
@@ -229,11 +237,13 @@ export interface StockMovement {
   note?: string;
 }
 
-export type TransferStatus = 'IN_TRANSIT' | 'RECEIVED';
+export type TransferStatus = 'BERHASIL' | 'REFUND';
 
 export interface StockTransfer {
   id: string;
   transferCode: string;
+  transactionId: string;
+  receiptNumber: string;
   createdAt: string;
   fromBranchId: BranchId;
   fromBranchName?: string;
@@ -246,11 +256,6 @@ export interface StockTransfer {
   unitConversion?: number;
   qty: number;
   totalBaseUnits: number;
-  receivedQty?: number;
-  receivedBaseUnits?: number;
-  receivedBy?: string;
-  loggedInReceiverName?: string;
-  receivedAt?: string;
   status: TransferStatus;
   requestedBy: string;
   loggedInSenderName?: string;
@@ -287,10 +292,21 @@ export interface MokaRawRow {
 
 export type ReceiptPaperSize = '58mm' | '80mm';
 
+export interface StoreProfile {
+  storeId: string;
+  storeName: string;
+  logoUrl?: string;
+  ownerName: string;
+  ownerEmail: string;
+  ownerPhone?: string;
+}
+
 export interface BranchSettings {
   receiptPaperSize: ReceiptPaperSize;
   printerConnected: boolean;
   scannerConnected: boolean;
+  receiptHeaderNote?: string;
+  receiptFooterNote?: string;
 }
 
 export type ToastType = 'success' | 'info' | 'warning' | 'error';

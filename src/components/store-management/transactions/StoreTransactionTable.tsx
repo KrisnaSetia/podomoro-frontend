@@ -5,7 +5,7 @@ import {
   type DataTableColumn,
 } from '@/src/components/DataTable';
 import { StoreTransactionDetailCard } from '@/src/components/store-management/transactions/StoreTransactionDetailCard';
-import { getBranchById } from '@/src/data/accounts';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { Transaction } from '@/src/types/pos';
 import { formatRupiah } from '@/src/utils/posHelpers';
 
@@ -26,6 +26,8 @@ export const StoreTransactionTable = memo(function StoreTransactionTable({
   onSelectTransaction,
   onReprintReceipt,
 }: StoreTransactionTableProps) {
+  const { getBranchInfo } = useSettings();
+
   const columns = useMemo<DataTableColumn<Transaction>[]>(
     () => [
       {
@@ -112,7 +114,7 @@ export const StoreTransactionTable = memo(function StoreTransactionTable({
           return (
             <>
               <span className="inline-flex px-2 py-0.5 rounded-md bg-[#EFEFE8] border border-[#DFE5DC] text-[#435B4D] text-[11px] font-bold">
-                {getBranchById(trx.branchId).name}
+                {getBranchInfo(trx.branchId).name}
               </span>
               <span
                 className={`inline-flex px-2 py-0.5 rounded-full border text-[11px] font-bold ${badge.cls}`}

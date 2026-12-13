@@ -10,7 +10,6 @@ import { ModalShell } from '@/src/components/ModalShell';
 import { useCatalog } from '@/src/context/CatalogContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import { getBranchById } from '@/src/data/accounts';
 import type { BranchId } from '@/src/types/auth';
 import type { ReceiptPaperSize } from '@/src/types/pos';
 import { findProductAndUnitByBarcode } from '@/src/utils/posHelpers';
@@ -25,10 +24,11 @@ export function PosDeviceSettingsModal({
   onClose,
 }: PosDeviceSettingsModalProps) {
   const { products } = useCatalog();
-  const { branchSettings, updateBranchDeviceSettings } = useSettings();
+  const { branchSettings, updateBranchDeviceSettings, getBranchInfo } =
+    useSettings();
   const { showToast } = useUiFeedback();
 
-  const branch = getBranchById(activeBranchId);
+  const branch = getBranchInfo(activeBranchId);
   const settings = branchSettings[activeBranchId] ?? {
     receiptPaperSize: '58mm' as ReceiptPaperSize,
     printerConnected: true,

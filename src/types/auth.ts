@@ -1,18 +1,24 @@
 export type UserRole = 'admin' | 'kasir';
 
-export type BranchId = 'C1' | 'C2' | 'C3';
+export type BranchId = string;
 
 export interface BranchInfo {
   id: BranchId;
-  shortCode: BranchId;
+  code: string;
+  shortCode: string;
   name: string;
-  city: string;
+  city?: string;
   address: string;
+  phone?: string;
+  isMainBranch?: boolean;
+  isActive: boolean;
 }
 
 export interface UserAccount {
   id: string;
+  storeId: string;
   username: string;
+  email?: string;
   password: string;
   name: string;
   fullName: string;

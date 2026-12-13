@@ -8,8 +8,31 @@ import {
   type SetStateAction,
 } from 'react';
 import { usePartners } from '@/src/context/PartnerContext';
+import { useSettings } from '@/src/context/SettingsContext';
+import { DEMO_STORE_ID } from '@/src/data/accounts';
 import { catalogService } from '@/src/services/catalogService';
 import type { Product, ProductCategory, Supplier } from '@/src/types/pos';
+
+const DEFAULT_NEW_STORE_CATEGORIES: ProductCategory[] = [
+  'Sembako',
+  'Minuman',
+  'Makanan Instan',
+  'Bumbu & Dapur',
+  'Kebutuhan Rumah',
+  'Lainnya',
+];
+
+interface CatalogStoreSlice {
+  products: Product[];
+  categories: ProductCategory[];
+}
+
+function createEmptyCatalogSlice(): CatalogStoreSlice {
+  return {
+    products: [],
+    categories: [...DEFAULT_NEW_STORE_CATEGORIES],
+  };
+}
 
 export interface CatalogContextValue {
   products: Product[];
@@ -45,6 +68,7 @@ export interface CatalogContextValue {
 const CatalogContext = createContext<CatalogContextValue | null>(null);
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
+  const { activeStoreId } = useSettings();
   const {
     suppliers,
     addSuppliersBatch,
@@ -52,11 +76,55 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     syncSupplierCategoryDelete,
   } = usePartners();
 
-  const [products, setProducts] = useState<Product[]>(() =>
-    catalogService.getInitialProducts()
+  const [byStore, setByStore] = useState<Record<string, CatalogStoreSlice>>(
+    () => ({
+      [DEMO_STORE_ID]: {
+        products: catalogService.getInitialProducts(),
+        categories: catalogService.getInitialCategories(),
+      },
+    })
   );
-  const [categories, setCategories] = useState<ProductCategory[]>(() =>
-    catalogService.getInitialCategories()
+
+  const currentSlice = byStore[activeStoreId] ?? {
+    products: [],
+    categories: DEFAULT_NEW_STORE_CATEGORIES,
+  };
+  const { products, categories } = currentSlice;
+
+  const setProducts: Dispatch<SetStateAction<Product[]>> = useCallback(
+    (action) => {
+      setByStore((prev) => {
+        const base = prev[activeStoreId] ?? createEmptyCatalogSlice();
+        const nextProducts =
+          typeof action === 'function' ? action(base.products) : action;
+        return {
+          ...prev,
+          [activeStoreId]: {
+            ...base,
+            products: nextProducts,
+          },
+        };
+      });
+    },
+    [activeStoreId]
+  );
+
+  const setCategories = useCallback(
+    (action: SetStateAction<ProductCategory[]>) => {
+      setByStore((prev) => {
+        const base = prev[activeStoreId] ?? createEmptyCatalogSlice();
+        const nextCategories =
+          typeof action === 'function' ? action(base.categories) : action;
+        return {
+          ...prev,
+          [activeStoreId]: {
+            ...base,
+            categories: nextCategories,
+          },
+        };
+      });
+    },
+    [activeStoreId]
   );
 
   const addProduct = useCallback(
@@ -75,7 +143,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       setProducts((prev) => [created, ...prev]);
       return created;
     },
-    []
+    [setProducts]
   );
 
   const updateProduct = useCallback(
@@ -93,7 +161,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         )
       );
     },
-    []
+    [setProducts]
   );
 
   const updateProductUnitPrices = useCallback(
@@ -123,19 +191,22 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         })
       );
     },
-    []
+    [setProducts]
   );
 
-  const toggleProductActive = useCallback((productId: string) => {
-    void catalogService.toggleProductActive(productId);
-    setProducts((prev) =>
-      prev.map((prod) =>
-        prod.id === productId
-          ? { ...prod, isActive: prod.isActive === false }
-          : prod
-      )
-    );
-  }, []);
+  const toggleProductActive = useCallback(
+    (productId: string) => {
+      void catalogService.toggleProductActive(productId);
+      setProducts((prev) =>
+        prev.map((prod) =>
+          prod.id === productId
+            ? { ...prod, isActive: prod.isActive === false }
+            : prod
+        )
+      );
+    },
+    [setProducts]
+  );
 
   const addCategory = useCallback(
     (rawName: string) => {
@@ -155,7 +226,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       setCategories((prev) => [...prev, cleaned]);
       return { ok: true, category: cleaned };
     },
-    [categories]
+    [categories, setCategories]
   );
 
   const renameCategory = useCallback(
@@ -191,7 +262,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
       return { ok: true, category: cleaned };
     },
-    [categories, syncSupplierCategoryRename]
+    [categories, setCategories, setProducts, syncSupplierCategoryRename]
   );
 
   const assignProductsToCategory = useCallback(
@@ -211,7 +282,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       );
       return updatedCount;
     },
-    []
+    [setProducts]
   );
 
   const deleteCategory = useCallback(
@@ -227,7 +298,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       syncSupplierCategoryDelete(categoryName);
       return { ok: true };
     },
-    [products, syncSupplierCategoryDelete]
+    [products, setCategories, syncSupplierCategoryDelete]
   );
 
   const importMokaProducts = useCallback(
@@ -262,7 +333,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
           supplierIdByName[prod.supplierId.toLowerCase()] ??
           createdSuppliers[0]?.id ??
           suppliers[0]?.id ??
-          'sup-indofood',
+          'sup-umum',
       }));
 
       setProducts((prev) => [...createdProducts, ...prev]);
@@ -283,7 +354,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         addedSuppliers: createdSuppliers.length,
       };
     },
-    [suppliers, addSuppliersBatch]
+    [suppliers, addSuppliersBatch, setProducts, setCategories]
   );
 
   return (
