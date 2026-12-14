@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useState,
   type ReactNode,
 } from 'react';
@@ -29,6 +30,11 @@ import {
   generateReceiptNumber,
   getTodayIsoDate,
 } from '@/src/utils/posHelpers';
+import {
+  readLocalJson,
+  WORKSPACE_STORAGE_KEYS,
+  writeLocalJson,
+} from '@/src/utils/workspaceStorage';
 
 export interface CheckoutPayload {
   branchId: BranchId;
@@ -99,13 +105,27 @@ export function SalesProvider({ children }: { children: ReactNode }) {
   } = useSettings();
 
   const [byStore, setByStore] = useState<Record<string, SalesStoreSlice>>(
-    () => ({
-      [DEMO_STORE_ID]: {
+    () => {
+      const demoSlice: SalesStoreSlice = {
         transactions: posService.getInitialTransactions(),
         heldCarts: [],
-      },
-    })
+      };
+      const saved = readLocalJson<Record<string, SalesStoreSlice>>(
+        WORKSPACE_STORAGE_KEYS.SALES
+      );
+      if (saved && typeof saved === 'object') {
+        return {
+          ...saved,
+          [DEMO_STORE_ID]: saved[DEMO_STORE_ID] ?? demoSlice,
+        };
+      }
+      return { [DEMO_STORE_ID]: demoSlice };
+    }
   );
+
+  useEffect(() => {
+    writeLocalJson(WORKSPACE_STORAGE_KEYS.SALES, byStore);
+  }, [byStore]);
 
   const currentSlice = byStore[activeStoreId] ?? EMPTY_SALES_SLICE;
   const { transactions, heldCarts } = currentSlice;

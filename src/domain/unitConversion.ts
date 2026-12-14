@@ -12,6 +12,16 @@ export function roundCostPrecision(value: number, decimals = 4): number {
   return Math.round((value + Number.EPSILON) * factor) / factor;
 }
 
+/**
+ * Mengurutkan daftar satuan berdasarkan nilai konversi ke satuan dasar dari kecil ke besar
+ * (mis. gram -> 1/4 kg -> 1/2 kg -> 1 kg -> 4 kg -> Bal -> Dus).
+ */
+export function sortUnitsByConversionAsc<T extends { conversion: number }>(
+  units: T[]
+): T[] {
+  return [...units].sort((a, b) => a.conversion - b.conversion);
+}
+
 export function detectUnitFamily(unitLabel: string): UnitFamily {
   const norm = unitLabel.trim().toLowerCase();
   if (/^(g|gr|gram|kg|kilogram|ons)$/.test(norm)) return 'weight';
@@ -163,7 +173,7 @@ export function generateSection3Units(
       isMandatoryTemplate: false,
       isParentUnitRow: true,
     });
-    return units;
+    return sortUnitsByConversionAsc(units);
   }
 
   if (config.unitFamily === 'volume') {
@@ -256,7 +266,7 @@ export function generateSection3Units(
       isMandatoryTemplate: false,
       isParentUnitRow: true,
     });
-    return units;
+    return sortUnitsByConversionAsc(units);
   }
 
   const childId = childUnitNorm.replace(/[^a-z0-9]+/g, '-') || 'pcs';
@@ -344,7 +354,7 @@ export function generateSection3Units(
     });
   }
 
-  return units;
+  return sortUnitsByConversionAsc(units);
 }
 
 export function getEffectiveVariantPrice(
@@ -376,7 +386,10 @@ export function getSellableUnits(product: Product): ProductUnit[] {
     }
     return false;
   });
-  return sellable.length > 0 ? sellable : product.units.slice(0, 1);
+  const sorted = sortUnitsByConversionAsc(
+    sellable.length > 0 ? sellable : product.units.slice(0, 1)
+  );
+  return sorted;
 }
 
 export function getPrimaryDisplayUnit(product: Product): ProductUnit {
@@ -451,7 +464,7 @@ export function getReceiveUnitsForProduct(product: Product): ProductUnit[] {
       list.push(parentUnit);
     }
   }
-  return list;
+  return sortUnitsByConversionAsc(list);
 }
 
 export function decomposeStockToUnits(

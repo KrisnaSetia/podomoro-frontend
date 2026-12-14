@@ -1,5 +1,6 @@
 import { Building2, Layers, Tags } from 'lucide-react';
 import { useSettings } from '@/src/context/SettingsContext';
+import { sortUnitsByConversionAsc } from '@/src/domain/unitConversion';
 import type { Product } from '@/src/types/pos';
 import {
   formatCostRupiah,
@@ -39,7 +40,7 @@ export function ProductDetailPanelContent({
         </div>
 
         <div className="divide-y divide-[#ECEFE9] rounded-xl border border-[#DFE5DC] bg-[#FCFBF8] overflow-hidden">
-          {product.units.map((u) => {
+          {sortUnitsByConversionAsc(product.units).map((u) => {
             const hasPrice = u.price > 0;
             return (
               <div key={u.id} className="p-3.5 space-y-2">

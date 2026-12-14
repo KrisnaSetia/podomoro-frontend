@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { Building2, Plus, Search, X } from 'lucide-react';
 import { AddSupplierModal } from '@/src/components/modal/store-management/AddSupplierModal';
+import { CompanyManagerModal } from '@/src/components/modal/store-management/CompanyManagerModal';
 import { SupplierTable } from '@/src/components/store-management/suppliers/SupplierTable';
 import { useCatalog } from '@/src/context/CatalogContext';
 import { usePartners } from '@/src/context/PartnerContext';
@@ -18,6 +19,7 @@ export function SuppliersPage() {
     null
   );
   const [showSupplierModal, setShowSupplierModal] = useState(false);
+  const [showCompanyModal, setShowCompanyModal] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
 
   const selectedSupplier = useMemo(
@@ -118,14 +120,25 @@ export function SuppliersPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenAddModal}
-          className="min-h-[44px] px-4 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Tambah Supplier</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowCompanyModal(true)}
+            className="min-h-[44px] px-4 rounded-xl border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C] text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-colors"
+          >
+            <Building2 className="w-4 h-4 text-[#506F57]" />
+            <span>Kelola Perusahaan</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenAddModal}
+            className="min-h-[44px] px-4 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tambah Supplier</span>
+          </button>
+        </div>
       </div>
 
       {/* Instant Live Search Bar */}
@@ -153,30 +166,30 @@ export function SuppliersPage() {
         )}
       </div>
 
-      <div className="flex items-start gap-5">
-        <div className="min-w-0 flex-1">
-          <SupplierTable
-            suppliers={filteredSuppliers}
-            products={products}
-            selectedSupplierId={selectedSupplierId}
-            selectedSupplier={selectedSupplier}
-            searchQuery={searchQuery}
-            onSelectSupplier={handleSelectSupplier}
-            onEditSupplier={handleOpenEditModal}
-            onDeleteSupplier={handleDeleteSupplier}
-          />
-        </div>
+      <SupplierTable
+        suppliers={filteredSuppliers}
+        products={products}
+        selectedSupplierId={selectedSupplierId}
+        selectedSupplier={selectedSupplier}
+        searchQuery={searchQuery}
+        onSelectSupplier={handleSelectSupplier}
+        onEditSupplier={handleOpenEditModal}
+        onDeleteSupplier={handleDeleteSupplier}
+      />
 
-        {showSupplierModal && (
-          <AddSupplierModal
-            editingSupplier={editingSupplier}
-            onClose={() => {
-              setShowSupplierModal(false);
-              setEditingSupplier(null);
-            }}
-          />
-        )}
-      </div>
+      {showSupplierModal && (
+        <AddSupplierModal
+          editingSupplier={editingSupplier}
+          onClose={() => {
+            setShowSupplierModal(false);
+            setEditingSupplier(null);
+          }}
+        />
+      )}
+
+      {showCompanyModal && (
+        <CompanyManagerModal onClose={() => setShowCompanyModal(false)} />
+      )}
     </div>
   );
 }

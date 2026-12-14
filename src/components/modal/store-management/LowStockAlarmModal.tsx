@@ -1,4 +1,4 @@
-import { AlertTriangle, MessageCircle, X } from 'lucide-react';
+import { AlertTriangle, X } from 'lucide-react';
 import { useSettings } from '@/src/context/SettingsContext';
 import type { BranchId } from '@/src/types/auth';
 
@@ -15,13 +15,11 @@ export interface LowStockAlertItem {
 interface LowStockAlarmModalProps {
   alerts: LowStockAlertItem[];
   onClose: () => void;
-  onOrderViaWhatsApp: (alert: LowStockAlertItem) => void;
 }
 
 export function LowStockAlarmModal({
   alerts,
   onClose,
-  onOrderViaWhatsApp,
 }: LowStockAlarmModalProps) {
   const { getBranchInfo } = useSettings();
 
@@ -42,13 +40,14 @@ export function LowStockAlarmModal({
                 Alarm Stok Menipis ({alerts.length})
               </h2>
               <p className="text-xs text-[#526B65]">
-                Kirim pesanan restok langsung ke WhatsApp sales supplier terkait
+                Daftar barang dengan stok mendekati atau di bawah batas minimum cabang
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Tutup modal alarm stok"
             className="w-10 h-10 rounded-xl text-[#526B65] hover:bg-[#F6F5F0] flex items-center justify-center cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -79,18 +78,10 @@ export function LowStockAlarmModal({
                     Sisa stok: {alert.stockText} · {getBranchInfo(alert.branchId).name}
                   </p>
                   <p className="text-[11px] text-[#6F866C]">
-                    Sales: {alert.salesName} ({alert.supplierName})
+                    Supplier: {alert.supplierName}
+                    {alert.salesName ? ` (${alert.salesName})` : ''}
                   </p>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => onOrderViaWhatsApp(alert)}
-                  className="min-h-[44px] px-4 rounded-xl bg-[#506F57] hover:bg-[#435B4D] text-[#FCFBF8] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>Pesan via WhatsApp</span>
-                </button>
               </div>
             ))
           )}

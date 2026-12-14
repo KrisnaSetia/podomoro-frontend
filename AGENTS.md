@@ -13,7 +13,7 @@ React 19, TypeScript 7, Vite 8, Tailwind CSS v4, React Router (`react-router-dom
 ## Conventions
 - Pages/screens live in `src/pages/<domain>/` and always end with `*Page.tsx` (`LoginPage.tsx`, `PosPage.tsx`, `MasterProductsPage.tsx`, `CustomersPage.tsx`, etc.).
 - Granular UI components live in `src/components/<domain>/` (`auth/`, `home/`, `top-bar/`, `pos/`, `store-management/<feature>/`, `modal/<domain>/`). Cross-module shared UI (`DataTable`, `DateRangeFilterBar`, `DetailSlidePanel`, `ModalShell`, `ProductThumbnail`, `SelectDropdown`, `SlideOverDrawer`, `ToastContainer`) stays directly at `src/components/` root.
-- Reusable dropdowns, drawers & modals: always use `@/src/components/SelectDropdown` (portal anti-clipping, zero raw `<select>` elements anywhere in `src/`), `@/src/components/SlideOverDrawer` for all Add/Edit forms in `/admin/*`, and `@/src/components/ModalShell` for centered POS & confirmation modals (styled with Tailwind CSS v4 + lightweight `motion/react` animation). See `.agents/skills/reusable-ui-components/SKILL.md` for full reusable component guidelines.
+- Reusable dropdowns & modals: always use `@/src/components/SelectDropdown` (portal anti-clipping, zero raw `<select>` elements anywhere in `src/`) and `@/src/components/ModalShell` for all centered Pop-Up modals (both POS & confirmation dialogs and all Add/Edit/Manage forms in `/admin/*`, styled with Tailwind CSS v4 + lightweight `motion/react` animation). See `.agents/skills/reusable-ui-components/SKILL.md` for full reusable component guidelines.
 - Imports: always use direct file imports with the `@/src/...` path alias (`@/* -> ./*`). Do NOT create barrel `index.ts` files.
 - Styling: Tailwind CSS v4 utility classes preserving the warm-stone & forest-sage palette (`#F6F5F0`, `#FCFBF8`, `#1C342C`, `#506F57`, `#EAF3E7`, `#DFE5DC`). Never use harsh pure white (`#FFFFFF` / `bg-white`) on UI surfaces or inputs — always use `#FCFBF8` (Warm Ivory) for eye comfort.
 - Responsiveness & Layout Caps: All UI must work cleanly from `320px` small mobile (`320px` → `360px+` → tablet `640px/768px` → laptop `1024px/1280px` → ultrawide `1536px+`) with explicit `max-w` content caps (`max-w-[1800px]` for POS, `max-w-[1160px]` for Store Management). See `.agents/ux-guidelines.md`.
@@ -23,9 +23,9 @@ React 19, TypeScript 7, Vite 8, Tailwind CSS v4, React Router (`react-router-dom
 ## Directory Map
 - `src/App.tsx`: Root shell menyusun `StoreProvider`, `SessionProvider`, `AppRouter`, dan `ToastContainer`.
 - `src/routes/`: URL-based routing (`AppRouter.tsx`) dan route guards (`RouteGuards.tsx`: `RequireGuest`, `RequireAuth`, `RequireRole`, `RequireOnline`).
-- `src/context/`: State terpisah per domain dengan **isolasi workspace per `storeId`** (toko demo `demo-podomoro` vs toko baru hasil `/register` memiliki data produk, transaksi, mutasi stok, transfer, supplier, pelanggan, cabang, dan akun yang terpisah penuh):
+- `src/context/`: State terpisah per domain pada platform **PurnaKas** dengan **isolasi & persistensi workspace per `storeId` di `localStorage`** (1 registrasi = 1 toko unik; sesi tersimpan otomatis / auto-login saat refresh atau buka ulang tanpa menimpa toko demo `demo-podomoro` maupun toko terdaftar lainnya):
   - `UiFeedbackContext.tsx` (`useUiFeedback`: toast & confirm dialog)
-  - `SessionContext.tsx` (`useSession`: auth, otomatis memuat workspace `user.storeId` saat login, cabang POS aktif, status Online/Offline)
+  - `SessionContext.tsx` (`useSession`: auth persisten `localStorage` + auto-login, otomatis memuat workspace `user.storeId` & judul tab browser dinamis, cabang POS aktif, status Online/Offline)
   - `SettingsContext.tsx` (`useSettings`: `activeStoreId`, `storeProfile` white-label dinamis per `storeId`, `branches`/`activeBranches` dinamis + `registerNewStore`, `users` per toko & `allUsers` lintas toko untuk autentikasi + edit/hapus/ganti & reset password, `branchSettings` perangkat POS, `reviewFlags`)
   - `PartnerContext.tsx` (`usePartners`: `suppliers`, `supplierCompanies`, `customers` terisolasi per `activeStoreId`)
   - `CatalogContext.tsx` (`useCatalog`: `products`, `categories` terisolasi per `activeStoreId`)

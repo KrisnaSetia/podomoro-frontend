@@ -1,6 +1,6 @@
 # Data Model, State, Routing & Alur Aplikasi
 
-Dokumen acuan arsitektur data, routing, service layer, pure domain logic, autentikasi, cabang dinamis, dan helper global pada aplikasi POS & Manajemen Toko white-label (**LokaPOS**).
+Dokumen acuan arsitektur data, routing, service layer, pure domain logic, autentikasi, persistensi workspace per `storeId`, cabang dinamis, dan helper global pada platform POS & Manajemen Toko **PurnaKas**.
 
 ---
 
@@ -17,9 +17,9 @@ Dokumen acuan arsitektur data, routing, service layer, pure domain logic, autent
   - `src/routes/RouteGuards.tsx` — Menyediakan `RequireGuest`, `RequireAuth`, `RequireRole`, dan `RequireOnline` (otomatis redirect ke `/` disertai toast peringatan bila role tidak sesuai atau koneksi menjadi Offline).
 - **State Management per Domain & Isolasi Multi-Store (`src/context/`)**:
   - Setiap toko diidentifikasi oleh `storeId: string` pada `StoreProfile` dan `UserAccount`.
-  - **Toko Demo (`storeId: 'demo-podomoro'`)** memuat profil `PODOMORO TK`, 3 cabang bawaan (`C1`, `C2`, `C3`), akun demo (`ahmad`, `budi`, `siti`, `joko`), serta seluruh seed data operasional. Mendaftarkan toko baru melalui `/register` membuat `storeId` baru yang terisolasi dengan profil/cabang hasil input dan workspace operasional bersih (`products: []`, `transactions: []`, `stockMovements: []`, `stockTransfers: []`, `suppliers: []`, `customers: []`, kategori dasar default) tanpa pernah menimpa workspace `demo-podomoro`.
+  - **Toko Demo (`storeId: 'demo-podomoro'`)** memuat profil `PODOMORO TK`, 3 cabang bawaan (`C1`, `C2`, `C3`), akun demo (`ahmad`, `budi`, `siti`, `joko`), serta seluruh seed data operasional. Mendaftarkan toko baru melalui `/register` berjalan **1 registrasi untuk 1 toko unik** (`isStoreNameRegistered`) dan membuat `storeId` baru yang terisolasi serta tersimpan persisten di `localStorage` (`src/utils/workspaceStorage.ts`) tanpa pernah menimpa workspace `demo-podomoro` maupun toko terdaftar lainnya.
   - `UiFeedbackContext.tsx` (`useUiFeedback`) — `toasts`, `showToast`, `dismissToast`, `confirmDialog`, `openConfirmDialog`, `closeConfirmDialog`.
-  - `SessionContext.tsx` (`useSession`) — `currentUser`, `activePosBranchId`, `isOnline`; saat `login(user)` dipanggil atau sesi dipulihkan, otomatis memuat workspace `user.storeId` melalui `switchActiveStore`.
+  - `SessionContext.tsx` (`useSession`) — `currentUser`, `activePosBranchId`, `isOnline` yang tersimpan persisten di `localStorage` (`purnakas_session_v1`); saat aplikasi di-refresh atau dibuka kembali, sesi langsung auto-login ke workspace `user.storeId` tanpa perlu mendaftar ulang.
   - `SettingsContext.tsx` (`useSettings`) — menyimpan map workspace pengaturan per `storeId` (`activeStoreId`, `switchActiveStore`, `storeProfile`, `branches`/`activeBranches`, `getBranchInfo`, `registerNewStore`), `allUsers` lintas toko untuk autentikasi `/login`/`/register`/`/forgot-password`, `users` terfilter khusus `activeStoreId`, serta `branchSettings` perangkat POS.
   - `PartnerContext.tsx` (`usePartners`) — map per `storeId` untuk `suppliers`, `supplierCompanies`, `customers`.
   - `CatalogContext.tsx` (`useCatalog`) — map per `storeId` untuk `products`, `categories`, CRUD produk/kategori/harga.

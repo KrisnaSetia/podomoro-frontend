@@ -26,8 +26,10 @@ interface StockReceiveFormProps {
   receiveUnits: ProductUnit[];
   rcvBranchId: BranchId;
   rcvSupplierId: string;
-  rcvProduct: Product;
-  rcvUnit: ProductUnit;
+  rcvProductId: string;
+  rcvUnitId: string;
+  rcvProduct: Product | null;
+  rcvUnit: ProductUnit | null;
   rcvQty: string;
   rcvPrice: string;
   rcvNote: string;
@@ -56,6 +58,8 @@ export function StockReceiveForm({
   receiveUnits,
   rcvBranchId,
   rcvSupplierId,
+  rcvProductId,
+  rcvUnitId,
   rcvProduct,
   rcvUnit,
   rcvQty,
@@ -77,11 +81,11 @@ export function StockReceiveForm({
   onDismissPriceEditor,
 }: StockReceiveFormProps) {
   const { activeBranches } = useSettings();
-  const isPending = rcvProduct.costStatus === 'pending';
+  const isPending = rcvProduct?.costStatus === 'pending';
 
   return (
-    <div className="space-y-5 max-w-[780px]">
-      <div className="bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] p-6 shadow-[0_8px_24px_-14px_rgba(28,52,44,0.1)] space-y-5">
+    <div className="space-y-5 w-full">
+      <div className="w-full bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] p-6 shadow-[0_8px_24px_-14px_rgba(28,52,44,0.1)] space-y-5">
         <div>
           <h2 className="text-lg font-bold text-[#1C342C]">
             Catat Penerimaan Barang dari Supplier
@@ -109,6 +113,7 @@ export function StockReceiveForm({
               value={rcvBranchId}
               onChange={(nextBranch) => onBranchChange(nextBranch)}
               ariaLabel="Pilih cabang penerima"
+              placeholder="Pilih Cabang"
               variant="surface"
               size="md"
               options={activeBranches.map((b) => ({
@@ -127,6 +132,7 @@ export function StockReceiveForm({
               value={rcvSupplierId}
               onChange={(nextSupId) => onSupplierChange(nextSupId)}
               ariaLabel="Pilih supplier pengirim"
+              placeholder="Pilih Supplier (Opsional)"
               variant="surface"
               size="md"
               align="right"
@@ -143,9 +149,10 @@ export function StockReceiveForm({
               Pilih Barang
             </label>
             <SelectDropdown<string>
-              value={rcvProduct.id}
+              value={rcvProductId}
               onChange={(nextProdId) => onProductChange(nextProdId)}
               ariaLabel="Pilih barang diterima"
+              placeholder="Pilih Barang"
               variant="surface"
               size="md"
               options={products.map((p) => ({
@@ -161,9 +168,11 @@ export function StockReceiveForm({
               Satuan Terima
             </label>
             <SelectDropdown<string>
-              value={rcvUnit.id}
+              value={rcvUnitId}
               onChange={(nextUnitId) => onUnitChange(nextUnitId)}
               ariaLabel="Pilih satuan terima"
+              placeholder="Satuan Terima"
+              disabled={!rcvProduct}
               variant="surface"
               size="md"
               align="right"
@@ -177,7 +186,7 @@ export function StockReceiveForm({
 
           <div>
             <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
-              Jumlah Diterima ({rcvUnit.label})
+              {rcvUnit ? `Jumlah Diterima (${rcvUnit.label})` : 'Jumlah Diterima'}
             </label>
             <input
               type="number"
@@ -185,13 +194,16 @@ export function StockReceiveForm({
               step="any"
               value={rcvQty}
               onChange={(e) => onQtyChange(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold text-[#1C342C] tabular-nums"
+              placeholder="Masukkan jumlah diterima"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold text-[#1C342C] placeholder:text-sm placeholder:font-normal placeholder:text-[#6F866C] tabular-nums"
             />
           </div>
 
           <div>
             <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
-              Harga Beli / Faktur per {rcvUnit.shortLabel.toUpperCase()} (Rp)
+              {rcvUnit
+                ? `Harga Beli / Faktur per ${rcvUnit.shortLabel.toUpperCase()} (Rp)`
+                : 'Harga Beli / Faktur (Rp)'}
             </label>
             <input
               type="number"
@@ -199,11 +211,11 @@ export function StockReceiveForm({
               value={rcvPrice}
               onChange={(e) => onPriceChange(e.target.value)}
               placeholder={
-                rcvUnit.costPrice > 0
-                  ? String(rcvUnit.costPrice)
+                rcvUnit && rcvUnit.costPrice > 0
+                  ? `Contoh: ${rcvUnit.costPrice}`
                   : 'Masukkan harga beli faktur'
               }
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold text-[#1C342C] tabular-nums"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold text-[#1C342C] placeholder:text-sm placeholder:font-normal placeholder:text-[#6F866C] tabular-nums"
             />
           </div>
         </div>
@@ -223,7 +235,7 @@ export function StockReceiveForm({
 
         {/* Moving Average HPP Live Calculation Box */}
         {movingAvgPreview && (
-          <div className="rounded-xl bg-[#EAF3E7] border border-[#A9CD9E] p-4 grid grid-cols-3 gap-3 text-center tabular-nums">
+          <div className="rounded-xl bg-[#EAF3E7] border border-[#A9CD9E] p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-center tabular-nums">
             <div>
               <p className="text-[11px] font-semibold text-[#526B65]">
                 HPP Lama / {movingAvgPreview.unitShort}
@@ -304,7 +316,7 @@ export function StockReceiveForm({
 
       {/* Post-Receive Quick Price Adjustment Card */}
       {postReceivePriceEditor && (
-        <div className="bg-[#FCFBF8] rounded-2xl border-2 border-amber-400 p-5 shadow-[0_12px_28px_-14px_rgba(28,52,44,0.2)] space-y-4">
+        <div className="w-full bg-[#FCFBF8] rounded-2xl border-2 border-amber-400 p-5 shadow-[0_12px_28px_-14px_rgba(28,52,44,0.2)] space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />

@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -18,24 +19,14 @@ import type {
   StoreProfile,
 } from '@/src/types/pos';
 import { formatCurrentTimestamp } from '@/src/utils/posHelpers';
-
-const SESSION_STORE_ID_KEY = 'podomoro_active_store_id';
-
-function readActiveStoreStorage(): string {
-  try {
-    return window.sessionStorage.getItem(SESSION_STORE_ID_KEY) || DEMO_STORE_ID;
-  } catch {
-    return DEMO_STORE_ID;
-  }
-}
-
-function writeActiveStoreStorage(storeId: string) {
-  try {
-    window.sessionStorage.setItem(SESSION_STORE_ID_KEY, storeId);
-  } catch {
-    // Abaikan jika storage tidak tersedia
-  }
-}
+import {
+  readLocalJson,
+  readLocalString,
+  WORKSPACE_STORAGE_KEYS,
+  writeLocalJson,
+  writeLocalString,
+  type PersistedSessionData,
+} from '@/src/utils/workspaceStorage';
 
 export interface BranchInput {
   code?: string;
@@ -115,11 +106,67 @@ function createDemoSettingsWorkspace(): StoreSettingsWorkspace {
   };
 }
 
+function normalizeStoreNameKey(rawName: string): string {
+  return rawName.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function hydrateSettingsWorkspaces(): Record<string, StoreSettingsWorkspace> {
+  const saved = readLocalJson<Record<string, StoreSettingsWorkspace>>(
+    WORKSPACE_STORAGE_KEYS.SETTINGS_WORKSPACES
+  );
+  if (saved && typeof saved === 'object') {
+    return {
+      ...saved,
+      [DEMO_STORE_ID]: saved[DEMO_STORE_ID] ?? createDemoSettingsWorkspace(),
+    };
+  }
+  return {
+    [DEMO_STORE_ID]: createDemoSettingsWorkspace(),
+  };
+}
+
+function hydrateAllUsers(): UserAccount[] {
+  const demoUsers = authService.getInitialUsers();
+  const saved = readLocalJson<UserAccount[]>(WORKSPACE_STORAGE_KEYS.ALL_USERS);
+  if (Array.isArray(saved) && saved.length > 0) {
+    const existingIds = new Set(saved.map((u) => u.id));
+    const missingDemo = demoUsers.filter((d) => !existingIds.has(d.id));
+    return [...missingDemo, ...saved];
+  }
+  return demoUsers;
+}
+
+function hydrateInitialActiveStoreId(
+  workspaces: Record<string, StoreSettingsWorkspace>,
+  users: UserAccount[]
+): string {
+  const savedSession = readLocalJson<PersistedSessionData>(
+    WORKSPACE_STORAGE_KEYS.SESSION
+  );
+  if (savedSession?.userId) {
+    const sessionUser = users.find(
+      (u) => u.id === savedSession.userId && u.isActive
+    );
+    if (sessionUser && workspaces[sessionUser.storeId]) {
+      return sessionUser.storeId;
+    }
+  }
+  if (savedSession?.storeId && workspaces[savedSession.storeId]) {
+    return savedSession.storeId;
+  }
+  const savedActiveId = readLocalString(WORKSPACE_STORAGE_KEYS.ACTIVE_STORE_ID);
+  if (savedActiveId && workspaces[savedActiveId]) {
+    return savedActiveId;
+  }
+  return DEMO_STORE_ID;
+}
+
 export interface SettingsContextValue {
   activeStoreId: string;
   switchActiveStore: (storeId: string) => void;
   getStoreProfileById: (storeId: string) => StoreProfile | undefined;
   getStoreBranchInfo: (storeId: string, branchId: BranchId) => BranchInfo;
+  isStoreNameRegistered: (storeName: string, excludeStoreId?: string) => boolean;
 
   storeProfile: StoreProfile;
   updateStoreProfile: (patch: Partial<StoreProfile>) => void;
@@ -194,21 +241,35 @@ const SettingsContext = createContext<SettingsContextValue | null>(null);
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [workspacesByStoreId, setWorkspacesByStoreId] = useState<
     Record<string, StoreSettingsWorkspace>
-  >(() => ({
-    [DEMO_STORE_ID]: createDemoSettingsWorkspace(),
-  }));
-
-  const [activeStoreIdState, setActiveStoreIdState] = useState<string>(() =>
-    readActiveStoreStorage()
-  );
+  >(() => hydrateSettingsWorkspaces());
 
   const [allUsers, setAllUsers] = useState<UserAccount[]>(() =>
-    authService.getInitialUsers()
+    hydrateAllUsers()
+  );
+
+  const [activeStoreIdState, setActiveStoreIdState] = useState<string>(() =>
+    hydrateInitialActiveStoreId(workspacesByStoreId, allUsers)
   );
 
   const activeStoreId = workspacesByStoreId[activeStoreIdState]
     ? activeStoreIdState
     : DEMO_STORE_ID;
+
+  // Simpan secara persisten ke localStorage setiap ada perubahan workspace, user, atau activeStoreId
+  useEffect(() => {
+    writeLocalJson(
+      WORKSPACE_STORAGE_KEYS.SETTINGS_WORKSPACES,
+      workspacesByStoreId
+    );
+  }, [workspacesByStoreId]);
+
+  useEffect(() => {
+    writeLocalJson(WORKSPACE_STORAGE_KEYS.ALL_USERS, allUsers);
+  }, [allUsers]);
+
+  useEffect(() => {
+    writeLocalString(WORKSPACE_STORAGE_KEYS.ACTIVE_STORE_ID, activeStoreId);
+  }, [activeStoreId]);
 
   const currentWorkspace =
     workspacesByStoreId[activeStoreId] ?? workspacesByStoreId[DEMO_STORE_ID];
@@ -224,7 +285,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   const switchActiveStore = useCallback((storeId: string) => {
     setActiveStoreIdState(storeId);
-    writeActiveStoreStorage(storeId);
+    writeLocalString(WORKSPACE_STORAGE_KEYS.ACTIVE_STORE_ID, storeId);
   }, []);
 
   const getStoreProfileById = useCallback(
@@ -240,6 +301,22 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       return getBranchById(branchId, targetBranches);
     },
     [workspacesByStoreId, branches]
+  );
+
+  const isStoreNameRegistered = useCallback(
+    (candidateName: string, excludeStoreId?: string): boolean => {
+      const normalized = normalizeStoreNameKey(candidateName);
+      if (!normalized) return false;
+      return Object.values(workspacesByStoreId).some((ws) => {
+        if (excludeStoreId && ws.storeProfile.storeId === excludeStoreId) {
+          return false;
+        }
+        return (
+          normalizeStoreNameKey(ws.storeProfile.storeName) === normalized
+        );
+      });
+    },
+    [workspacesByStoreId]
   );
 
   const updateCurrentWorkspace = useCallback(
@@ -425,22 +502,29 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const cleanUsername = payload.username.trim().toLowerCase();
       const cleanEmail = payload.email.trim().toLowerCase();
       const cleanOwnerName = payload.ownerName.trim();
-      const cleanStoreName = payload.storeName.trim();
+      const cleanStoreName = payload.storeName.trim().replace(/\s+/g, ' ');
 
       if (!cleanUsername || !cleanEmail || !cleanOwnerName || !cleanStoreName) {
         return { ok: false, error: 'Lengkapi seluruh data pendaftaran wajib.' };
       }
 
+      if (isStoreNameRegistered(cleanStoreName)) {
+        return {
+          ok: false,
+          error: `Toko "${cleanStoreName}" sudah terdaftar. Pendaftaran cukup dilakukan 1 kali per toko — silakan masuk melalui halaman Login.`,
+        };
+      }
+
       if (allUsers.some((u) => u.username.toLowerCase() === cleanUsername)) {
         return {
           ok: false,
-          error: `Username "${cleanUsername}" sudah digunakan.`,
+          error: `Username "${cleanUsername}" sudah digunakan. Silakan masuk melalui halaman Login.`,
         };
       }
       if (allUsers.some((u) => u.email?.toLowerCase() === cleanEmail)) {
         return {
           ok: false,
-          error: `Email "${cleanEmail}" sudah terdaftar.`,
+          error: `Email "${cleanEmail}" sudah terdaftar untuk sebuah toko. Silakan masuk melalui halaman Login.`,
         };
       }
 
@@ -508,20 +592,30 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         isActive: true,
       };
 
-      setWorkspacesByStoreId((prev) => ({
-        ...prev,
-        [newStoreId]: {
-          storeProfile: nextProfile,
-          branches: createdBranches,
-          branchSettings: initialBranchSettings,
-          maxCustomAmount: 50_000,
-          discountPresets: [],
-          reviewFlags: [],
-        },
-      }));
-      setAllUsers((prev) => [...prev, newOwnerAccount]);
+      const newWorkspace: StoreSettingsWorkspace = {
+        storeProfile: nextProfile,
+        branches: createdBranches,
+        branchSettings: initialBranchSettings,
+        maxCustomAmount: 50_000,
+        discountPresets: [],
+        reviewFlags: [],
+      };
+
+      setWorkspacesByStoreId((prev) => {
+        const nextMap = {
+          ...prev,
+          [newStoreId]: newWorkspace,
+        };
+        writeLocalJson(WORKSPACE_STORAGE_KEYS.SETTINGS_WORKSPACES, nextMap);
+        return nextMap;
+      });
+      setAllUsers((prev) => {
+        const nextUsers = [...prev, newOwnerAccount];
+        writeLocalJson(WORKSPACE_STORAGE_KEYS.ALL_USERS, nextUsers);
+        return nextUsers;
+      });
       setActiveStoreIdState(newStoreId);
-      writeActiveStoreStorage(newStoreId);
+      writeLocalString(WORKSPACE_STORAGE_KEYS.ACTIVE_STORE_ID, newStoreId);
 
       return {
         ok: true,
@@ -529,7 +623,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         mainBranchId: createdBranches[0].id,
       };
     },
-    [allUsers]
+    [allUsers, isStoreNameRegistered]
   );
 
   const addUser = useCallback(
@@ -961,6 +1055,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         switchActiveStore,
         getStoreProfileById,
         getStoreBranchInfo,
+        isStoreNameRegistered,
         storeProfile,
         updateStoreProfile,
         branches,

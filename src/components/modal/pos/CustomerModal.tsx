@@ -52,16 +52,11 @@ export function CustomerModal({
       return;
     }
     const digits = phoneSuffix.replace(/\D/g, '');
-    if (digits.length < 8) {
-      const msg = 'Nomor HP minimal 8 digit setelah +62.';
-      setFormError(msg);
-      showToast('error', msg);
-      return;
-    }
+    const formattedPhone = digits.length > 0 ? `+62 ${digits}` : '-';
 
     const created = onAddCustomer({
       name: fullName.trim(),
-      phone: `+62 ${digits}`,
+      phone: formattedPhone,
       type: customerType,
     });
     onSelectCustomer(created);

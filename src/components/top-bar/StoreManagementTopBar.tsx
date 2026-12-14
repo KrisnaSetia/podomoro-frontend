@@ -1,4 +1,4 @@
-import { ArrowLeft, LogOut, Store, User, Wifi, WifiOff } from 'lucide-react';
+import { ArrowLeft, LogOut, Menu, Store, User, Wifi, WifiOff } from 'lucide-react';
 import { useSettings } from '@/src/context/SettingsContext';
 import type { UserAccount } from '@/src/types/auth';
 
@@ -8,6 +8,7 @@ interface StoreManagementTopBarProps {
   onToggleOnline: () => void;
   onBackToMenu: () => void;
   onLogout: () => void;
+  onOpenMobileSidebar?: () => void;
 }
 
 export function StoreManagementTopBar({
@@ -16,12 +17,24 @@ export function StoreManagementTopBar({
   onToggleOnline,
   onBackToMenu,
   onLogout,
+  onOpenMobileSidebar,
 }: StoreManagementTopBarProps) {
   const { storeProfile } = useSettings();
 
   return (
     <header className="w-full min-h-16 bg-[#FCFBF8] border-b border-[#DFE5DC] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 shrink-0 shadow-[0_2px_10px_-6px_rgba(28,52,44,0.08)]">
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        {onOpenMobileSidebar && (
+          <button
+            type="button"
+            onClick={onOpenMobileSidebar}
+            aria-label="Buka menu navigasi"
+            className="lg:hidden min-h-[44px] w-11 rounded-xl border border-[#DFE5DC] bg-[#F6F5F0] hover:bg-[#EAF3E7] hover:border-[#A9CD9E] text-[#1C342C] inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+          >
+            <Menu className="w-5 h-5" aria-hidden="true" />
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onBackToMenu}

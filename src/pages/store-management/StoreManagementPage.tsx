@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
   BarChart3,
@@ -40,6 +40,8 @@ export function StoreManagementPage({
   const { products } = useCatalog();
   const { activeBranches } = useSettings();
   const { openConfirmDialog } = useUiFeedback();
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   const handleLogoutClick = () => {
     openConfirmDialog({
@@ -86,7 +88,7 @@ export function StoreManagementPage({
     {
       id: 'stock',
       to: '/admin/stock',
-      label: 'Stok, Terima & Opname',
+      label: 'Stok & Penerimaan',
       icon: Boxes,
       badge: lowStockCount > 0 ? lowStockCount : undefined,
     },
@@ -138,10 +140,17 @@ export function StoreManagementPage({
         onToggleOnline={onToggleOnline}
         onBackToMenu={onBackToMenu}
         onLogout={handleLogoutClick}
+        onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
       />
 
-      <div className="flex flex-1 min-h-0 flex-col overflow-hidden lg:flex-row">
-        <StoreManagementSidebar navItems={navItems} />
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+        <StoreManagementSidebar
+          navItems={navItems}
+          isCollapsed={isSidebarCollapsed}
+          onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+          isMobileOpen={isMobileSidebarOpen}
+          onCloseMobile={() => setIsMobileSidebarOpen(false)}
+        />
 
         <main className="min-w-0 flex-1 overflow-y-auto p-3 sm:p-6">
           <div className="mx-auto max-w-[1160px]">

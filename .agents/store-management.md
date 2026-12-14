@@ -1,6 +1,6 @@
 # Modul Pengelolaan & Laporan (Store Management)
 
-Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Pengelolaan & Laporan** pada aplikasi POS & Manajemen Toko white-label (**LokaPOS**, dengan nama & logo toko dinamis dari `storeProfile`). Modul ini khusus untuk **Admin Pusat** (`role: 'admin'`) melalui rute `/admin/*` dan **wajib Online** (dilindungi `RequireRole(['admin'])` + `RequireOnline` di `src/routes/RouteGuards.tsx`, otomatis kembali ke `/` jika koneksi berubah menjadi Offline).
+Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Pengelolaan & Laporan** pada platform POS & Manajemen Toko **PurnaKas** (dengan nama & logo toko dinamis dari `storeProfile` per `storeId`). Modul ini khusus untuk **Admin Pusat** (`role: 'admin'`) melalui rute `/admin/*` dan **wajib Online** (dilindungi `RequireRole(['admin'])` + `RequireOnline` di `src/routes/RouteGuards.tsx`, otomatis kembali ke `/` jika koneksi berubah menjadi Offline).
 
 ---
 
@@ -9,9 +9,9 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Pengelolaan & L
 ### Shell & Layout
 - `src/pages/store-management/StoreManagementPage.tsx` — Shell utama dengan 8 menu utama sidebar (di mana menu **Pengaturan** memiliki 2 sub-menu terindentasi), `<Outlet />` untuk nested route `/admin/*`, dan penghitung badge notifikasi (*low stock* di seluruh cabang aktif milik `activeStoreId`).
 - `src/components/top-bar/StoreManagementTopBar.tsx` — Top bar Admin Pusat (**tanpa** badge cabang), menampilkan nama & logo toko dinamis dari `useSettings().storeProfile`, tombol Menu Utama, toggle Online/Offline, info akun, dan tombol Keluar.
-- `src/components/store-management/layout/StoreManagementSidebar.tsx` — Navigasi sidebar berbasis `<NavLink>` beserta dukungan grup menu induk buka/tutup otomatis untuk sub-menu `/admin/settings/*`.
+- `src/components/store-management/layout/StoreManagementSidebar.tsx` — Navigasi sidebar berbasis `<NavLink>` yang mendukung **collapse** di desktop (`w-[260px]` ↔ `w-[76px]` icon-only rail) serta **mobile slide-in drawer** (`< lg`, dibuka lewat tombol menu di `StoreManagementTopBar`) agar tidak menumpuk di bagian atas layar mobile, beserta grup menu induk buka/tutup otomatis untuk sub-menu `/admin/settings/*`.
 - `src/components/DataTable.tsx` & `src/components/DetailSlidePanel.tsx` — Komponen tabel generik 2 mode (`table-only` dan `with-detail`) beserta panel detail slide-in kanan.
-- `src/components/SlideOverDrawer.tsx` — Standar baku panel form **inline split-pane** ala Moka POS untuk seluruh form Tambah/Edit di `/admin/*`: di desktop (`lg+`) tampil berdampingan di sebelah kanan tabel tepat di bawah Search/Filter Bar **tanpa backdrop gelap** (`ProductFormModal` `size="xl"`, `CategoryManagerModal` `size="lg"`, `AddSupplierModal`, `AddCustomerModal`, `AddUserModal`, `BranchFormDrawer` `size="md"`), dan otomatis berganti posisi dengan `DetailSlidePanel` agar tidak tumpang tindih; di `< lg` jatuh ke slide-over overlay.
+- `src/components/ModalShell.tsx` — Standar baku **Pop-Up Modal terpusat** untuk seluruh form Tambah/Edit/Kelola di `/admin/*` (`ProductFormModal`, `CategoryManagerModal`, `AddSupplierModal`, `CompanyManagerModal`, `AddCustomerModal`, `AddUserModal`, `BranchFormDrawer`).
 
 ### Halaman & Komponen per Menu (`/admin/*`)
 1. **Dashboard Analitik (`/admin/dashboard`)**:
@@ -24,29 +24,29 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Pengelolaan & L
    - Halaman: `src/pages/store-management/MasterProductsPage.tsx`
    - Komponen (`src/components/store-management/products/`): `ProductFilterBar.tsx`, `ProductTable.tsx` (`DataTable` mode `with-detail`), `ProductDetailPanelContent.tsx`, `ProductUnitTierEditor.tsx`, `ProductVariantEditor.tsx`, `productFormHelpers.ts`.
    - Modal (`src/components/modal/store-management/`): `ProductFormModal.tsx`, `CategoryManagerModal.tsx`.
-4. **Stok, Terima & Opname (`/admin/stock`)**:
-   - Halaman: `src/pages/store-management/StockManagementPage.tsx`
-   - Komponen (`src/components/store-management/stock/`): `StockOverviewTable.tsx` (`DataTable` mode `with-detail`), `StockMovementHistoryCard.tsx`, `StockReceiveForm.tsx`, `StockOpnameSection.tsx` (`DataTable` mode `table-only`).
-   - Modal (`src/components/modal/store-management/`): `LowStockAlarmModal.tsx`, `WhatsAppPreviewModal.tsx`.
+4. **Stok & Penerimaan Barang (`/admin/stock`)**:
+   - Halaman: `src/pages/store-management/StockManagementPage.tsx` (2 sub-tab: *Stok & Kartu Stok* dan *Penerimaan Barang*; fitur *Stok Opname & Saldo Awal* telah dihapus).
+   - Komponen (`src/components/store-management/stock/`): `StockOverviewTable.tsx` (`DataTable` mode `with-detail`), `StockMovementHistoryCard.tsx`, `StockReceiveForm.tsx` (layout `w-full` full-width, selalu tampil, dengan placeholder awal netral *"Pilih Barang"*, *"Pilih Cabang"*, *"Satuan Terima"* serta jumlah/harga kosong).
+   - Modal (`src/components/modal/store-management/`): `LowStockAlarmModal.tsx` (daftar alarm stok menipis tanpa tombol WhatsApp).
 5. **Transfer Antar-Cabang (`/admin/transfers`)**:
    - Halaman: `src/pages/store-management/TransferStockPage.tsx` (read-only monitoring dengan Search Bar + pill filter status + `DataTable` mode `with-detail` + `DetailSlidePanel`).
    - Komponen (`src/components/store-management/transfer/`): `TransferFilterBar.tsx`, `TransferTable.tsx` (`DataTable` mode `with-detail`), `TransferDetailPanelContent.tsx` (konten panel slide-in).
 6. **Supplier & Tim Sales (`/admin/suppliers`)**:
-   - Halaman: `src/pages/store-management/SuppliersPage.tsx`
+   - Halaman: `src/pages/store-management/SuppliersPage.tsx` (dilengkapi tombol **Kelola Perusahaan** dan **Tambah Supplier**).
    - Komponen (`src/components/store-management/suppliers/`): `SupplierTable.tsx` (`DataTable` mode `with-detail`), `SupplierDetailPanelContent.tsx`.
-   - Modal (`src/components/modal/store-management/`): `AddSupplierModal.tsx` (tambah & edit sales beserta dropdown/tambah langsung master perusahaan `supplierCompanies`).
+   - Modal (`src/components/modal/store-management/`): `AddSupplierModal.tsx` (Pop-Up tambah & edit sales) dan `CompanyManagerModal.tsx` (Pop-Up kelola master perusahaan supplier `supplierCompanies`).
 7. **Pelanggan & Top Spender (`/admin/customers`)**:
    - Halaman: `src/pages/store-management/CustomersPage.tsx` *(tanpa Piutang / Tempo / Cicilan)*.
-   - Komponen (`src/components/store-management/customers/`): `CustomerDirectoryTable.tsx`, `TopSpenderList.tsx`.
-   - Modal (`src/components/modal/store-management/`): `AddCustomerModal.tsx`.
+   - Komponen (`src/components/store-management/customers/`): `CustomerDirectoryTable.tsx`, `TopSpenderList.tsx` (progress bar tetap `0%` saat total belanja `Rp 0`).
+   - Modal (`src/components/modal/store-management/`): `AddCustomerModal.tsx` (Pop-Up tambah pelanggan dengan Nomor Telepon bersifat opsional/sekunder).
 8. **Pengaturan (`/admin/settings/*`)** — Menu induk dengan 2 sub-menu terindentasi (`/admin/settings` dan `/admin/store-info` otomatis redirect ke `/admin/settings/store`):
    - **Sub-Menu 1: Toko & Pemilik (`/admin/settings/store`)**:
-     - Halaman: `src/pages/store-management/StoreInfoPage.tsx` — 2 bagian utama: (1) **Profil Toko & Pemilik** (edit nama toko, upload/ganti/hapus logo JPG/PNG/WEBP maks. 200 KB, nama/email/HP pemilik) dan (2) **Daftar Cabang Toko** (`DataTable` + inline split-pane `BranchFormDrawer.tsx` untuk tambah/edit/hapus cabang dengan batas minimal 1 cabang aktif).
-     - Modal/Drawer (`src/components/modal/store-management/`): `BranchFormDrawer.tsx`.
+     - Halaman: `src/pages/store-management/StoreInfoPage.tsx` — 2 bagian utama: (1) **Profil Toko & Pemilik** (edit nama toko, upload/ganti/hapus logo JPG/PNG/WEBP maks. 200 KB, nama/email/HP pemilik) dan (2) **Daftar Cabang Toko** (`DataTable` + Pop-Up `BranchFormDrawer.tsx` untuk tambah/edit/hapus cabang dengan batas minimal 1 cabang aktif).
+     - Modal (`src/components/modal/store-management/`): `BranchFormDrawer.tsx`.
    - **Sub-Menu 2: Pengguna & Akun (`/admin/settings/users`)**:
-     - Halaman: `src/pages/store-management/SettingsUsersPage.tsx` — fokus khusus pada pengelolaan daftar pengguna (Admin/Kasir: tambah & edit via inline split-pane `AddUserModal.tsx`, aktifkan/nonaktifkan, hapus) serta kartu **Keamanan Akun Saya** untuk mengubah password akun yang sedang login. *(Pengaturan perangkat printer/scanner tetap berada di dalam POS melalui `PosDeviceSettingsModal.tsx`).*
+     - Halaman: `src/pages/store-management/SettingsUsersPage.tsx` — fokus khusus pada pengelolaan daftar pengguna (Admin/Kasir: tambah & edit via Pop-Up `AddUserModal.tsx`, aktifkan/nonaktifkan, hapus). *(Kartu Keamanan Akun Saya telah dihapus; pengaturan perangkat printer/scanner tetap berada di dalam POS melalui `PosDeviceSettingsModal.tsx`).*
      - Komponen (`src/components/store-management/settings/`): `UsersTable.tsx`.
-     - Modal/Drawer (`src/components/modal/store-management/`): `AddUserModal.tsx`.
+     - Modal (`src/components/modal/store-management/`): `AddUserModal.tsx`.
 
 ---
 

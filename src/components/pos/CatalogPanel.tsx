@@ -1,17 +1,21 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Package, Plus } from 'lucide-react';
-import {
-  CatalogCategorySidebar,
-  type SideFilterMode,
-} from '@/src/components/pos/CatalogCategorySidebar';
+import { SelectDropdown } from '@/src/components/SelectDropdown';
 import { CatalogFilterBar } from '@/src/components/pos/CatalogFilterBar';
 import { CatalogProductCard } from '@/src/components/pos/CatalogProductCard';
 import { CustomNominalNumpad } from '@/src/components/pos/CustomNominalNumpad';
 import { useCatalog } from '@/src/context/CatalogContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { BranchId } from '@/src/types/auth';
-import type { Product, ProductUnit, ProductVariantRow } from '@/src/types/pos';
+import type {
+  Product,
+  ProductCategory,
+  ProductUnit,
+  ProductVariantRow,
+} from '@/src/types/pos';
 import { findProductAndUnitByBarcode } from '@/src/utils/posHelpers';
+
+export type SideFilterMode = 'all' | 'custom' | ProductCategory;
 
 interface CatalogPanelProps {
   activeBranchId: BranchId;
@@ -53,6 +57,24 @@ export function CatalogPanel({
     }
     return counts;
   }, [products]);
+
+  const categoryOptions = useMemo(
+    () => [
+      {
+        value: 'all' as SideFilterMode,
+        label: `Semua Kategori (${products.length})`,
+      },
+      ...categories.map((category) => ({
+        value: category as SideFilterMode,
+        label: `${category} (${categoryCounts[category] ?? 0})`,
+      })),
+      {
+        value: 'custom' as SideFilterMode,
+        label: 'Item Custom (Nominal Bebas)',
+      },
+    ],
+    [categories, categoryCounts, products.length]
+  );
 
   // Custom Numpad State (FR-POS-07)
   const [customAmountStr, setCustomAmountStr] = useState('');
@@ -149,25 +171,33 @@ export function CatalogPanel({
 
   return (
     <section className="relative flex-1 flex flex-col min-h-0 min-w-0 bg-[#F6F5F0]">
-      {/* Horizontal Category Cards (matching mockup top category strip) */}
-      <CatalogCategorySidebar
-        categories={categories}
-        activeSideFilter={activeSideFilter}
-        totalProductCount={products.length}
-        categoryCounts={categoryCounts}
-        onSelectFilter={handleSelectSideFilter}
-      />
+      {/* Search Bar + Category Combo Box */}
+      <div className="px-3 sm:px-4 pt-1 pb-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+        <div className="flex-1 min-w-0">
+          <CatalogFilterBar
+            searchQuery={searchQuery}
+            onSearchChange={(value) => {
+              setSearchQuery(value);
+              if (sideFilter === 'custom') setSideFilter('all');
+            }}
+            onSearchSubmit={handleSearchSubmit}
+            onClearSearch={() => setSearchQuery('')}
+          />
+        </div>
 
-      {/* Search Bar */}
-      <CatalogFilterBar
-        searchQuery={searchQuery}
-        onSearchChange={(value) => {
-          setSearchQuery(value);
-          if (sideFilter === 'custom') setSideFilter('all');
-        }}
-        onSearchSubmit={handleSearchSubmit}
-        onClearSearch={() => setSearchQuery('')}
-      />
+        <SelectDropdown<SideFilterMode>
+          value={activeSideFilter}
+          onChange={handleSelectSideFilter}
+          ariaLabel="Filter kategori produk POS"
+          placeholder="Pilih Kategori"
+          variant="pill"
+          size="md"
+          align="right"
+          options={categoryOptions}
+          className="w-full sm:w-[220px] md:w-[240px] shrink-0"
+          menuClassName="w-full sm:w-[260px]"
+        />
+      </div>
 
       {/* Main Catalog Grid / Custom Numpad */}
       <div
@@ -216,7 +246,7 @@ export function CatalogPanel({
         )}
       </div>
 
-      {/* Floating Quick Action Pill (matching mockup bottom-left CTA pill) */}
+      {/* Floating Quick Action Pill */}
       {activeSideFilter !== 'custom' && (
         <button
           type="button"

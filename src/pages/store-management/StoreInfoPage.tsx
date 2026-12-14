@@ -25,6 +25,7 @@ export function StoreInfoPage() {
   const {
     storeProfile,
     updateStoreProfile,
+    isStoreNameRegistered,
     activeBranches,
     deleteBranch,
   } = useSettings();
@@ -82,6 +83,13 @@ export function StoreInfoPage() {
     event.preventDefault();
     if (!storeName.trim()) {
       showToast('error', 'Nama toko tidak boleh kosong.');
+      return;
+    }
+    if (isStoreNameRegistered(storeName, storeProfile.storeId)) {
+      showToast(
+        'error',
+        `Nama toko "${storeName.trim()}" sudah digunakan oleh workspace toko lain.`
+      );
       return;
     }
     if (!ownerName.trim() || !ownerEmail.trim()) {
@@ -415,29 +423,25 @@ export function StoreInfoPage() {
           </button>
         </div>
 
-        <div className="flex items-start gap-5">
-          <div className="flex-1 min-w-0">
-            <DataTable<BranchInfo>
-              tableType="table-only"
-              columns={branchColumns}
-              data={activeBranches}
-              getRowKey={(branch) => branch.id}
-              getRowClassName={(branch) =>
-                editingBranch?.id === branch.id ? 'bg-[#EAF3E7]/60' : ''
-              }
-            />
-          </div>
+        <DataTable<BranchInfo>
+          tableType="table-only"
+          columns={branchColumns}
+          data={activeBranches}
+          getRowKey={(branch) => branch.id}
+          getRowClassName={(branch) =>
+            editingBranch?.id === branch.id ? 'bg-[#EAF3E7]/60' : ''
+          }
+        />
 
-          {isBranchDrawerOpen && (
-            <BranchFormDrawer
-              editingBranch={editingBranch}
-              onClose={() => {
-                setIsBranchDrawerOpen(false);
-                setEditingBranch(null);
-              }}
-            />
-          )}
-        </div>
+        {isBranchDrawerOpen && (
+          <BranchFormDrawer
+            editingBranch={editingBranch}
+            onClose={() => {
+              setIsBranchDrawerOpen(false);
+              setEditingBranch(null);
+            }}
+          />
+        )}
       </section>
     </div>
   );

@@ -11,8 +11,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { ModalShell } from '@/src/components/ModalShell';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
-import { SlideOverDrawer } from '@/src/components/SlideOverDrawer';
 import { useCatalog } from '@/src/context/CatalogContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { ProductCategory } from '@/src/types/pos';
@@ -223,7 +223,7 @@ export function CategoryManagerModal({
   };
 
   return (
-    <SlideOverDrawer
+    <ModalShell
       title={
         assignTargetCategory
           ? `Pilih Barang → ${assignTargetCategory}`
@@ -252,7 +252,7 @@ export function CategoryManagerModal({
         )
       }
       plainIcon={Boolean(assignTargetCategory)}
-      size="lg"
+      maxWidthClassName="max-w-2xl"
       bodyClassName="p-0 flex flex-col"
       onClose={onClose}
       footer={
@@ -657,6 +657,6 @@ export function CategoryManagerModal({
             </div>
           </>
         )}
-    </SlideOverDrawer>
+    </ModalShell>
   );
 }

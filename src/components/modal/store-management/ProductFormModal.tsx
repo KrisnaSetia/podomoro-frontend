@@ -7,8 +7,8 @@ import {
   Package,
 } from 'lucide-react';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
+import { ModalShell } from '@/src/components/ModalShell';
 import { SelectDropdown } from '@/src/components/SelectDropdown';
-import { SlideOverDrawer } from '@/src/components/SlideOverDrawer';
 import { hasDistributorPrefix } from '@/src/components/modal/store-management/CategoryManagerModal';
 import { ProductUnitTierEditor } from '@/src/components/store-management/products/ProductUnitTierEditor';
 import { ProductVariantEditor } from '@/src/components/store-management/products/ProductVariantEditor';
@@ -528,11 +528,11 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
   }, [hasGeneratedUnits, hasInitialStock, editingProduct, childRows, section2]);
 
   return (
-    <SlideOverDrawer
+    <ModalShell
       title={editingProduct ? 'Edit Data Barang' : 'Tambah Barang Baru'}
       subtitle="Atur identitas, satuan bertingkat, harga modal/jual, dan varian produk"
       icon={<Package className="h-5 w-5" aria-hidden="true" />}
-      size="xl"
+      maxWidthClassName="max-w-4xl"
       bodyClassName="space-y-5"
       onClose={onClose}
       footer={
@@ -835,6 +835,6 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
           {formError}
         </p>
       )}
-    </SlideOverDrawer>
+    </ModalShell>
   );
 }

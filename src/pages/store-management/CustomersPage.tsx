@@ -203,27 +203,23 @@ export function CustomersPage() {
         )}
       </div>
 
-      <div className="flex items-start gap-5">
-        <div className="min-w-0 flex-1">
-          {subTab === 'directory' && (
-            <CustomerDirectoryTable
-              customers={filteredDirectory}
-              onToggleCustomer={handleRequestToggleCustomer}
-            />
-          )}
+      {subTab === 'directory' && (
+        <CustomerDirectoryTable
+          customers={filteredDirectory}
+          onToggleCustomer={handleRequestToggleCustomer}
+        />
+      )}
 
-          {subTab === 'top_spender' && (
-            <TopSpenderList
-              customers={topSpenders.list}
-              maxSpend={topSpenders.maxSpend}
-            />
-          )}
-        </div>
+      {subTab === 'top_spender' && (
+        <TopSpenderList
+          customers={topSpenders.list}
+          maxSpend={topSpenders.maxSpend}
+        />
+      )}
 
-        {showAddModal && (
-          <AddCustomerModal onClose={() => setShowAddModal(false)} />
-        )}
-      </div>
+      {showAddModal && (
+        <AddCustomerModal onClose={() => setShowAddModal(false)} />
+      )}
     </div>
   );
 }

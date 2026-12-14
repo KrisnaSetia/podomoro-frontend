@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useState,
   type Dispatch,
   type ReactNode,
@@ -10,8 +11,14 @@ import {
 import { usePartners } from '@/src/context/PartnerContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { DEMO_STORE_ID } from '@/src/data/accounts';
+import { sortUnitsByConversionAsc } from '@/src/domain/unitConversion';
 import { catalogService } from '@/src/services/catalogService';
 import type { Product, ProductCategory, Supplier } from '@/src/types/pos';
+import {
+  readLocalJson,
+  WORKSPACE_STORAGE_KEYS,
+  writeLocalJson,
+} from '@/src/utils/workspaceStorage';
 
 const DEFAULT_NEW_STORE_CATEGORIES: ProductCategory[] = [
   'Sembako',
@@ -77,13 +84,27 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   } = usePartners();
 
   const [byStore, setByStore] = useState<Record<string, CatalogStoreSlice>>(
-    () => ({
-      [DEMO_STORE_ID]: {
+    () => {
+      const demoSlice: CatalogStoreSlice = {
         products: catalogService.getInitialProducts(),
         categories: catalogService.getInitialCategories(),
-      },
-    })
+      };
+      const saved = readLocalJson<Record<string, CatalogStoreSlice>>(
+        WORKSPACE_STORAGE_KEYS.CATALOG
+      );
+      if (saved && typeof saved === 'object') {
+        return {
+          ...saved,
+          [DEMO_STORE_ID]: saved[DEMO_STORE_ID] ?? demoSlice,
+        };
+      }
+      return { [DEMO_STORE_ID]: demoSlice };
+    }
   );
+
+  useEffect(() => {
+    writeLocalJson(WORKSPACE_STORAGE_KEYS.CATALOG, byStore);
+  }, [byStore]);
 
   const currentSlice = byStore[activeStoreId] ?? {
     products: [],
@@ -135,6 +156,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
           (productInput.parentUnitConfig?.totalReferenceCost ?? 0) > 0);
       const created: Product = {
         ...productInput,
+        units: sortUnitsByConversionAsc(productInput.units),
         costStatus: productInput.costStatus ?? (hasCost ? 'set' : 'pending'),
         isActive: productInput.isActive ?? true,
         id: `prod-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -154,6 +176,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
           prod.id === productId
             ? {
                 ...productInput,
+                units: sortUnitsByConversionAsc(productInput.units),
                 isActive: prod.isActive ?? true,
                 id: productId,
               }
