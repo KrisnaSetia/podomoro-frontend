@@ -213,48 +213,44 @@ export function MasterProductsPage() {
         onResetFilters={handleResetFilters}
       />
 
-      <div className="flex items-start gap-5">
-        <div className="min-w-0 flex-1">
-          <ProductTable
-            products={filteredProducts}
-            suppliers={suppliers}
-            supplierCompanies={supplierCompanies}
-            selectedProductId={detailProductId}
-            selectedProduct={detailProduct}
-            onSelectProduct={handleSelectProduct}
-            onToggleActive={handleRequestToggleActive}
-            onEdit={handleOpenEditModal}
-          />
-        </div>
+      <ProductTable
+        products={filteredProducts}
+        suppliers={suppliers}
+        supplierCompanies={supplierCompanies}
+        selectedProductId={detailProductId}
+        selectedProduct={detailProduct}
+        onSelectProduct={handleSelectProduct}
+        onToggleActive={handleRequestToggleActive}
+        onEdit={handleOpenEditModal}
+      />
 
-        {showProductModal && (
-          <ProductFormModal
-            editingProduct={editingProduct}
-            onClose={() => {
-              setShowProductModal(false);
-              setEditingProduct(null);
-            }}
-          />
-        )}
+      {showProductModal && (
+        <ProductFormModal
+          editingProduct={editingProduct}
+          onClose={() => {
+            setShowProductModal(false);
+            setEditingProduct(null);
+          }}
+        />
+      )}
 
-        {showCategoryModal && (
-          <CategoryManagerModal
-            onClose={() => setShowCategoryModal(false)}
-            onCategoryRenamed={(oldName, newName) => {
-              setSelectedCategories((prev) =>
-                prev.map((cat) => (cat === oldName ? newName : cat))
-              );
-            }}
-            onCategoryDeleted={(deletedName) => {
-              setSelectedCategories((prev) => {
-                if (!prev.includes(deletedName)) return prev;
-                setDetailProductId(null);
-                return prev.filter((cat) => cat !== deletedName);
-              });
-            }}
-          />
-        )}
-      </div>
+      {showCategoryModal && (
+        <CategoryManagerModal
+          onClose={() => setShowCategoryModal(false)}
+          onCategoryRenamed={(oldName, newName) => {
+            setSelectedCategories((prev) =>
+              prev.map((cat) => (cat === oldName ? newName : cat))
+            );
+          }}
+          onCategoryDeleted={(deletedName) => {
+            setSelectedCategories((prev) => {
+              if (!prev.includes(deletedName)) return prev;
+              setDetailProductId(null);
+              return prev.filter((cat) => cat !== deletedName);
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

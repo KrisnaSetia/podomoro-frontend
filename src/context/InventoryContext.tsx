@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useState,
   type ReactNode,
 } from 'react';
@@ -26,6 +27,11 @@ import type {
   StockTransfer,
 } from '@/src/types/pos';
 import { formatCurrentTimestamp } from '@/src/utils/posHelpers';
+import {
+  readLocalJson,
+  WORKSPACE_STORAGE_KEYS,
+  writeLocalJson,
+} from '@/src/utils/workspaceStorage';
 
 interface InventoryStoreSlice {
   stockMovements: StockMovement[];
@@ -68,13 +74,27 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   const { products, setProducts } = useCatalog();
 
   const [byStore, setByStore] = useState<Record<string, InventoryStoreSlice>>(
-    () => ({
-      [DEMO_STORE_ID]: {
+    () => {
+      const demoSlice: InventoryStoreSlice = {
         stockMovements: inventoryService.getInitialStockMovements(),
         stockTransfers: inventoryService.getInitialTransfers(),
-      },
-    })
+      };
+      const saved = readLocalJson<Record<string, InventoryStoreSlice>>(
+        WORKSPACE_STORAGE_KEYS.INVENTORY
+      );
+      if (saved && typeof saved === 'object') {
+        return {
+          ...saved,
+          [DEMO_STORE_ID]: saved[DEMO_STORE_ID] ?? demoSlice,
+        };
+      }
+      return { [DEMO_STORE_ID]: demoSlice };
+    }
   );
+
+  useEffect(() => {
+    writeLocalJson(WORKSPACE_STORAGE_KEYS.INVENTORY, byStore);
+  }, [byStore]);
 
   const currentSlice = byStore[activeStoreId] ?? EMPTY_INVENTORY_SLICE;
   const { stockMovements, stockTransfers } = currentSlice;

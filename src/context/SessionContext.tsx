@@ -8,33 +8,39 @@ import {
   type ReactNode,
 } from 'react';
 import { useSettings } from '@/src/context/SettingsContext';
+import { PLATFORM_INFO } from '@/src/data/accounts';
 import type { BranchId, UserAccount } from '@/src/types/auth';
+import {
+  readLocalJson,
+  WORKSPACE_STORAGE_KEYS,
+  writeLocalJson,
+  type PersistedSessionData,
+} from '@/src/utils/workspaceStorage';
 
-const SESSION_USER_ID_KEY = 'podomoro_session_user_id';
-const SESSION_BRANCH_ID_KEY = 'podomoro_session_branch_id';
-
-function isValidBranchId(value: string | null): value is BranchId {
+function isValidBranchId(value: string | null | undefined): value is BranchId {
   return Boolean(value && value.trim().length > 0);
 }
 
-function readSessionStorage(key: string): string | null {
-  try {
-    return window.sessionStorage.getItem(key);
-  } catch {
-    return null;
+function hydrateInitialSession(): PersistedSessionData {
+  const saved = readLocalJson<PersistedSessionData>(
+    WORKSPACE_STORAGE_KEYS.SESSION
+  );
+  if (saved && typeof saved === 'object') {
+    return {
+      userId: typeof saved.userId === 'string' ? saved.userId : null,
+      storeId: typeof saved.storeId === 'string' ? saved.storeId : null,
+      activePosBranchId: isValidBranchId(saved.activePosBranchId)
+        ? saved.activePosBranchId
+        : 'C1',
+      isOnline: typeof saved.isOnline === 'boolean' ? saved.isOnline : true,
+    };
   }
-}
-
-function writeSessionStorage(key: string, value: string | null) {
-  try {
-    if (value === null) {
-      window.sessionStorage.removeItem(key);
-    } else {
-      window.sessionStorage.setItem(key, value);
-    }
-  } catch {
-    // Abaikan jika storage tidak tersedia (mis. mode private ketat)
-  }
+  return {
+    userId: null,
+    storeId: null,
+    activePosBranchId: 'C1',
+    isOnline: true,
+  };
 }
 
 interface SessionContextValue {
@@ -56,19 +62,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     allUsers,
     activeBranches,
     activeStoreId,
+    storeProfile,
     switchActiveStore,
   } = useSettings();
 
-  const [currentUserId, setCurrentUserId] = useState<string | null>(() =>
-    readSessionStorage(SESSION_USER_ID_KEY)
+  const [initialSession] = useState<PersistedSessionData>(() =>
+    hydrateInitialSession()
   );
-  const [isOnline, setIsOnlineState] = useState<boolean>(true);
-  const [activePosBranchIdState, setActivePosBranchIdState] = useState<BranchId>(
-    () => {
-      const saved = readSessionStorage(SESSION_BRANCH_ID_KEY);
-      return isValidBranchId(saved) ? saved : 'C1';
-    }
+
+  const [currentUserId, setCurrentUserId] = useState<string | null>(
+    initialSession.userId
   );
+  const [isOnline, setIsOnlineState] = useState<boolean>(
+    initialSession.isOnline
+  );
+  const [activePosBranchIdState, setActivePosBranchIdState] =
+    useState<BranchId>(initialSession.activePosBranchId);
 
   const currentUser = useMemo(() => {
     if (!currentUserId) return null;
@@ -90,27 +99,57 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return activeBranches[0]?.id ?? activePosBranchIdState;
   }, [activeBranches, activePosBranchIdState]);
 
+  // Simpan sesi secara persisten ke localStorage agar refresh / buka ulang aplikasi langsung auto-login
+  useEffect(() => {
+    writeLocalJson<PersistedSessionData>(WORKSPACE_STORAGE_KEYS.SESSION, {
+      userId: currentUser ? currentUser.id : null,
+      storeId: currentUser ? currentUser.storeId : activeStoreId,
+      activePosBranchId,
+      isOnline,
+    });
+  }, [currentUser, activeStoreId, activePosBranchId, isOnline]);
+
+  // Sinkronkan judul tab browser dengan nama toko aktif & branding PurnaKas
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (currentUser && storeProfile.storeName) {
+      document.title = `${storeProfile.storeName} · ${PLATFORM_INFO.name}`;
+    } else {
+      document.title = `${PLATFORM_INFO.name} — ${PLATFORM_INFO.tagline}`;
+    }
+  }, [currentUser, storeProfile.storeName]);
+
   const setActivePosBranchId = useCallback((branchId: BranchId) => {
     setActivePosBranchIdState(branchId);
-    writeSessionStorage(SESSION_BRANCH_ID_KEY, branchId);
   }, []);
 
   const login = useCallback(
     (user: UserAccount) => {
       switchActiveStore(user.storeId);
       setCurrentUserId(user.id);
-      writeSessionStorage(SESSION_USER_ID_KEY, user.id);
+      const nextBranch = user.branchId ?? activePosBranchIdState;
       if (user.branchId) {
-        setActivePosBranchId(user.branchId);
+        setActivePosBranchIdState(user.branchId);
       }
+      writeLocalJson<PersistedSessionData>(WORKSPACE_STORAGE_KEYS.SESSION, {
+        userId: user.id,
+        storeId: user.storeId,
+        activePosBranchId: nextBranch,
+        isOnline,
+      });
     },
-    [switchActiveStore, setActivePosBranchId]
+    [switchActiveStore, activePosBranchIdState, isOnline]
   );
 
   const logout = useCallback(() => {
     setCurrentUserId(null);
-    writeSessionStorage(SESSION_USER_ID_KEY, null);
-  }, []);
+    writeLocalJson<PersistedSessionData>(WORKSPACE_STORAGE_KEYS.SESSION, {
+      userId: null,
+      storeId: activeStoreId,
+      activePosBranchId,
+      isOnline,
+    });
+  }, [activeStoreId, activePosBranchId, isOnline]);
 
   const setOnline = useCallback((online: boolean) => {
     setIsOnlineState(online);

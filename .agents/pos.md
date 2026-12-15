@@ -1,6 +1,6 @@
 # Modul Kasir / POS
 
-Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Kasir / POS** pada **PODOMORO TK**. Modul ini dapat diakses oleh **Admin** maupun **Kasir** melalui rute `/pos` dan `/pos/history`, serta tetap beroperasi dalam mode **Offline**.
+Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Kasir / POS** pada platform **PurnaKas** (dengan profil & cabang toko dinamis per `storeId`). Modul ini dapat diakses oleh **Admin** maupun **Kasir** melalui rute `/pos` dan `/pos/history`, serta tetap beroperasi dalam mode **Offline**.
 
 ---
 
@@ -20,10 +20,9 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Kasir / POS** p
   - `CartSummaryFooter.tsx` — Subtotal, diskon, total hemat, selisih tambahan bayar (saat revisi), dan tombol `BAYAR` / `BAYAR SELISIH`.
   - `HeldCartsPopover.tsx` — Popover daftar transaksi ditahan (*hold cart*) per cabang (lanjutkan / hapus).
 - **Katalog & Input Custom**:
-  - `CatalogPanel.tsx` — Wrapper pencarian barcode/teks, chip rekomendasi, grid produk, numpad item custom, dan sidebar kategori.
-  - `CatalogFilterBar.tsx` — Input search/scan barcode & 3 chip rekomendasi (*Barang Terlaris Cabang*, *Baru Dijual*, *Sering Dibeli Pelanggan*).
+  - `CatalogPanel.tsx` — Wrapper pencarian barcode/teks (`CatalogFilterBar.tsx`), Combo Box filter kategori (`SelectDropdown` tanpa strip scroll horizontal maupun ikon kategori berlebih), grid produk, dan numpad item custom.
+  - `CatalogFilterBar.tsx` — Input search/scan barcode.
   - `CatalogProductCard.tsx` — Kartu produk katalog (status stok cabang, badge varian, penanda `Offline` jika stok habis).
-  - `CatalogCategorySidebar.tsx` — Sidebar kanan (*Semua Produk*, *Custom*, dan daftar kategori).
   - `CustomNominalNumpad.tsx` — Keypad angka nominal bebas + keterangan wajib untuk item custom (tanpa mengurangi stok gudang).
 - **Riwayat Transaksi Cabang**:
   - `TransactionHistoryList.tsx` — Daftar nota cabang dengan filter periode (*Hari Ini*, *Kemarin*, *7 Hari Terakhir*, *Tanggal Spesifik*) dan pencarian.

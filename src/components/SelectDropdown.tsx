@@ -198,7 +198,12 @@ export function SelectDropdown<T extends string = string>({
                 } ${menuClassName}`}
               >
                 <div className="max-h-60 overflow-y-auto space-y-0.5">
-                  {options.map((option) => {
+                  {options.length === 0 ? (
+                    <div className="px-3 py-2.5 text-xs text-[#6F866C] text-center">
+                      Belum ada pilihan tersedia
+                    </div>
+                  ) : (
+                    options.map((option) => {
                     const isSelected = option.value === value;
                     return (
                       <button
@@ -234,7 +239,7 @@ export function SelectDropdown<T extends string = string>({
                         )}
                       </button>
                     );
-                  })}
+                  }))}
                 </div>
               </motion.div>
             )}
@@ -267,7 +272,11 @@ export function SelectDropdown<T extends string = string>({
               {leadingIcon}
             </span>
           )}
-          <span className="truncate">
+          <span
+            className={`truncate ${
+              selectedOption ? '' : 'text-[#6F866C] font-medium'
+            }`}
+          >
             {selectedOption ? selectedOption.label : placeholder}
           </span>
         </span>

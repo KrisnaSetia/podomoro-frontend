@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Store } from 'lucide-react';
 import { LoginForm } from '@/src/components/auth/LoginForm';
+import { PurnaKasLogo } from '@/src/components/auth/PurnaKasLogo';
 import { QuickFillAccountList } from '@/src/components/auth/QuickFillAccountList';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
@@ -73,9 +73,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
         className="w-full max-w-[440px] bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] shadow-[0_14px_34px_-14px_rgba(28,52,44,0.12)] p-6 sm:p-8"
       >
         <div className="flex flex-col items-center text-center mb-7">
-          <div className="w-12 h-12 rounded-xl bg-[#1C342C] text-[#FCFBF8] flex items-center justify-center mb-3.5 shadow-[0_6px_16px_-4px_rgba(28,52,44,0.3)]">
-            <Store className="w-6 h-6" aria-hidden="true" />
-          </div>
+          <PurnaKasLogo className="w-12 h-12 mb-3.5" />
           <h1 className="text-2xl font-bold tracking-tight text-[#1C342C]">
             {PLATFORM_INFO.name}
           </h1>

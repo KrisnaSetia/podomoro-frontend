@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Building2, Plus } from 'lucide-react';
+import { ModalShell } from '@/src/components/ModalShell';
 import { SelectDropdown } from '@/src/components/SelectDropdown';
-import { SlideOverDrawer } from '@/src/components/SlideOverDrawer';
 import { usePartners } from '@/src/context/PartnerContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { Supplier } from '@/src/types/pos';
@@ -104,11 +104,11 @@ export function AddSupplierModal({
   };
 
   return (
-    <SlideOverDrawer
+    <ModalShell
       title={editingSupplier ? 'Edit Supplier & Sales' : 'Tambah Supplier & Sales Baru'}
       subtitle="Kelola kontak tim sales dan perusahaan distributor"
       icon={<Building2 className="h-5 w-5" aria-hidden="true" />}
-      size="md"
+      size="lg"
       bodyClassName="space-y-4"
       onClose={onClose}
       footer={
@@ -267,6 +267,6 @@ export function AddSupplierModal({
           {formError}
         </p>
       )}
-    </SlideOverDrawer>
+    </ModalShell>
   );
 }

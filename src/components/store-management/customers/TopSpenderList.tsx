@@ -23,10 +23,13 @@ export function TopSpenderList({ customers, maxSpend }: TopSpenderListProps) {
 
       <div className="space-y-4">
         {customers.map((cust, index) => {
-          const pct = Math.max(
-            6,
-            Math.round((cust.totalSpend / maxSpend) * 100)
-          );
+          const pct =
+            cust.totalSpend <= 0 || maxSpend <= 0
+              ? 0
+              : Math.min(
+                  100,
+                  Math.max(4, Math.round((cust.totalSpend / maxSpend) * 100))
+                );
 
           return (
             <div key={cust.id} className="space-y-1.5">

@@ -2,12 +2,64 @@ import { useState } from 'react';
 import { Check, Printer, X } from 'lucide-react';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import type { Transaction } from '@/src/types/pos';
+import type { CartItem, Transaction } from '@/src/types/pos';
 import {
   formatCartItemRateLabel,
   formatRupiah,
   formatWeightKg,
 } from '@/src/utils/posHelpers';
+
+function getBaseBrandName(item: CartItem): string {
+  const variant = item.variantName?.trim();
+  if (!variant) return item.name;
+  const suffix = ` - ${variant}`;
+  if (item.name.toLowerCase().endsWith(suffix.toLowerCase())) {
+    return item.name.slice(0, item.name.length - suffix.length).trim();
+  }
+  return item.name;
+}
+
+type ReceiptRenderGroup =
+  | { kind: 'single'; item: CartItem }
+  | {
+      kind: 'variant_group';
+      key: string;
+      brandName: string;
+      items: CartItem[];
+    };
+
+function buildReceiptRenderGroups(items: CartItem[]): ReceiptRenderGroup[] {
+  const groups: ReceiptRenderGroup[] = [];
+  const variantGroupIndex = new Map<string, number>();
+
+  for (const item of items) {
+    const variant = item.variantName?.trim();
+    if (!variant) {
+      groups.push({ kind: 'single', item });
+      continue;
+    }
+
+    const brandName = getBaseBrandName(item);
+    const groupKey = `${item.productId ?? 'custom'}::${brandName.toLowerCase()}`;
+    const existingIdx = variantGroupIndex.get(groupKey);
+    if (existingIdx !== undefined) {
+      const target = groups[existingIdx];
+      if (target.kind === 'variant_group') {
+        target.items.push(item);
+      }
+    } else {
+      variantGroupIndex.set(groupKey, groups.length);
+      groups.push({
+        kind: 'variant_group',
+        key: groupKey,
+        brandName,
+        items: [item],
+      });
+    }
+  }
+
+  return groups;
+}
 
 interface ReceiptModalProps {
   transaction: Transaction;
@@ -152,9 +204,76 @@ export function ReceiptModal({
               </div>
             </div>
 
-            {/* Items with Negotiated Tag */}
+            {/* Items with Variant Grouping & Negotiated Tag */}
             <div className="py-2.5 border-b border-dashed border-[#6F866C] space-y-2">
-              {transaction.items.map((item) => {
+              {buildReceiptRenderGroups(transaction.items).map((group) => {
+                if (group.kind === 'variant_group') {
+                  const groupTotal = group.items.reduce(
+                    (sum, it) => sum + Math.round(it.qty * it.unitPrice),
+                    0
+                  );
+                  const allSameUnit =
+                    !group.items.some((it) => it.isBulk) &&
+                    group.items.every(
+                      (it) => it.unitLabel === group.items[0].unitLabel
+                    );
+                  const totalQtySummary = allSameUnit
+                    ? `${group.items.reduce((s, it) => s + it.qty, 0)} ${group.items[0].unitLabel}`
+                    : group.items
+                        .map((it) =>
+                          it.isBulk
+                            ? formatWeightKg(it.qty)
+                            : `${it.qty} ${it.unitLabel}`
+                        )
+                        .join(', ');
+
+                  return (
+                    <div key={group.key} className="space-y-0.5">
+                      <p className="font-bold text-[11.5px] leading-tight">
+                        {group.brandName}
+                      </p>
+                      <div className="flex justify-between text-[11px] text-[#435B4D] tabular-nums">
+                        <span>{totalQtySummary}</span>
+                        <span className="font-semibold text-[#1C342C]">
+                          {formatRupiah(groupTotal)}
+                        </span>
+                      </div>
+                      <div className="pl-2 space-y-0.5 pt-0.5">
+                        {group.items.map((vItem) => {
+                          const qtyLabel = vItem.isBulk
+                            ? formatWeightKg(vItem.qty)
+                            : `${vItem.qty} ${vItem.unitLabel}`;
+                          const hasNegotiatedPack = Boolean(
+                            vItem.isNegotiated &&
+                              vItem.negotiatedPackQty &&
+                              vItem.negotiatedPackPrice &&
+                              (vItem.isBulk || vItem.negotiatedPackQty > 1)
+                          );
+
+                          return (
+                            <div key={vItem.id}>
+                              <div className="flex justify-between text-[10.5px] text-[#435B4D] tabular-nums">
+                                <span>- {vItem.variantName}</span>
+                                <span className="text-[#526B65]">
+                                  {hasNegotiatedPack
+                                    ? `${qtyLabel} (${formatCartItemRateLabel(vItem)})`
+                                    : `${qtyLabel} x ${Math.round(vItem.unitPrice).toLocaleString('id-ID')}`}
+                                </span>
+                              </div>
+                              {vItem.isNegotiated && (
+                                <p className="pl-2 text-[10px] font-semibold text-[#435B4D]">
+                                  [Harga Nego / Seadanya]
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                }
+
+                const item = group.item;
                 const lineTotal = Math.round(item.qty * item.unitPrice);
                 const qtyLabel = item.isBulk
                   ? formatWeightKg(item.qty)

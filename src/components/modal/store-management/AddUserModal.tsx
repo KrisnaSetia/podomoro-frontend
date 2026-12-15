@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { AlertCircle, UserCog, UserPlus } from 'lucide-react';
+import { ModalShell } from '@/src/components/ModalShell';
 import { SelectDropdown } from '@/src/components/SelectDropdown';
-import { SlideOverDrawer } from '@/src/components/SlideOverDrawer';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { BranchId, UserAccount, UserRole } from '@/src/types/auth';
@@ -101,7 +101,7 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
   };
 
   return (
-    <SlideOverDrawer
+    <ModalShell
       title={isEdit ? 'Edit Pengguna & PIN' : 'Tambah User & PIN Baru'}
       subtitle={
         isEdit
@@ -115,7 +115,7 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
           <UserPlus className="w-5 h-5" aria-hidden="true" />
         )
       }
-      size="md"
+      size="lg"
       onClose={onClose}
       footer={
         <div className="flex flex-wrap justify-end gap-2">
@@ -282,6 +282,6 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
           </div>
         )}
       </form>
-    </SlideOverDrawer>
+    </ModalShell>
   );
 }

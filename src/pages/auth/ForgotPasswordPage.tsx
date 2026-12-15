@@ -9,8 +9,8 @@ import {
   KeyRound,
   Mail,
   ShieldCheck,
-  Store,
 } from 'lucide-react';
+import { PurnaKasLogo } from '@/src/components/auth/PurnaKasLogo';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { PLATFORM_INFO } from '@/src/data/accounts';
@@ -109,9 +109,7 @@ export function ForgotPasswordPage() {
         className="w-full max-w-[440px] bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] shadow-[0_14px_34px_-14px_rgba(28,52,44,0.12)] p-6 sm:p-8"
       >
         <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-12 h-12 rounded-xl bg-[#1C342C] text-[#FCFBF8] flex items-center justify-center mb-3 shadow-[0_6px_16px_-4px_rgba(28,52,44,0.3)]">
-            <Store className="w-6 h-6" aria-hidden="true" />
-          </div>
+          <PurnaKasLogo className="w-12 h-12 mb-3" />
           <p className="text-xs font-bold uppercase tracking-wider text-[#506F57]">
             {PLATFORM_INFO.name}
           </p>
@@ -170,7 +168,7 @@ export function ForgotPasswordPage() {
                     setIdentifier(e.target.value);
                     if (errorMessage) setErrorMessage('');
                   }}
-                  placeholder="Contoh: admin atau admin@lokapos.id"
+                  placeholder="Contoh: admin atau admin@purnakas.id"
                   className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] placeholder:text-[#6F866C]/70 text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57] transition-colors"
                 />
               </div>

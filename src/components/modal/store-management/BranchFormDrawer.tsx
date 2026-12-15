@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Building2, MapPin, Phone, Star } from 'lucide-react';
-import { SlideOverDrawer } from '@/src/components/SlideOverDrawer';
+import { ModalShell } from '@/src/components/ModalShell';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { BranchInfo } from '@/src/types/auth';
@@ -85,9 +85,9 @@ export function BranchFormDrawer({
   };
 
   return (
-    <SlideOverDrawer
+    <ModalShell
       onClose={onClose}
-      size="md"
+      size="lg"
       icon={<Building2 className="w-5 h-5" />}
       title={isEdit ? 'Edit Cabang Toko' : 'Tambah Cabang Baru'}
       subtitle={
@@ -222,6 +222,6 @@ export function BranchFormDrawer({
           </div>
         </label>
       </form>
-    </SlideOverDrawer>
+    </ModalShell>
   );
 }

@@ -1,8 +1,8 @@
-# PODOMORO APP — Sistem POS & ERP Warung Grosir
+# PurnaKas — Sistem Kasir & Manajemen Toko Multi-Cabang
 
-Frontend aplikasi **Kasir / POS** dan **Pengelolaan & Laporan** multi-cabang untuk warung grosir **PODOMORO APP** (Cabang 1 Bantargebang, Cabang 2 Cikarang, Cabang 3 Bekasi), disusun dengan **Clean Architecture** yang siap disambungkan ke Backend REST API + PostgreSQL 16 (On-Premise Mini PC) dan mode **Offline-First**.
+Frontend aplikasi white-label **PurnaKas** untuk **Kasir / POS** dan **Pengelolaan & Laporan** multi-cabang (dengan profil toko & cabang dinamis per `storeId`, termasuk workspace demo bawaan **PODOMORO TK** 3 cabang), disusun dengan **Clean Architecture** yang siap disambungkan ke Backend REST API + PostgreSQL 16 (On-Premise Mini PC) dan mode **Offline-First**.
 
-> **Mode Data:** Secara default aplikasi berjalan dengan **Mock In-Memory** (tanpa backend). Isi `VITE_API_BASE_URL` di `.env` (lihat `.env.example`) untuk mengaktifkan adapter REST API pada `src/services/`.
+> **Mode Data:** Secara default aplikasi berjalan dengan **Mock + Persistensi Lokal per `storeId`** (`localStorage`), sehingga 1 registrasi toko beserta sesi login tersimpan otomatis tanpa menimpa workspace toko lain. Isi `VITE_API_BASE_URL` di `.env` (lihat `.env.example`) untuk mengaktifkan adapter REST API pada `src/services/`.
 
 ---
 

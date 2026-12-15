@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, UserPlus } from 'lucide-react';
+import { ModalShell } from '@/src/components/ModalShell';
 import { SelectDropdown } from '@/src/components/SelectDropdown';
-import { SlideOverDrawer } from '@/src/components/SlideOverDrawer';
 import { usePartners } from '@/src/context/PartnerContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
@@ -33,17 +33,13 @@ export function AddCustomerModal({ onClose }: AddCustomerModalProps) {
       showToast('error', msg);
       return;
     }
+
     const digits = newPhoneSuffix.replace(/\D/g, '');
-    if (digits.length < 8) {
-      const msg = 'Nomor HP minimal 8 digit setelah +62.';
-      setAddFormError(msg);
-      showToast('error', msg);
-      return;
-    }
+    const formattedPhone = digits.length > 0 ? `+62 ${digits}` : '-';
 
     const created = addCustomer({
       name: newName.trim(),
-      phone: `+62 ${digits}`,
+      phone: formattedPhone,
       type: newType,
       originBranchId: newOriginBranch,
     });
@@ -56,11 +52,11 @@ export function AddCustomerModal({ onClose }: AddCustomerModalProps) {
   };
 
   return (
-    <SlideOverDrawer
+    <ModalShell
       title="Tambah Pelanggan Baru"
       subtitle="Pelanggan baru langsung tersedia di daftar pilihan Kasir / POS"
       icon={<UserPlus className="w-5 h-5" aria-hidden="true" />}
-      size="md"
+      size="lg"
       onClose={onClose}
       footer={
         <div className="flex flex-wrap justify-end gap-2">
@@ -117,27 +113,26 @@ export function AddCustomerModal({ onClose }: AddCustomerModalProps) {
         </div>
 
         <div>
-          <label
-            htmlFor="admin-cust-phone"
-            className="block text-xs font-bold text-[#435B4D] mb-1.5"
-          >
-            Nomor HP
-          </label>
-          <div className="flex">
-            <span className="min-h-[44px] px-3.5 rounded-l-xl border border-r-0 border-[#D4DDD1] bg-[#EFEFE8] text-[#1C342C] text-sm font-bold flex items-center">
-              +62
-            </span>
-            <input
-              id="admin-cust-phone"
-              type="tel"
-              value={newPhoneSuffix}
-              onChange={(e) => {
-                setNewPhoneSuffix(e.target.value.replace(/[^\d-\s]/g, ''));
-                setAddFormError('');
-              }}
-              placeholder="812-3456-7890"
-              className="flex-1 min-h-[44px] px-3.5 rounded-r-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] tabular-nums"
-            />
+          <span className="block text-xs font-bold text-[#435B4D] mb-1.5">
+            Tipe Pelanggan
+          </span>
+          <div className="grid grid-cols-3 gap-2">
+            {(['Eceran', 'Grosir', 'Langganan'] as CustomerType[]).map(
+              (type) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => setNewType(type)}
+                  className={`min-h-[44px] rounded-xl border text-xs font-bold cursor-pointer ${
+                    newType === type
+                      ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
+                      : 'bg-[#F6F5F0] border-[#DFE5DC] text-[#435B4D]'
+                  }`}
+                >
+                  {type}
+                </button>
+              )
+            )}
           </div>
         </div>
 
@@ -162,26 +157,27 @@ export function AddCustomerModal({ onClose }: AddCustomerModalProps) {
         </div>
 
         <div>
-          <span className="block text-xs font-bold text-[#435B4D] mb-1.5">
-            Tipe Pelanggan
-          </span>
-          <div className="grid grid-cols-3 gap-2">
-            {(['Eceran', 'Grosir', 'Langganan'] as CustomerType[]).map(
-              (type) => (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => setNewType(type)}
-                  className={`min-h-[44px] rounded-xl border text-xs font-bold cursor-pointer ${
-                    newType === type
-                      ? 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8]'
-                      : 'bg-[#F6F5F0] border-[#DFE5DC] text-[#435B4D]'
-                  }`}
-                >
-                  {type}
-                </button>
-              )
-            )}
+          <label
+            htmlFor="admin-cust-phone"
+            className="block text-xs font-medium text-[#526B65] mb-1.5"
+          >
+            Nomor Telepon (Opsional)
+          </label>
+          <div className="flex">
+            <span className="min-h-[42px] px-3 rounded-l-xl border border-r-0 border-[#D4DDD1] bg-[#EFEFE8] text-[#526B65] text-xs font-semibold flex items-center">
+              +62
+            </span>
+            <input
+              id="admin-cust-phone"
+              type="tel"
+              value={newPhoneSuffix}
+              onChange={(e) => {
+                setNewPhoneSuffix(e.target.value.replace(/[^\d-\s]/g, ''));
+                setAddFormError('');
+              }}
+              placeholder="812-3456-7890 (boleh dikosongkan)"
+              className="flex-1 min-h-[42px] px-3.5 rounded-r-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] tabular-nums"
+            />
           </div>
         </div>
 
@@ -191,6 +187,6 @@ export function AddCustomerModal({ onClose }: AddCustomerModalProps) {
           </p>
         )}
       </form>
-    </SlideOverDrawer>
+    </ModalShell>
   );
 }

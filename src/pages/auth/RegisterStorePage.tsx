@@ -15,6 +15,7 @@ import {
   Store,
   Trash2,
 } from 'lucide-react';
+import { PurnaKasLogo } from '@/src/components/auth/PurnaKasLogo';
 import { useSession } from '@/src/context/SessionContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
@@ -38,7 +39,7 @@ const STEP_LABELS = [
 ] as const;
 
 export function RegisterStorePage() {
-  const { allUsers, registerNewStore } = useSettings();
+  const { allUsers, isStoreNameRegistered, registerNewStore } = useSettings();
   const { login, setActivePosBranchId } = useSession();
   const { showToast } = useUiFeedback();
   const navigate = useNavigate();
@@ -204,6 +205,12 @@ export function RegisterStorePage() {
       setErrorMessage('Nama toko wajib diisi.');
       return;
     }
+    if (isStoreNameRegistered(storeName)) {
+      setErrorMessage(
+        `Toko "${storeName.trim()}" sudah terdaftar. Pendaftaran cukup dilakukan 1 kali per toko — silakan masuk melalui halaman Login.`
+      );
+      return;
+    }
     setErrorMessage('');
     setStep(3);
   };
@@ -289,9 +296,7 @@ export function RegisterStorePage() {
       >
         {/* Platform Header */}
         <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-12 h-12 rounded-xl bg-[#1C342C] text-[#FCFBF8] flex items-center justify-center mb-3 shadow-[0_6px_16px_-4px_rgba(28,52,44,0.3)]">
-            <Store className="w-6 h-6" aria-hidden="true" />
-          </div>
+          <PurnaKasLogo className="w-12 h-12 mb-3" />
           <p className="text-xs font-bold uppercase tracking-wider text-[#506F57]">
             {PLATFORM_INFO.name}
           </p>
@@ -299,7 +304,7 @@ export function RegisterStorePage() {
             Daftarkan Toko Baru
           </h1>
           <p className="mt-1 text-xs text-[#526B65]">
-            Siapkan akun pemilik, identitas toko, dan cabang dalam 3 langkah mudah.
+            1 registrasi untuk 1 toko — data toko, cabang, dan sesi Anda tersimpan otomatis.
           </p>
         </div>
 

@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useState,
   type ReactNode,
 } from 'react';
@@ -17,6 +18,11 @@ import type {
   Supplier,
   SupplierCompany,
 } from '@/src/types/pos';
+import {
+  readLocalJson,
+  WORKSPACE_STORAGE_KEYS,
+  writeLocalJson,
+} from '@/src/utils/workspaceStorage';
 
 interface PartnerStoreSlice {
   suppliers: Supplier[];
@@ -45,6 +51,18 @@ export interface PartnerContextValue {
     company?: SupplierCompany;
     error?: string;
   };
+  renameSupplierCompany: (
+    companyId: string,
+    newName: string
+  ) => {
+    ok: boolean;
+    company?: SupplierCompany;
+    error?: string;
+  };
+  deleteSupplierCompany: (companyId: string) => {
+    ok: boolean;
+    error?: string;
+  };
   syncSupplierCategoryRename: (
     oldName: ProductCategory,
     newName: ProductCategory
@@ -58,14 +76,28 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
   const { activeStoreId } = useSettings();
 
   const [byStore, setByStore] = useState<Record<string, PartnerStoreSlice>>(
-    () => ({
-      [DEMO_STORE_ID]: {
+    () => {
+      const demoSlice: PartnerStoreSlice = {
         suppliers: partnerService.getInitialSuppliers(),
         supplierCompanies: partnerService.getInitialSupplierCompanies(),
         customers: partnerService.getInitialCustomers(),
-      },
-    })
+      };
+      const saved = readLocalJson<Record<string, PartnerStoreSlice>>(
+        WORKSPACE_STORAGE_KEYS.PARTNERS
+      );
+      if (saved && typeof saved === 'object') {
+        return {
+          ...saved,
+          [DEMO_STORE_ID]: saved[DEMO_STORE_ID] ?? demoSlice,
+        };
+      }
+      return { [DEMO_STORE_ID]: demoSlice };
+    }
   );
+
+  useEffect(() => {
+    writeLocalJson(WORKSPACE_STORAGE_KEYS.PARTNERS, byStore);
+  }, [byStore]);
 
   const currentSlice = byStore[activeStoreId] ?? EMPTY_PARTNER_SLICE;
   const { suppliers, supplierCompanies, customers } = currentSlice;
@@ -147,6 +179,75 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
       return { ok: true, company: created };
     },
     [supplierCompanies, updateCurrentSlice]
+  );
+
+  const renameSupplierCompany = useCallback(
+    (
+      companyId: string,
+      newName: string
+    ): { ok: boolean; company?: SupplierCompany; error?: string } => {
+      const cleaned = newName.trim().replace(/\s+/g, ' ');
+      if (!cleaned) {
+        return { ok: false, error: 'Nama perusahaan tidak boleh kosong.' };
+      }
+      const target = supplierCompanies.find((c) => c.id === companyId);
+      if (!target) {
+        return { ok: false, error: 'Perusahaan tidak ditemukan.' };
+      }
+      const duplicate = supplierCompanies.find(
+        (c) =>
+          c.id !== companyId && c.name.toLowerCase() === cleaned.toLowerCase()
+      );
+      if (duplicate) {
+        return {
+          ok: false,
+          error: `Perusahaan "${duplicate.name}" sudah terdaftar.`,
+        };
+      }
+      const updatedCompany: SupplierCompany = { ...target, name: cleaned };
+      updateCurrentSlice((slice) => ({
+        ...slice,
+        supplierCompanies: slice.supplierCompanies.map((c) =>
+          c.id === companyId ? updatedCompany : c
+        ),
+        suppliers: slice.suppliers.map((sup) =>
+          sup.companyId === companyId ||
+          sup.companyName.toLowerCase() === target.name.toLowerCase()
+            ? { ...sup, companyId, companyName: cleaned }
+            : sup
+        ),
+      }));
+      return { ok: true, company: updatedCompany };
+    },
+    [supplierCompanies, updateCurrentSlice]
+  );
+
+  const deleteSupplierCompany = useCallback(
+    (companyId: string): { ok: boolean; error?: string } => {
+      const target = supplierCompanies.find((c) => c.id === companyId);
+      if (!target) {
+        return { ok: false, error: 'Perusahaan tidak ditemukan.' };
+      }
+      const linkedSales = suppliers.filter(
+        (sup) =>
+          sup.companyId === companyId ||
+          sup.companyName.toLowerCase() === target.name.toLowerCase()
+      );
+      if (linkedSales.length > 0) {
+        return {
+          ok: false,
+          error: `Perusahaan "${target.name}" masih terhubung dengan ${linkedSales.length} kontak sales. Hapus atau pindahkan kontak sales terkait terlebih dahulu.`,
+        };
+      }
+      updateCurrentSlice((slice) => ({
+        ...slice,
+        supplierCompanies: slice.supplierCompanies.filter(
+          (c) => c.id !== companyId
+        ),
+      }));
+      return { ok: true };
+    },
+    [supplierCompanies, suppliers, updateCurrentSlice]
   );
 
   const addSupplier = useCallback(
@@ -239,6 +340,8 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
         updateSupplier,
         deleteSupplier,
         addSupplierCompany,
+        renameSupplierCompany,
+        deleteSupplierCompany,
         syncSupplierCategoryRename,
         syncSupplierCategoryDelete,
       }}
