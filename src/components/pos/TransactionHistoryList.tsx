@@ -102,11 +102,14 @@ export function TransactionHistoryList({
         <div className="relative">
           <Search className="w-4 h-4 text-[#6F866C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
-            type="text"
+            type="search"
+            name="trx-history-search"
+            autoComplete="off"
+            spellCheck={false}
             value={searchQuery}
             onChange={(e) => onChangeSearchQuery(e.target.value)}
             placeholder="Cari nomor nota, pelanggan, kasir, atau barang..."
-            className="w-full min-h-[44px] pl-10 pr-10 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
+            className="w-full min-h-[44px] pl-10 pr-10 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] [&::-webkit-search-cancel-button]:hidden focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
           />
           {searchQuery && (
             <button

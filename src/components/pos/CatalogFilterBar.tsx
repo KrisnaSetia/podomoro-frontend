@@ -17,11 +17,14 @@ export function CatalogFilterBar({
   return (
     <form onSubmit={onSearchSubmit} className="relative">
       <input
-        type="text"
+        type="search"
+        name="pos-catalog-search"
+        autoComplete="off"
+        spellCheck={false}
         value={searchQuery}
         onChange={(e) => onSearchChange(e.target.value)}
         placeholder="Cari produk atau scan barcode..."
-        className="w-full h-10 pl-4 sm:pl-5 pr-11 rounded-full border border-[#DFE5DC] bg-[#FCFBF8] text-[#1C342C] placeholder:text-[#6F866C]/75 text-xs sm:text-sm shadow-[0_2px_10px_-6px_rgba(28,52,44,0.08)] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57] transition-colors"
+        className="w-full h-10 pl-4 sm:pl-5 pr-11 rounded-full border border-[#DFE5DC] bg-[#FCFBF8] text-[#1C342C] placeholder:text-[#6F866C]/75 text-xs sm:text-sm [&::-webkit-search-cancel-button]:hidden shadow-[0_2px_10px_-6px_rgba(28,52,44,0.08)] focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57] transition-colors"
       />
       {searchQuery ? (
         <button

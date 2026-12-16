@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import {
   AlertCircle,
   Banknote,
@@ -394,8 +394,12 @@ export function PaymentModal({
 
             <input
               id="cashier-pin-input"
-              type="password"
+              name="cashier-pin-code"
+              type="text"
               inputMode="numeric"
+              autoComplete="off"
+              spellCheck={false}
+              data-lpignore="true"
               maxLength={6}
               value={pinInput}
               onChange={(e) => {
@@ -403,6 +407,7 @@ export function PaymentModal({
                 setPinError('');
               }}
               placeholder="Masukkan PIN kasir"
+              style={{ WebkitTextSecurity: 'disc' } as CSSProperties}
               className="w-full min-h-[46px] px-4 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold tracking-[0.25em] text-[#1C342C] placeholder:tracking-normal placeholder:font-normal placeholder:text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
             />
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { AlertCircle, CheckCircle2, KeyRound, RotateCcw } from 'lucide-react';
 import { ModalShell } from '@/src/components/ModalShell';
 import { useSettings } from '@/src/context/SettingsContext';
@@ -236,12 +236,17 @@ export function ReturnVoidModal({
         </label>
         <input
           id="return-pin-input"
-          type="password"
+          name="return-pin-code"
+          type="text"
           inputMode="numeric"
+          autoComplete="off"
+          spellCheck={false}
+          data-lpignore="true"
           maxLength={6}
           value={returnPin}
           onChange={(e) => setReturnPin(e.target.value.replace(/\D/g, ''))}
           placeholder="Masukkan PIN 4-6 digit"
+          style={{ WebkitTextSecurity: 'disc' } as CSSProperties}
           className="w-full h-11 px-4 rounded-full border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold tracking-[0.25em] text-[#1C342C] placeholder:tracking-normal placeholder:font-normal placeholder:text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
         />
         {matchedPin ? (

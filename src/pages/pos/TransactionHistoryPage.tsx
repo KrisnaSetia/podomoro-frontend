@@ -74,7 +74,9 @@ export function TransactionHistoryPage({
   const [selectedId, setSelectedId] = useState<string>(
     branchTransactions[0]?.id ?? ''
   );
-  const [showReturnModal, setShowReturnModal] = useState(false);
+  const [returnTargetTrx, setReturnTargetTrx] = useState<Transaction | null>(
+    null
+  );
 
   const filteredTransactions = branchTransactions.filter((trx) => {
     const q = searchQuery.trim().toLowerCase();
@@ -129,15 +131,15 @@ export function TransactionHistoryPage({
         getStatusClass={getStatusClass}
         onReprintReceipt={onReprintReceipt}
         onEditAddItems={onEditAddItems}
-        onOpenReturnModal={() => setShowReturnModal(true)}
+        onOpenReturnModal={setReturnTargetTrx}
       />
 
-      {showReturnModal && selectedTrx && (
+      {returnTargetTrx && (
         <ReturnVoidModal
           activeBranchId={activeBranchId}
           currentUser={currentUser}
-          transaction={selectedTrx}
-          onClose={() => setShowReturnModal(false)}
+          transaction={returnTargetTrx}
+          onClose={() => setReturnTargetTrx(null)}
           onConfirmReturnVoid={onConfirmReturnVoid}
         />
       )}
