@@ -1,9 +1,6 @@
-import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Building2,
-  Calendar,
-  Clock,
   History,
   Menu,
   Power,
@@ -29,25 +26,6 @@ interface PosTopBarProps {
   onLogout: () => void;
 }
 
-function formatHeaderDateTime(now: Date) {
-  const days = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
-  const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
-  ];
-  const dayName = days[now.getDay()];
-  const dateNum = String(now.getDate()).padStart(2, '0');
-  const monthName = months[now.getMonth()];
-  const year = now.getFullYear();
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-
-  return {
-    dateLabel: `${dayName}, ${dateNum} ${monthName} ${year}`,
-    timeLabel: `${hh}:${mm} WIB`,
-  };
-}
-
 export function PosTopBar({
   user,
   activeBranchId,
@@ -65,17 +43,9 @@ export function PosTopBar({
   const deviceCfg = branchSettings[activeBranchId];
   const printerOk = deviceCfg?.printerConnected ?? true;
 
-  const [now, setNow] = useState<Date>(() => new Date());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 30_000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  const { dateLabel, timeLabel } = formatHeaderDateTime(now);
-
   return (
     <header className="w-full min-h-[56px] sm:min-h-[64px] bg-[#F6F5F0] px-3 sm:px-4 py-2 sm:py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 shrink-0">
-      {/* Left Navigation, Date/Time & Branch */}
+      {/* Left Navigation & Branch */}
       <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 w-full sm:w-auto sm:flex-1">
         {activeView === 'history' ? (
           <button
@@ -134,25 +104,6 @@ export function PosTopBar({
           }))}
           className="min-w-0 flex-1 sm:flex-initial sm:w-[225px]"
         />
-
-        {/* Date & Time Pills (matching mockup header style) */}
-        {activeView === 'cashier' && (
-          <div className="hidden 2xl:flex items-center gap-1.5 text-xs text-[#435B4D] font-medium pl-0.5">
-            <span className="h-10 px-3 rounded-full bg-[#FCFBF8] border border-[#DFE5DC] inline-flex items-center gap-2 whitespace-nowrap shadow-[0_2px_8px_-4px_rgba(28,52,44,0.06)]">
-              <span className="w-6 h-6 rounded-full bg-[#EAF3E7] text-[#506F57] flex items-center justify-center">
-                <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-              </span>
-              <span>{dateLabel}</span>
-            </span>
-            <span className="text-[#6F866C] px-0.5">–</span>
-            <span className="h-10 px-3 rounded-full bg-[#FCFBF8] border border-[#DFE5DC] inline-flex items-center gap-2 whitespace-nowrap shadow-[0_2px_8px_-4px_rgba(28,52,44,0.06)]">
-              <span className="w-6 h-6 rounded-full bg-[#EAF3E7] text-[#506F57] flex items-center justify-center">
-                <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-              </span>
-              <span className="tabular-nums">{timeLabel}</span>
-            </span>
-          </div>
-        )}
       </div>
 
       {/* Right Operational Controls */}

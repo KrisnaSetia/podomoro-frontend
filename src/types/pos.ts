@@ -88,6 +88,8 @@ export interface Product {
   costStatus?: ProductCostStatus;
   parentUnitConfig?: ParentPurchaseUnitConfig;
   stockByBranch: Record<BranchId, number>; // base unit per branch (pcs, ml, or grams)
+  variantStockByBranch?: Record<string, Record<BranchId, number>>; // base unit per variantName per branch
+  variantBaseCost?: Record<string, number>; // per-variant base unit HPP (inherits Section 2 initially, diverges on receive)
   minStockBase: number; // threshold for Alarm Stok Menipis
   units: ProductUnit[];
   variants?: ProductVariantRow[];
@@ -229,6 +231,7 @@ export interface StockMovement {
   branchId: BranchId;
   productId: string;
   productName: string;
+  variantName?: string;
   type: StockMovementType;
   deltaBase: number; // positive or negative base units
   balanceAfterBase: number;
@@ -251,6 +254,7 @@ export interface StockTransfer {
   toBranchName?: string;
   productId: string;
   productName: string;
+  variantName?: string;
   unitId?: string;
   unitLabel: string;
   unitConversion?: number;

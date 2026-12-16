@@ -233,11 +233,13 @@ export const ProductTable = memo(function ProductTable({
             <strong className="text-[#1C342C]">{prod.category}</strong> •
             Supplier{' '}
             <strong className="text-[#1C342C]">
-              {supplierCompanies.find((c) => c.id === prod.supplierId)?.name ??
-                suppliers.find(
-                  (s) => (s.companyId ?? s.id) === prod.supplierId
-                )?.companyName ??
-                'Supplier Utama'}
+              {!prod.supplierId
+                ? 'Tanpa Supplier'
+                : supplierCompanies.find((c) => c.id === prod.supplierId)?.name ??
+                  suppliers.find(
+                    (s) => (s.companyId ?? s.id) === prod.supplierId
+                  )?.companyName ??
+                  'Tanpa Supplier'}
             </strong>
             {prod.parentUnitConfig && (
               <>

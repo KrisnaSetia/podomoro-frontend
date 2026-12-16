@@ -53,7 +53,9 @@ export const TransferTable = memo(function TransferTable({
         renderCell: (trf) => (
           <div className="min-w-0">
             <p className="font-bold text-[#1C342C] text-sm truncate">
-              {trf.productName}
+              {trf.variantName && !trf.productName.includes(trf.variantName)
+                ? `${trf.productName} - ${trf.variantName}`
+                : trf.productName}
             </p>
             <p className="text-xs font-semibold text-[#506F57] tabular-nums mt-0.5">
               {trf.qty} {trf.unitLabel}

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Boxes,
   CheckCircle2,
+  ChevronDown,
   ImagePlus,
   Package,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ import {
   type BranchMultiUnitStock,
   type ChildUnitRowDraft,
   type Section2Draft,
+  type VariantBranchMultiUnitStock,
   type VariantRowDraft,
 } from '@/src/components/store-management/products/productFormHelpers';
 import { useCatalog } from '@/src/context/CatalogContext';
@@ -43,6 +45,7 @@ import {
   detectUnitFamily,
   formatCostRupiah,
   formatStockBaseWithUnits,
+  recomputeTotalStockByBranch,
 } from '@/src/utils/posHelpers';
 
 interface ProductFormModalProps {
@@ -105,7 +108,7 @@ export function ProductFormModal({
   const { activeBranches } = useSettings();
   const { showToast } = useUiFeedback();
 
-  const defaultSupplierId = supplierCompanies[0]?.id ?? 'sup-umum';
+  const defaultSupplierId = '';
   const initial = useMemo(
     () =>
       buildInitial4SectionState(
@@ -140,6 +143,11 @@ export function ProductFormModal({
   );
   const [branchUnitStocks, setBranchUnitStocks] =
     useState<BranchMultiUnitStock>(initial.branchUnitStocks);
+  const [variantBranchUnitStocks, setVariantBranchUnitStocks] =
+    useState<VariantBranchMultiUnitStock>(initial.variantBranchUnitStocks);
+  const [openVariantStockName, setOpenVariantStockName] = useState<
+    string | null
+  >(null);
 
   const [formError, setFormError] = useState('');
   const [showQuickCategory, setShowQuickCategory] = useState(false);
@@ -354,6 +362,32 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
     }));
   };
 
+  const handleVariantBranchUnitStockChange = (
+    variantName: string,
+    branchId: BranchId,
+    rowId: string,
+    value: string
+  ) => {
+    setVariantBranchUnitStocks((prev) => ({
+      ...prev,
+      [variantName]: {
+        ...(prev[variantName] ?? {}),
+        [branchId]: {
+          ...(prev[variantName]?.[branchId] ?? {}),
+          [rowId]: value,
+        },
+      },
+    }));
+  };
+
+  const uniqueVariantNames = useMemo(
+    () =>
+      Array.from(
+        new Set(variantRows.map((v) => v.variantName.trim()).filter(Boolean))
+      ),
+    [variantRows]
+  );
+
   const failValidation = (message: string) => {
     setFormError(message);
     showToast('error', message, 'Data Belum Lengkap');
@@ -447,16 +481,55 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
         : builtUnits.find((u) => u.barcode && u.price > 0)?.barcode ||
           builtUnits.find((u) => u.barcode)?.barcode) ?? '';
 
-    const stockByBranch: Record<BranchId, number> = {};
-    for (const branch of activeBranches) {
-      stockByBranch[branch.id] =
-        hasInitialStock || Boolean(editingProduct)
-          ? computeBranchInitialStockBase(
-              branch.id,
-              branchUnitStocks,
-              childRows
-            )
+    const activeBranchIds = activeBranches.map((b) => b.id);
+    const shouldIncludeStock = hasInitialStock || Boolean(editingProduct);
+    let stockByBranch: Record<BranchId, number> = {};
+    let variantStockByBranch: Record<string, Record<BranchId, number>> | undefined;
+    let variantBaseCost: Record<string, number> | undefined;
+
+    if (section2.hasVariants) {
+      const builtVariantNames = Array.from(
+        new Set(builtVariants.map((v) => v.variantName.trim()).filter(Boolean))
+      );
+      const nextVarStocks: Record<string, Record<BranchId, number>> = {};
+      const nextVarCosts: Record<string, number> = {};
+      const section2BaseCost = computeBaseCostPer1FromSection2(section2);
+      const costUnchangedInEdit =
+        Boolean(editingProduct) &&
+        section2.referenceCost === initial.section2.referenceCost;
+
+      for (const vName of builtVariantNames) {
+        const branchMap: Record<BranchId, number> = {};
+        for (const branch of activeBranches) {
+          branchMap[branch.id] = shouldIncludeStock
+            ? computeBranchInitialStockBase(
+                branch.id,
+                variantBranchUnitStocks[vName] ?? {},
+                childRows
+              )
+            : 0;
+        }
+        nextVarStocks[vName] = branchMap;
+
+        const existingCost = editingProduct?.variantBaseCost?.[vName];
+        if (isPendingCost && !(costUnchangedInEdit && existingCost && existingCost > 0)) {
+          nextVarCosts[vName] = 0;
+        } else if (costUnchangedInEdit && existingCost !== undefined && existingCost > 0) {
+          nextVarCosts[vName] = existingCost;
+        } else {
+          nextVarCosts[vName] = section2BaseCost;
+        }
+      }
+
+      variantStockByBranch = nextVarStocks;
+      variantBaseCost = nextVarCosts;
+      stockByBranch = recomputeTotalStockByBranch(nextVarStocks, activeBranchIds);
+    } else {
+      for (const branch of activeBranches) {
+        stockByBranch[branch.id] = shouldIncludeStock
+          ? computeBranchInitialStockBase(branch.id, branchUnitStocks, childRows)
           : 0;
+      }
     }
 
     const defaultMinStock = isBulk
@@ -474,6 +547,8 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
       costStatus: isPendingCost ? 'pending' : 'set',
       parentUnitConfig: parentConfig,
       stockByBranch,
+      variantStockByBranch,
+      variantBaseCost,
       minStockBase: editingProduct ? initial.minStockBase : defaultMinStock,
       units: builtUnits,
       variants: section2.hasVariants ? builtVariants : undefined,
@@ -701,13 +776,17 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
                   value={supplierId}
                   onChange={(nextSupId) => setSupplierId(nextSupId)}
                   ariaLabel="Pilih supplier utama"
+                  placeholder="Tanpa Supplier"
                   variant="surface"
                   size="md"
                   menuAlign="right"
-                  options={supplierCompanies.map((c) => ({
-                    value: c.id,
-                    label: c.name,
-                  }))}
+                  options={[
+                    { value: '', label: 'Tanpa Supplier' },
+                    ...supplierCompanies.map((c) => ({
+                      value: c.id,
+                      label: c.name,
+                    })),
+                  ]}
                   className="w-full"
                   menuClassName="w-full min-w-[240px] max-w-[340px]"
                 />
@@ -772,61 +851,177 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
             )}
           </div>
 
-          {stockPreviewMeta && (
-            <div className="space-y-2.5 pt-1">
-              {activeBranches.map((branch) => {
-                const branchTotalBase = computeBranchInitialStockBase(
-                  branch.id,
-                  branchUnitStocks,
-                  childRows
-                );
-                return (
-                  <div
-                    key={branch.id}
-                    className="rounded-xl bg-[#FCFBF8] border border-[#DFE5DC] p-3 space-y-2"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#1C342C]">
-                        {branch.name}
-                      </span>
-                      <span className="text-xs font-bold text-[#506F57] tabular-nums inline-flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Total:{' '}
-                        {formatStockBaseWithUnits(
-                          branchTotalBase,
-                          stockPreviewMeta
+          {stockPreviewMeta &&
+            (section2.hasVariants ? (
+              uniqueVariantNames.length === 0 ? (
+                <p className="text-xs text-[#526B65] bg-[#FCFBF8] rounded-xl border border-[#DFE5DC] px-3.5 py-2.5">
+                  Tambahkan minimal 1 varian di Section 4 terlebih dahulu untuk mengisi stok awal per varian.
+                </p>
+              ) : (
+                <div className="space-y-2 pt-1">
+                  {uniqueVariantNames.map((vName) => {
+                    const isOpen = openVariantStockName === vName;
+                    const vStocks = variantBranchUnitStocks[vName] ?? {};
+                    const variantTotalAllBranches = activeBranches.reduce(
+                      (sum, b) =>
+                        sum +
+                        computeBranchInitialStockBase(b.id, vStocks, childRows),
+                      0
+                    );
+                    return (
+                      <div
+                        key={vName}
+                        className="rounded-xl bg-[#FCFBF8] border border-[#DFE5DC] overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenVariantStockName((prev) =>
+                              prev === vName ? null : vName
+                            )
+                          }
+                          aria-expanded={isOpen}
+                          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#EAF3E7]/50 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-xs font-extrabold text-[#1C342C] truncate">
+                              {vName}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-xs font-bold text-[#506F57] tabular-nums">
+                              Total:{' '}
+                              {formatStockBaseWithUnits(
+                                variantTotalAllBranches,
+                                stockPreviewMeta
+                              )}
+                            </span>
+                            <ChevronDown
+                              className={`w-4 h-4 text-[#506F57] transition-transform duration-150 ${
+                                isOpen ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </div>
+                        </button>
+
+                        {isOpen && (
+                          <div className="p-3 pt-1 border-t border-[#ECEFE9] space-y-2.5 bg-[#F6F5F0]/50">
+                            {activeBranches.map((branch) => {
+                              const branchTotalBase =
+                                computeBranchInitialStockBase(
+                                  branch.id,
+                                  vStocks,
+                                  childRows
+                                );
+                              return (
+                                <div
+                                  key={`${vName}-${branch.id}`}
+                                  className="rounded-xl bg-[#FCFBF8] border border-[#DFE5DC] p-3 space-y-2"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-xs font-bold text-[#1C342C]">
+                                      {branch.name}
+                                    </span>
+                                    <span className="text-xs font-bold text-[#506F57] tabular-nums inline-flex items-center gap-1">
+                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                      Total:{' '}
+                                      {formatStockBaseWithUnits(
+                                        branchTotalBase,
+                                        stockPreviewMeta
+                                      )}
+                                    </span>
+                                  </div>
+                                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                    {eligibleStockRows.map((row) => (
+                                      <div key={`${vName}-${branch.id}-${row.rowId}`}>
+                                        <label className="block text-[11px] font-semibold text-[#526B65] mb-1 truncate">
+                                          Jml {row.name}
+                                        </label>
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          value={
+                                            vStocks[branch.id]?.[row.rowId] ??
+                                            '0'
+                                          }
+                                          onChange={(e) =>
+                                            handleVariantBranchUnitStockChange(
+                                              vName,
+                                              branch.id,
+                                              row.rowId,
+                                              e.target.value
+                                            )
+                                          }
+                                          className="w-full min-h-[38px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-bold text-[#1C342C] tabular-nums"
+                                        />
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
                         )}
-                      </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            ) : (
+              <div className="space-y-2.5 pt-1">
+                {activeBranches.map((branch) => {
+                  const branchTotalBase = computeBranchInitialStockBase(
+                    branch.id,
+                    branchUnitStocks,
+                    childRows
+                  );
+                  return (
+                    <div
+                      key={branch.id}
+                      className="rounded-xl bg-[#FCFBF8] border border-[#DFE5DC] p-3 space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[#1C342C]">
+                          {branch.name}
+                        </span>
+                        <span className="text-xs font-bold text-[#506F57] tabular-nums inline-flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Total:{' '}
+                          {formatStockBaseWithUnits(
+                            branchTotalBase,
+                            stockPreviewMeta
+                          )}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {eligibleStockRows.map((row) => (
+                          <div key={`${branch.id}-${row.rowId}`}>
+                            <label className="block text-[11px] font-semibold text-[#526B65] mb-1 truncate">
+                              Jml {row.name}
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={
+                                branchUnitStocks[branch.id]?.[row.rowId] ?? '0'
+                              }
+                              onChange={(e) =>
+                                handleBranchUnitStockChange(
+                                  branch.id,
+                                  row.rowId,
+                                  e.target.value
+                                )
+                              }
+                              className="w-full min-h-[38px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-bold text-[#1C342C] tabular-nums"
+                            />
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {eligibleStockRows.map((row) => (
-                        <div key={`${branch.id}-${row.rowId}`}>
-                          <label className="block text-[11px] font-semibold text-[#526B65] mb-1 truncate">
-                            Jml {row.name}
-                          </label>
-                          <input
-                            type="number"
-                            min={0}
-                            value={
-                              branchUnitStocks[branch.id]?.[row.rowId] ?? '0'
-                            }
-                            onChange={(e) =>
-                              handleBranchUnitStockChange(
-                                branch.id,
-                                row.rowId,
-                                e.target.value
-                              )
-                            }
-                            className="w-full min-h-[38px] px-2.5 rounded-lg border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-bold text-[#1C342C] tabular-nums"
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            ))}
         </div>
       )}
 

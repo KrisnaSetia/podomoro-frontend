@@ -26,17 +26,22 @@ import {
   evaluateNegotiatedPrice,
   formatMultiUnitStock,
   formatRupiah,
+  formatStockBaseWithUnits,
   formatWeightKg,
   getBulkKgPricing,
+  getEffectiveBaseCostForVariant,
+  getEffectiveUnitCostForVariant,
   getEffectiveVariantPrice,
   getSellableUnits,
+  getVariantStockAtBranch,
+  isVariantPendingCost,
 } from '@/src/utils/posHelpers';
 
 interface UnitPriceModalProps {
   activeBranchId: BranchId;
   product: Product;
   isOnline: boolean;
-  alreadyInCartBase: number;
+  getAlreadyInCartBase: (variantName?: string) => number;
   editingItem?: CartItem;
   onClose: () => void;
   onConfirmAdd: (item: Omit<CartItem, 'id'>) => void;
@@ -46,14 +51,12 @@ export function UnitPriceModal({
   activeBranchId,
   product,
   isOnline,
-  alreadyInCartBase,
+  getAlreadyInCartBase,
   editingItem,
   onClose,
   onConfirmAdd,
 }: UnitPriceModalProps) {
-  const branchStock = product.stockByBranch[activeBranchId] ?? 0;
   const { activeBranches, getBranchInfo } = useSettings();
-  const isPendingCost = product.costStatus === 'pending';
 
   const variantNames = product.hasVariants
     ? Array.from(
@@ -63,6 +66,16 @@ export function UnitPriceModal({
   const [selectedVariantName, setSelectedVariantName] = useState<string>(
     editingItem?.variantName ?? variantNames[0] ?? ''
   );
+
+  const branchStock = selectedVariantName
+    ? getVariantStockAtBranch(product, selectedVariantName, activeBranchId)
+    : product.stockByBranch[activeBranchId] ?? 0;
+  const alreadyInCartBase = getAlreadyInCartBase(
+    selectedVariantName || undefined
+  );
+  const isPendingCost = selectedVariantName
+    ? isVariantPendingCost(product, selectedVariantName)
+    : product.costStatus === 'pending';
 
   const sellableUnits = getSellableUnits(product);
   const initialUnitId =
@@ -119,8 +132,14 @@ export function UnitPriceModal({
     : selectedUnit.price;
 
   // Bulk math (FR-POS-04) — NEVER exposed on POS UI!
-  const { pricePerKg: bulkPricePerKg, costPerKg: bulkCostPerKg } =
+  const { pricePerKg: bulkPricePerKg, costPerKg: defaultBulkCostPerKg } =
     getBulkKgPricing(product);
+  const bulkCostPerKg = selectedVariantName
+    ? getEffectiveBaseCostForVariant(product, selectedVariantName) * 1000
+    : defaultBulkCostPerKg;
+  const selectedUnitInternalCost = selectedVariantName
+    ? getEffectiveUnitCostForVariant(product, selectedUnit, selectedVariantName)
+    : selectedUnit.costPrice;
 
   const isWeighingBulkMode = product.isBulk && bulkMode !== 'unit';
   const parsedWeightKg =
@@ -140,7 +159,7 @@ export function UnitPriceModal({
 
   const referenceInternalCost = isWeighingBulkMode
     ? parsedWeightKg * bulkCostPerKg
-    : selectedUnit.costPrice * qty;
+    : selectedUnitInternalCost * qty;
 
   const parsedSeadanya =
     isPendingCost || seadanyaInput.trim() === ''
@@ -194,7 +213,13 @@ export function UnitPriceModal({
     parsedTransferQty * activeUnitConversion
   );
   const selectedSourceBranchStock = selectedTransferBranchId
-    ? product.stockByBranch[selectedTransferBranchId] ?? 0
+    ? selectedVariantName
+      ? getVariantStockAtBranch(
+          product,
+          selectedVariantName,
+          selectedTransferBranchId
+        )
+      : product.stockByBranch[selectedTransferBranchId] ?? 0
     : 0;
   const maxRequestableQtyFromSource = isWeighingBulkMode
     ? Number((selectedSourceBranchStock / 1000).toFixed(2))
@@ -272,7 +297,7 @@ export function UnitPriceModal({
       qty,
       unitPrice: effectivePrice,
       standardUnitPrice: effectiveUnitPrice,
-      internalUnitCost: selectedUnit.costPrice,
+      internalUnitCost: selectedUnitInternalCost,
       baseUnitsPerQty: selectedUnit.conversion,
       isPendingCost,
       isNegotiated,
@@ -414,8 +439,16 @@ export function UnitPriceModal({
 
   return (
     <ModalShell
-      title={product.name}
-      subtitle={`Stok tersedia: ${formatMultiUnitStock(product, activeBranchId)}`}
+      title={
+        selectedVariantName
+          ? `${product.name} - ${selectedVariantName}`
+          : product.name
+      }
+      subtitle={
+        selectedVariantName
+          ? `Stok ${selectedVariantName} tersedia: ${formatStockBaseWithUnits(branchStock, product)}`
+          : `Stok tersedia: ${formatMultiUnitStock(product, activeBranchId)}`
+      }
       icon={<ProductThumbnail imageUrl={product.imageUrl} name={product.name} size="sm" />}
       plainIcon
       onClose={onClose}
@@ -471,6 +504,8 @@ export function UnitPriceModal({
                 onClick={() => {
                   setSelectedVariantName(vName);
                   setSeadanyaInput('');
+                  setSelectedTransferBranchId(null);
+                  setTransferQtyInput('');
                 }}
                 className={`min-h-[40px] px-4 rounded-full border text-xs font-bold cursor-pointer transition-colors ${
                   active
@@ -745,7 +780,13 @@ export function UnitPriceModal({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {otherBranches.map((branch) => {
-                const otherStockBase = product.stockByBranch[branch.id] ?? 0;
+                const otherStockBase = selectedVariantName
+                  ? getVariantStockAtBranch(
+                      product,
+                      selectedVariantName,
+                      branch.id
+                    )
+                  : product.stockByBranch[branch.id] ?? 0;
                 const isEnough = otherStockBase >= shortageBaseUnits;
                 const isPicked = selectedTransferBranchId === branch.id;
 
@@ -782,7 +823,10 @@ export function UnitPriceModal({
                       </span>
                     </div>
                     <p className="mt-1 text-[11px] font-semibold text-[#526B65] tabular-nums">
-                      Sisa stok: {formatMultiUnitStock(product, branch.id)}
+                      Sisa stok:{' '}
+                      {selectedVariantName
+                        ? formatStockBaseWithUnits(otherStockBase, product)
+                        : formatMultiUnitStock(product, branch.id)}
                     </p>
                   </button>
                 );

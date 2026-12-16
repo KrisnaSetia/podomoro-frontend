@@ -20,9 +20,18 @@ export {
 } from '@/src/domain/unitConversion';
 
 export {
+  buildNormalizedVariantStockMap,
   calculateMovingAverageCost,
   evaluateUnitMarginWarnings,
+  evaluateVariantMarginWarnings,
+  getEffectiveBaseCostForVariant,
+  getEffectiveUnitCostForVariant,
   getTotalStockAllBranches,
+  getTotalStockAllBranchesForVariant,
+  getUniqueVariantNames,
+  getVariantStockAtBranch,
+  isVariantPendingCost,
+  recomputeTotalStockByBranch,
 } from '@/src/domain/inventoryMath';
 
 export {

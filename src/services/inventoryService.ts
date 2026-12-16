@@ -5,7 +5,10 @@ import {
 import {
   calculateMovingAverageCost,
   evaluateUnitMarginWarnings,
+  evaluateVariantMarginWarnings,
+  getEffectiveBaseCostForVariant,
   getTotalStockAllBranches,
+  getTotalStockAllBranchesForVariant,
 } from '@/src/domain/inventoryMath';
 import {
   getBaseCostPerStandardUnit,
@@ -26,6 +29,7 @@ import type {
 export interface ReceiveStockPayload {
   branchId: BranchId;
   productId: string;
+  variantName?: string;
   supplierName: string;
   unitId: string;
   qtyInUnit: number;
@@ -89,9 +93,15 @@ const mockInventoryService: IInventoryService = {
           )
         : 0;
 
-    const totalCurrentBaseAllBranches = getTotalStockAllBranches(product);
-    const currentBaseCost = getBaseCostPerStandardUnit(product);
-    const wasPending = product.costStatus === 'pending' || currentBaseCost <= 0;
+    const totalCurrentBaseAllBranches = payload.variantName
+      ? getTotalStockAllBranchesForVariant(product, payload.variantName)
+      : getTotalStockAllBranches(product);
+    const currentBaseCost = payload.variantName
+      ? getEffectiveBaseCostForVariant(product, payload.variantName)
+      : getBaseCostPerStandardUnit(product);
+    const wasPending = payload.variantName
+      ? currentBaseCost <= 0
+      : product.costStatus === 'pending' || currentBaseCost <= 0;
 
     const nextBaseCost =
       wasPending || totalCurrentBaseAllBranches <= 0
@@ -103,10 +113,9 @@ const mockInventoryService: IInventoryService = {
             incomingUnitCostBase
           );
 
-    const marginWarnings = evaluateUnitMarginWarnings(
-      product.units,
-      nextBaseCost
-    );
+    const marginWarnings = payload.variantName
+      ? evaluateVariantMarginWarnings(product, payload.variantName, nextBaseCost)
+      : evaluateUnitMarginWarnings(product.units, nextBaseCost);
 
     return {
       nextBaseCost,

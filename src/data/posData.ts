@@ -231,6 +231,14 @@ export const INITIAL_PRODUCTS: Product[] = [
       unitFamily: 'count',
     },
     stockByBranch: { C1: 260, C2: 180, C3: 120 },
+    variantStockByBranch: {
+      Vanila: { C1: 160, C2: 100, C3: 70 },
+      Coklat: { C1: 100, C2: 80, C3: 50 },
+    },
+    variantBaseCost: {
+      Vanila: 1000,
+      Coklat: 1000,
+    },
     minStockBase: 60,
     isBestSeller: true,
     soldCount: 164,

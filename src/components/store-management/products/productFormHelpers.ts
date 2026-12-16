@@ -13,7 +13,9 @@ import {
   generateEan13Barcode,
   generateSection3Units,
   getStandardBaseUnitLabel,
+  getUniqueVariantNames,
   getUnitConversionToStandardBase,
+  getVariantStockAtBranch,
   roundCostPrecision,
 } from '@/src/utils/posHelpers';
 
@@ -58,6 +60,7 @@ export interface VariantRowDraft {
 }
 
 export type BranchMultiUnitStock = Record<BranchId, Record<string, string>>;
+export type VariantBranchMultiUnitStock = Record<string, BranchMultiUnitStock>;
 
 export function extractShortUnitName(rawName: string): string {
   const cleaned = rawName.trim();
@@ -286,6 +289,7 @@ export function buildInitial4SectionState(
       variantRows: [] as VariantRowDraft[],
       hasInitialStock: false,
       branchUnitStocks: emptyBranchStocks,
+      variantBranchUnitStocks: {} as VariantBranchMultiUnitStock,
     };
   }
 
@@ -385,6 +389,22 @@ export function buildInitial4SectionState(
     branchUnitStocks[b.id] = entry;
   }
 
+  const variantBranchUnitStocks: VariantBranchMultiUnitStock = {};
+  const variantNames = getUniqueVariantNames(editingProduct);
+  for (const vName of variantNames) {
+    const vBranchStocks: BranchMultiUnitStock = {};
+    for (const b of branches) {
+      const vStockBase = getVariantStockAtBranch(editingProduct, vName, b.id);
+      const split = decomposeStockToUnits(vStockBase, eligibleStockUnits);
+      const entry: Record<string, string> = {};
+      for (const u of eligibleStockUnits) {
+        entry[u.id] = String(split[u.id] ?? 0);
+      }
+      vBranchStocks[b.id] = entry;
+    }
+    variantBranchUnitStocks[vName] = vBranchStocks;
+  }
+
   return {
     name: editingProduct.name,
     category: editingProduct.category,
@@ -399,6 +419,7 @@ export function buildInitial4SectionState(
     variantRows,
     hasInitialStock: false,
     branchUnitStocks,
+    variantBranchUnitStocks,
   };
 }
 

@@ -6,9 +6,13 @@ import type {
   MarginWarningItem,
   Product,
   ProductUnit,
-  SupplierCompany,
+  Supplier,
 } from '@/src/types/pos';
-import { formatCostRupiah, formatRupiah } from '@/src/utils/posHelpers';
+import {
+  formatCostRupiah,
+  formatRupiah,
+  getUniqueVariantNames,
+} from '@/src/utils/posHelpers';
 
 interface MovingAveragePreview {
   wasPending: boolean;
@@ -22,13 +26,14 @@ interface MovingAveragePreview {
 
 interface StockReceiveFormProps {
   products: Product[];
-  supplierCompanies: SupplierCompany[];
+  availableSuppliers: Supplier[];
   receiveUnits: ProductUnit[];
   rcvBranchId: BranchId;
   rcvSupplierId: string;
-  rcvProductId: string;
+  rcvSelectionKey: string;
   rcvUnitId: string;
   rcvProduct: Product | null;
+  rcvVariantName?: string;
   rcvUnit: ProductUnit | null;
   rcvQty: string;
   rcvPrice: string;
@@ -36,12 +41,13 @@ interface StockReceiveFormProps {
   movingAvgPreview: MovingAveragePreview | null;
   postReceivePriceEditor: {
     product: Product;
+    variantName?: string;
     warnings: MarginWarningItem[];
   } | null;
   priceEditDrafts: Record<string, string>;
   onBranchChange: (branchId: BranchId) => void;
   onSupplierChange: (supplierId: string) => void;
-  onProductChange: (productId: string) => void;
+  onSelectionChange: (selectionKey: string) => void;
   onUnitChange: (unitId: string) => void;
   onQtyChange: (qty: string) => void;
   onPriceChange: (price: string) => void;
@@ -54,13 +60,14 @@ interface StockReceiveFormProps {
 
 export function StockReceiveForm({
   products,
-  supplierCompanies,
+  availableSuppliers,
   receiveUnits,
   rcvBranchId,
   rcvSupplierId,
-  rcvProductId,
+  rcvSelectionKey,
   rcvUnitId,
   rcvProduct,
+  rcvVariantName,
   rcvUnit,
   rcvQty,
   rcvPrice,
@@ -70,7 +77,7 @@ export function StockReceiveForm({
   priceEditDrafts,
   onBranchChange,
   onSupplierChange,
-  onProductChange,
+  onSelectionChange,
   onUnitChange,
   onQtyChange,
   onPriceChange,
@@ -82,6 +89,34 @@ export function StockReceiveForm({
 }: StockReceiveFormProps) {
   const { activeBranches } = useSettings();
   const isPending = rcvProduct?.costStatus === 'pending';
+
+  const productOptions = products.flatMap((p) => {
+    const variantNames = getUniqueVariantNames(p);
+    const pendingSuffix =
+      p.costStatus === 'pending' ? ' (Modal Belum Diatur)' : '';
+    if (variantNames.length > 0) {
+      return variantNames.map((vName) => ({
+        value: `${p.id}::${vName}`,
+        label: `${p.name} - ${vName}${pendingSuffix}`,
+      }));
+    }
+    return [
+      {
+        value: p.id,
+        label: `${p.name}${pendingSuffix}`,
+      },
+    ];
+  });
+
+  const isSupplierDisabled =
+    !rcvProduct || !rcvProduct.supplierId || availableSuppliers.length === 0;
+  const supplierPlaceholder = !rcvProduct
+    ? 'Pilih barang dulu'
+    : !rcvProduct.supplierId
+    ? 'Tanpa Supplier (Opsional)'
+    : availableSuppliers.length === 0
+    ? 'Tidak ada sales terdaftar'
+    : 'Pilih Nama Supplier (Opsional)';
 
   return (
     <div className="space-y-5 w-full">
@@ -104,7 +139,7 @@ export function StockReceiveForm({
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
               Cabang Penerima
@@ -126,43 +161,55 @@ export function StockReceiveForm({
 
           <div>
             <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
-              Supplier Pengirim
+              Pilih Barang
             </label>
             <SelectDropdown<string>
-              value={rcvSupplierId}
-              onChange={(nextSupId) => onSupplierChange(nextSupId)}
-              ariaLabel="Pilih supplier pengirim"
-              placeholder="Pilih Supplier (Opsional)"
+              value={rcvSelectionKey}
+              onChange={(nextKey) => onSelectionChange(nextKey)}
+              ariaLabel="Pilih barang diterima"
+              placeholder="Pilih Barang"
+              searchable
+              searchPlaceholder="Cari nama barang atau varian..."
               variant="surface"
               size="md"
-              align="right"
-              options={supplierCompanies.map((c) => ({
-                value: c.id,
-                label: c.name,
-              }))}
+              options={productOptions}
               className="w-full"
             />
           </div>
 
           <div>
             <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
-              Pilih Barang
+              Nama Supplier
             </label>
             <SelectDropdown<string>
-              value={rcvProductId}
-              onChange={(nextProdId) => onProductChange(nextProdId)}
-              ariaLabel="Pilih barang diterima"
-              placeholder="Pilih Barang"
+              value={rcvSupplierId}
+              onChange={(nextSupId) => onSupplierChange(nextSupId)}
+              ariaLabel="Pilih nama supplier"
+              placeholder={supplierPlaceholder}
+              disabled={isSupplierDisabled}
+              searchable
+              searchPlaceholder="Cari nama supplier / sales..."
               variant="surface"
               size="md"
-              options={products.map((p) => ({
-                value: p.id,
-                label: `${p.name}${p.costStatus === 'pending' ? ' (Modal Belum Diatur)' : ''}`,
-              }))}
+              align="right"
+              options={
+                availableSuppliers.length > 0
+                  ? [
+                      { value: '', label: 'Tidak Diisi (Opsional)' },
+                      ...availableSuppliers.map((s) => ({
+                        value: s.id,
+                        label: s.salesName,
+                        description: s.companyName,
+                      })),
+                    ]
+                  : []
+              }
               className="w-full"
             />
           </div>
+        </div>
 
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-bold text-[#435B4D] mb-1.5">
               Satuan Terima
@@ -175,7 +222,6 @@ export function StockReceiveForm({
               disabled={!rcvProduct}
               variant="surface"
               size="md"
-              align="right"
               options={receiveUnits.map((u) => ({
                 value: u.id,
                 label: `${u.label}${u.baseReferenceLabel ? ` (${u.baseReferenceLabel})` : ''}`,
@@ -322,7 +368,10 @@ export function StockReceiveForm({
               <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div>
                 <h3 className="text-sm font-extrabold text-[#1C342C]">
-                  Sesuaikan Harga Jual — {postReceivePriceEditor.product.name}
+                  Sesuaikan Harga Jual —{' '}
+                  {postReceivePriceEditor.variantName
+                    ? `${postReceivePriceEditor.product.name} - ${postReceivePriceEditor.variantName}`
+                    : postReceivePriceEditor.product.name}
                 </h3>
                 <p className="text-xs text-[#526B65]">
                   HPP Moving Average baru mendekati atau melebihi harga jual lama. Perbarui harga jual satuan di bawah agar margin toko tetap aman.

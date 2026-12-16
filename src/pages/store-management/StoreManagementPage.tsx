@@ -21,6 +21,10 @@ import { useCatalog } from '@/src/context/CatalogContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { UserAccount } from '@/src/types/auth';
+import {
+  getUniqueVariantNames,
+  getVariantStockAtBranch,
+} from '@/src/utils/posHelpers';
 
 interface StoreManagementPageProps {
   user: UserAccount;
@@ -57,9 +61,20 @@ export function StoreManagementPage({
   const lowStockCount = useMemo(() => {
     let count = 0;
     for (const prod of products) {
-      for (const b of activeBranches) {
-        if ((prod.stockByBranch[b.id] ?? 0) <= prod.minStockBase) {
-          count += 1;
+      const variantNames = getUniqueVariantNames(prod);
+      if (variantNames.length > 0) {
+        for (const vName of variantNames) {
+          for (const b of activeBranches) {
+            if (getVariantStockAtBranch(prod, vName, b.id) <= prod.minStockBase) {
+              count += 1;
+            }
+          }
+        }
+      } else {
+        for (const b of activeBranches) {
+          if ((prod.stockByBranch[b.id] ?? 0) <= prod.minStockBase) {
+            count += 1;
+          }
         }
       }
     }

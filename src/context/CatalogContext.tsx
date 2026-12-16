@@ -63,7 +63,8 @@ export interface CatalogContextValue {
   updateProduct: (productId: string, product: Omit<Product, 'id'>) => void;
   updateProductUnitPrices: (
     productId: string,
-    unitPriceMap: Record<string, number>
+    unitPriceMap: Record<string, number>,
+    variantName?: string
   ) => void;
   toggleProductActive: (productId: string) => void;
   importMokaProducts: (
@@ -188,11 +189,33 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   );
 
   const updateProductUnitPrices = useCallback(
-    (productId: string, unitPriceMap: Record<string, number>) => {
+    (
+      productId: string,
+      unitPriceMap: Record<string, number>,
+      variantName?: string
+    ) => {
       void catalogService.updateProductUnitPrices(productId, unitPriceMap);
       setProducts((prev) =>
         prev.map((prod) => {
           if (prod.id !== productId) return prod;
+          if (variantName) {
+            const lowerTarget = variantName.trim().toLowerCase();
+            const updatedVariants = prod.variants?.map((v) => {
+              if (v.variantName.trim().toLowerCase() !== lowerTarget) return v;
+              const nextPrice = unitPriceMap[v.unitId];
+              return nextPrice !== undefined && nextPrice >= 0
+                ? {
+                    ...v,
+                    price: Math.round(nextPrice),
+                    isPriceOverridden: true,
+                  }
+                : v;
+            });
+            return {
+              ...prod,
+              variants: updatedVariants,
+            };
+          }
           const updatedUnits = prod.units.map((u) => {
             const nextPrice = unitPriceMap[u.id];
             return nextPrice !== undefined && nextPrice >= 0

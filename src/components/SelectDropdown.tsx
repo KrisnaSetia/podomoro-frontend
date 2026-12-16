@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Search } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 
 export interface SelectDropdownOption<T extends string = string> {
@@ -32,6 +32,8 @@ interface SelectDropdownProps<T extends string = string> {
   menuAlign?: 'left' | 'right';
   align?: 'left' | 'right';
   disabled?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
   className?: string;
   menuClassName?: string;
 }
@@ -64,19 +66,33 @@ export function SelectDropdown<T extends string = string>({
   menuAlign,
   align,
   disabled = false,
+  searchable = false,
+  searchPlaceholder = 'Cari...',
   className = '',
   menuClassName = '',
 }: SelectDropdownProps<T>) {
   const effectiveAlign = align ?? menuAlign ?? 'left';
   const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
   const [openUpward, setOpenUpward] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
 
   const selectedOption = options.find((opt) => opt.value === value);
+  const filteredOptions =
+    searchable && searchQuery.trim()
+      ? options.filter((opt) => {
+          const q = searchQuery.trim().toLowerCase();
+          return (
+            opt.label.toLowerCase().includes(q) ||
+            (opt.description ?? '').toLowerCase().includes(q)
+          );
+        })
+      : options;
 
   const updateMenuPosition = useCallback(() => {
     const trigger = triggerRef.current;
@@ -85,7 +101,10 @@ export function SelectDropdown<T extends string = string>({
     const rect = trigger.getBoundingClientRect();
     const viewportW = window.innerWidth;
     const viewportH = window.innerHeight;
-    const estimatedMenuHeight = Math.min(260, options.length * 40 + 16);
+    const estimatedMenuHeight = Math.min(
+      searchable ? 316 : 260,
+      options.length * 40 + (searchable ? 64 : 16)
+    );
     const spaceBelow = viewportH - rect.bottom;
     const spaceAbove = rect.top;
     const shouldFlipUp =
@@ -118,7 +137,7 @@ export function SelectDropdown<T extends string = string>({
     }
 
     setMenuStyle(style);
-  }, [effectiveAlign, options.length]);
+  }, [effectiveAlign, options.length, searchable]);
 
   useLayoutEffect(() => {
     if (!isOpen) return;
@@ -126,7 +145,14 @@ export function SelectDropdown<T extends string = string>({
   }, [isOpen, updateMenuPosition]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setSearchQuery('');
+      return;
+    }
+
+    if (searchable) {
+      window.setTimeout(() => searchInputRef.current?.focus(), 0);
+    }
 
     const handlePointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
@@ -198,12 +224,32 @@ export function SelectDropdown<T extends string = string>({
                 } ${menuClassName}`}
               >
                 <div className="max-h-60 overflow-y-auto space-y-0.5">
-                  {options.length === 0 ? (
+                  {searchable && (
+                    <div className="sticky top-0 z-10 bg-[#FCFBF8] pb-1.5 mb-1 border-b border-[#ECEFE9]">
+                      <div className="relative">
+                        <Search
+                          className="w-3.5 h-3.5 text-[#6F866C] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                        <input
+                          ref={searchInputRef}
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder={searchPlaceholder}
+                          className="w-full h-8 pl-8 pr-2.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-medium text-[#1C342C] placeholder:text-[#6F866C]/70 focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {filteredOptions.length === 0 ? (
                     <div className="px-3 py-2.5 text-xs text-[#6F866C] text-center">
-                      Belum ada pilihan tersedia
+                      {searchable && searchQuery.trim()
+                        ? 'Tidak ada pilihan yang cocok'
+                        : 'Belum ada pilihan tersedia'}
                     </div>
                   ) : (
-                    options.map((option) => {
+                    filteredOptions.map((option) => {
                     const isSelected = option.value === value;
                     return (
                       <button

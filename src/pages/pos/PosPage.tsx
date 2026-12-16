@@ -30,7 +30,10 @@ import type {
 import {
   calculateCartTotals,
   formatRupiah,
+  getEffectiveUnitCostForVariant,
   getEffectiveVariantPrice,
+  getVariantStockAtBranch,
+  isVariantPendingCost,
 } from '@/src/utils/posHelpers';
 
 interface PosPageProps {
@@ -321,16 +324,24 @@ export function PosPage({
       return;
     }
 
-    const branchStock = product.stockByBranch[activeBranchId] ?? 0;
+    const branchStock = variant
+      ? getVariantStockAtBranch(product, variant.variantName, activeBranchId)
+      : product.stockByBranch[activeBranchId] ?? 0;
+    const targetVariantKey = variant?.variantName ?? '';
     const alreadyInCartBase = cartItems
-      .filter((item) => !item.locked && item.productId === product.id)
+      .filter(
+        (item) =>
+          !item.locked &&
+          item.productId === product.id &&
+          (item.variantName ?? '') === targetVariantKey
+      )
       .reduce((sum, item) => sum + Math.round(item.qty * item.baseUnitsPerQty), 0);
 
     const exceedsStock = alreadyInCartBase + unit.conversion > branchStock;
     if (exceedsStock && isOnline) {
       showToast(
         'error',
-        `Stok ${product.name} tidak mencukupi untuk 1 ${unit.label}.`
+        `Stok ${variant ? `${product.name} - ${variant.variantName}` : product.name} tidak mencukupi untuk 1 ${unit.label}.`
       );
       return;
     }
@@ -349,9 +360,15 @@ export function PosPage({
       qty: 1,
       unitPrice: effectivePrice,
       standardUnitPrice: effectivePrice,
-      internalUnitCost: unit.costPrice,
+      internalUnitCost: getEffectiveUnitCostForVariant(
+        product,
+        unit,
+        variant?.variantName
+      ),
       baseUnitsPerQty: unit.conversion,
-      isPendingCost: product.costStatus === 'pending',
+      isPendingCost: variant
+        ? isVariantPendingCost(product, variant.variantName)
+        : product.costStatus === 'pending',
       isNegotiated: false,
       offlineStockExceeded: exceedsStock && !isOnline,
     });
@@ -393,13 +410,16 @@ export function PosPage({
         if (item.productId) {
           const prod = products.find((p) => p.id === item.productId);
           if (prod) {
-            const branchStock = prod.stockByBranch[activeBranchId] ?? 0;
+            const branchStock = item.variantName
+              ? getVariantStockAtBranch(prod, item.variantName, activeBranchId)
+              : prod.stockByBranch[activeBranchId] ?? 0;
             const otherSameProductBase = prev
               .filter(
                 (other) =>
                   other.id !== itemId &&
                   !other.locked &&
-                  other.productId === item.productId
+                  other.productId === item.productId &&
+                  (other.variantName ?? '') === (item.variantName ?? '')
               )
               .reduce(
                 (sum, other) =>
@@ -443,13 +463,16 @@ export function PosPage({
         const unit = prod?.units.find((u) => u.id === nextUnitId);
         if (!prod || !unit) return item;
 
-        const branchStock = prod.stockByBranch[activeBranchId] ?? 0;
+        const branchStock = item.variantName
+          ? getVariantStockAtBranch(prod, item.variantName, activeBranchId)
+          : prod.stockByBranch[activeBranchId] ?? 0;
         const otherSameProductBase = prev
           .filter(
             (other) =>
               other.id !== itemId &&
               !other.locked &&
-              other.productId === item.productId
+              other.productId === item.productId &&
+              (other.variantName ?? '') === (item.variantName ?? '')
           )
           .reduce(
             (sum, other) => sum + Math.round(other.qty * other.baseUnitsPerQty),
@@ -478,9 +501,15 @@ export function PosPage({
           unitLabel: unit.label,
           unitPrice: effectivePrice,
           standardUnitPrice: effectivePrice,
-          internalUnitCost: unit.costPrice,
+          internalUnitCost: getEffectiveUnitCostForVariant(
+            prod,
+            unit,
+            item.variantName
+          ),
           baseUnitsPerQty: unit.conversion,
-          isPendingCost: prod.costStatus === 'pending',
+          isPendingCost: item.variantName
+            ? isVariantPendingCost(prod, item.variantName)
+            : prod.costStatus === 'pending',
           isNegotiated: false,
           negotiatedPackQty: undefined,
           negotiatedPackPrice: undefined,
@@ -677,20 +706,25 @@ export function PosPage({
     );
   };
 
-  const activeProductAlreadyInCartBase = useMemo(() => {
-    if (!activeProductForUnitModal) return 0;
-    return cartItems
-      .filter(
-        (item) =>
-          !item.locked &&
-          item.id !== editingCartItem?.id &&
-          item.productId === activeProductForUnitModal.id
-      )
-      .reduce(
-        (sum, item) => sum + Math.round(item.qty * item.baseUnitsPerQty),
-        0
-      );
-  }, [activeProductForUnitModal, cartItems, editingCartItem]);
+  const getAlreadyInCartBaseForProduct = useMemo(
+    () => (variantName?: string) => {
+      if (!activeProductForUnitModal) return 0;
+      const vKey = variantName ?? '';
+      return cartItems
+        .filter(
+          (item) =>
+            !item.locked &&
+            item.id !== editingCartItem?.id &&
+            item.productId === activeProductForUnitModal.id &&
+            (item.variantName ?? '') === vKey
+        )
+        .reduce(
+          (sum, item) => sum + Math.round(item.qty * item.baseUnitsPerQty),
+          0
+        );
+    },
+    [activeProductForUnitModal, cartItems, editingCartItem]
+  );
 
   return (
     <div className="h-dvh w-full bg-[#F6F5F0] flex flex-col overflow-hidden">
@@ -861,7 +895,7 @@ export function PosPage({
           activeBranchId={activeBranchId}
           product={activeProductForUnitModal}
           isOnline={isOnline}
-          alreadyInCartBase={activeProductAlreadyInCartBase}
+          getAlreadyInCartBase={getAlreadyInCartBaseForProduct}
           editingItem={editingCartItem ?? undefined}
           onClose={() => {
             setActiveProductForUnitModal(null);

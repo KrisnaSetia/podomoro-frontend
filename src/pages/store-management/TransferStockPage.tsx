@@ -37,6 +37,7 @@ export function TransferStockPage() {
       return (
         trf.transferCode.toLowerCase().includes(q) ||
         trf.productName.toLowerCase().includes(q) ||
+        (trf.variantName?.toLowerCase().includes(q) ?? false) ||
         trf.receiptNumber.toLowerCase().includes(q) ||
         trf.requestedBy.toLowerCase().includes(q) ||
         (trf.loggedInSenderName?.toLowerCase().includes(q) ?? false) ||

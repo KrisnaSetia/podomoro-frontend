@@ -46,7 +46,9 @@ export function TransferDetailPanelContent({
           <span>Barang &amp; Jumlah Dipindahkan</span>
         </p>
         <p className="text-sm font-extrabold text-[#1C342C]">
-          {transfer.productName}
+          {transfer.variantName && !transfer.productName.includes(transfer.variantName)
+            ? `${transfer.productName} - ${transfer.variantName}`
+            : transfer.productName}
         </p>
         <p className="text-xs font-bold text-[#506F57] tabular-nums">
           {transfer.qty} {transfer.unitLabel}{' '}

@@ -10,6 +10,10 @@ import { useCatalog } from '@/src/context/CatalogContext';
 import { useInventory } from '@/src/context/InventoryContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { DEMO_STORE_ID } from '@/src/data/accounts';
+import {
+  buildNormalizedVariantStockMap,
+  recomputeTotalStockByBranch,
+} from '@/src/domain/inventoryMath';
 import { calculateCartTotals } from '@/src/domain/pricingGuard';
 import { posService } from '@/src/services/posService';
 import type { BranchId } from '@/src/types/auth';
@@ -90,7 +94,7 @@ export interface SalesContextValue {
 const SalesContext = createContext<SalesContextValue | null>(null);
 
 export function SalesProvider({ children }: { children: ReactNode }) {
-  const { setProducts } = useCatalog();
+  const { products, setProducts } = useCatalog();
   const {
     stockTransfers,
     appendStockMovements,
@@ -99,6 +103,7 @@ export function SalesProvider({ children }: { children: ReactNode }) {
   } = useInventory();
   const {
     activeStoreId,
+    activeBranches,
     getBranchInfo,
     maxCustomAmount,
     appendReviewFlags,
@@ -205,161 +210,337 @@ export function SalesProvider({ children }: { children: ReactNode }) {
       const generatedTransfers: StockTransfer[] = [];
       const newFlags: AdminReviewFlag[] = [];
       let transferSeq = stockTransfers.length;
+      const activeBranchIds = activeBranches.map((b) => b.id);
 
       if (itemsToDeduct.length > 0) {
-        setProducts((prevProducts) =>
-          prevProducts.map((prod) => {
-            const deductItems = itemsToDeduct.filter(
-              (item) => item.productId === prod.id
+        const nextProducts = products.map((prod) => {
+          const deductItems = itemsToDeduct.filter(
+            (item) => item.productId === prod.id
+          );
+          if (deductItems.length === 0) return prod;
+
+          const itemsByVariant = new Map<string, CartItem[]>();
+          for (const item of deductItems) {
+            const vKey =
+              prod.hasVariants && item.variantName
+                ? item.variantName.trim()
+                : '';
+            const list = itemsByVariant.get(vKey) ?? [];
+            list.push(item);
+            itemsByVariant.set(vKey, list);
+          }
+
+          if (prod.hasVariants && Array.from(itemsByVariant.keys()).some(Boolean)) {
+            const nextVariantStockByBranch = buildNormalizedVariantStockMap(
+              prod,
+              activeBranchIds
             );
-            if (deductItems.length === 0) return prod;
 
-            const nextStockByBranch = { ...prod.stockByBranch };
+            for (const [vName, vItems] of itemsByVariant.entries()) {
+              const targetVariantKey =
+                vName || Object.keys(nextVariantStockByBranch)[0] || '';
+              if (!targetVariantKey) continue;
 
-            // 1. Proses permintaan transfer otomatis antar-cabang (bila ada) sebelum pemotongan penjualan
-            for (const item of deductItems) {
-              const req = item.transferRequest;
-              if (
-                !req ||
-                req.requestedBaseUnits <= 0 ||
-                req.fromBranchId === branchId
-              ) {
-                continue;
+              const vBranchMap = {
+                ...(nextVariantStockByBranch[targetVariantKey] ?? {}),
+              };
+              const displayName = vName
+                ? `${prod.name} - ${vName}`
+                : prod.name;
+
+              for (const item of vItems) {
+                const req = item.transferRequest;
+                if (
+                  !req ||
+                  req.requestedBaseUnits <= 0 ||
+                  req.fromBranchId === branchId
+                ) {
+                  continue;
+                }
+
+                const sourceBefore = vBranchMap[req.fromBranchId] ?? 0;
+                const actualMovedBase = Math.min(
+                  sourceBefore,
+                  Math.round(req.requestedBaseUnits)
+                );
+                if (actualMovedBase <= 0) continue;
+
+                const sourceAfter = Math.max(0, sourceBefore - actualMovedBase);
+                const destBefore = vBranchMap[branchId] ?? 0;
+                const destAfter = destBefore + actualMovedBase;
+
+                vBranchMap[req.fromBranchId] = sourceAfter;
+                vBranchMap[branchId] = destAfter;
+
+                transferSeq += 1;
+                const transferCode = `TRF-${getTodayIsoDate().replace(/-/g, '')}-${String(
+                  transferSeq
+                ).padStart(2, '0')}`;
+
+                const destInfo = getBranchInfo(branchId);
+                const srcInfo = getBranchInfo(req.fromBranchId);
+
+                generatedMovements.push(
+                  {
+                    id: `mov-trf-out-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                    createdAt: timestamp,
+                    branchId: req.fromBranchId,
+                    productId: prod.id,
+                    productName: displayName,
+                    variantName: vName || undefined,
+                    type: 'transfer_keluar',
+                    deltaBase: -actualMovedBase,
+                    balanceAfterBase: sourceAfter,
+                    reference: transferCode,
+                    actorName: pinOwnerName,
+                    note: `Transfer otomatis POS ke ${destInfo.shortCode} untuk nota ${receiptNo} (${req.requestedQty} ${req.unitLabel})`,
+                  },
+                  {
+                    id: `mov-trf-in-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                    createdAt: timestamp,
+                    branchId,
+                    productId: prod.id,
+                    productName: displayName,
+                    variantName: vName || undefined,
+                    type: 'transfer_masuk',
+                    deltaBase: actualMovedBase,
+                    balanceAfterBase: destAfter,
+                    reference: transferCode,
+                    actorName: pinOwnerName,
+                    note: `Terima otomatis POS dari ${srcInfo.shortCode} untuk nota ${receiptNo} (${req.requestedQty} ${req.unitLabel})`,
+                  }
+                );
+
+                generatedTransfers.push({
+                  id: `trf-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                  transferCode,
+                  transactionId,
+                  receiptNumber: receiptNo,
+                  createdAt: timestamp,
+                  fromBranchId: req.fromBranchId,
+                  fromBranchName: srcInfo.name,
+                  toBranchId: branchId,
+                  toBranchName: destInfo.name,
+                  productId: prod.id,
+                  productName: displayName,
+                  variantName: vName || undefined,
+                  unitId: item.unitId,
+                  unitLabel: req.unitLabel,
+                  unitConversion: item.baseUnitsPerQty,
+                  qty: req.requestedQty,
+                  totalBaseUnits: actualMovedBase,
+                  status: 'BERHASIL',
+                  requestedBy: pinOwnerName,
+                  loggedInSenderName: payload.loggedInCashierName ?? pinOwnerName,
+                  note: `Permintaan otomatis POS saat checkout nota ${receiptNo}`,
+                });
               }
 
-              const sourceBefore = nextStockByBranch[req.fromBranchId] ?? 0;
-              const actualMovedBase = Math.min(
-                sourceBefore,
-                Math.round(req.requestedBaseUnits)
+              const totalDeduct = vItems.reduce(
+                (sum, item) => sum + Math.round(item.qty * item.baseUnitsPerQty),
+                0
               );
-              if (actualMovedBase <= 0) continue;
+              if (totalDeduct > 0) {
+                const currentStockAfterTransfer = vBranchMap[branchId] ?? 0;
+                const nextStock = Math.max(
+                  0,
+                  currentStockAfterTransfer - totalDeduct
+                );
 
-              const sourceAfter = Math.max(0, sourceBefore - actualMovedBase);
-              const destBefore = nextStockByBranch[branchId] ?? 0;
-              const destAfter = destBefore + actualMovedBase;
+                if (isOffline && totalDeduct > currentStockAfterTransfer) {
+                  newFlags.push({
+                    id: `rev-stk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                    createdAt: timestamp,
+                    branchId,
+                    category: 'offline_stock_shortage',
+                    title: `Transaksi Offline Melebihi Stok (${displayName})`,
+                    detail: `Nota ${receiptNo} menjual ${totalDeduct.toLocaleString('id-ID')} satuan dasar saat stok cabang ${currentStockAfterTransfer.toLocaleString('id-ID')}.`,
+                    actorName: pinOwnerName,
+                    reference: receiptNo,
+                    resolved: false,
+                  });
+                }
 
-              nextStockByBranch[req.fromBranchId] = sourceAfter;
-              nextStockByBranch[branchId] = destAfter;
+                vBranchMap[branchId] = nextStock;
 
-              transferSeq += 1;
-              const transferCode = `TRF-${getTodayIsoDate().replace(/-/g, '')}-${String(
-                transferSeq
-              ).padStart(2, '0')}`;
-
-              const destInfo = getBranchInfo(branchId);
-              const srcInfo = getBranchInfo(req.fromBranchId);
-
-              generatedMovements.push(
-                {
-                  id: `mov-trf-out-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                  createdAt: timestamp,
-                  branchId: req.fromBranchId,
-                  productId: prod.id,
-                  productName: prod.name,
-                  type: 'transfer_keluar',
-                  deltaBase: -actualMovedBase,
-                  balanceAfterBase: sourceAfter,
-                  reference: transferCode,
-                  actorName: pinOwnerName,
-                  note: `Transfer otomatis POS ke ${destInfo.shortCode} untuk nota ${receiptNo} (${req.requestedQty} ${req.unitLabel})`,
-                },
-                {
-                  id: `mov-trf-in-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                generatedMovements.push({
+                  id: `mov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
                   createdAt: timestamp,
                   branchId,
                   productId: prod.id,
-                  productName: prod.name,
-                  type: 'transfer_masuk',
-                  deltaBase: actualMovedBase,
-                  balanceAfterBase: destAfter,
-                  reference: transferCode,
+                  productName: displayName,
+                  variantName: vName || undefined,
+                  type: 'penjualan',
+                  deltaBase: -totalDeduct,
+                  balanceAfterBase: nextStock,
+                  reference: receiptNo,
                   actorName: pinOwnerName,
-                  note: `Terima otomatis POS dari ${srcInfo.shortCode} untuk nota ${receiptNo} (${req.requestedQty} ${req.unitLabel})`,
-                }
-              );
+                  note: editingTransaction
+                    ? `Tambahan Revisi Nota (${vItems.map((d) => `${d.qty} ${d.unitLabel}`).join(', ')})`
+                    : `Penjualan (${vItems.map((d) => `${d.qty} ${d.unitLabel}`).join(', ')})`,
+                });
+              }
 
-              generatedTransfers.push({
-                id: `trf-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                transferCode,
-                transactionId,
-                receiptNumber: receiptNo,
-                createdAt: timestamp,
-                fromBranchId: req.fromBranchId,
-                fromBranchName: srcInfo.name,
-                toBranchId: branchId,
-                toBranchName: destInfo.name,
-                productId: prod.id,
-                productName: prod.name,
-                unitId: item.unitId,
-                unitLabel: req.unitLabel,
-                unitConversion: item.baseUnitsPerQty,
-                qty: req.requestedQty,
-                totalBaseUnits: actualMovedBase,
-                status: 'BERHASIL',
-                requestedBy: pinOwnerName,
-                loggedInSenderName: payload.loggedInCashierName ?? pinOwnerName,
-                note: `Permintaan otomatis POS saat checkout nota ${receiptNo}`,
-              });
+              nextVariantStockByBranch[targetVariantKey] = vBranchMap;
             }
-
-            // 2. Potong stok penjualan di cabang aktif setelah penambahan transfer_masuk
-            const totalDeduct = deductItems.reduce(
-              (sum, item) => sum + Math.round(item.qty * item.baseUnitsPerQty),
-              0
-            );
-            if (totalDeduct <= 0) {
-              return {
-                ...prod,
-                stockByBranch: nextStockByBranch,
-              };
-            }
-
-            const currentStockAfterTransfer = nextStockByBranch[branchId] ?? 0;
-            const nextStock = Math.max(
-              0,
-              currentStockAfterTransfer - totalDeduct
-            );
-
-            if (isOffline && totalDeduct > currentStockAfterTransfer) {
-              newFlags.push({
-                id: `rev-stk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                createdAt: timestamp,
-                branchId,
-                category: 'offline_stock_shortage',
-                title: `Transaksi Offline Melebihi Stok (${prod.name})`,
-                detail: `Nota ${receiptNo} menjual ${totalDeduct.toLocaleString('id-ID')} satuan dasar saat stok cabang ${currentStockAfterTransfer.toLocaleString('id-ID')}.`,
-                actorName: pinOwnerName,
-                reference: receiptNo,
-                resolved: false,
-              });
-            }
-
-            nextStockByBranch[branchId] = nextStock;
-
-            generatedMovements.push({
-              id: `mov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              createdAt: timestamp,
-              branchId,
-              productId: prod.id,
-              productName: prod.name,
-              type: 'penjualan',
-              deltaBase: -totalDeduct,
-              balanceAfterBase: nextStock,
-              reference: receiptNo,
-              actorName: pinOwnerName,
-              note: editingTransaction
-                ? `Tambahan Revisi Nota (${deductItems.map((d) => `${d.qty} ${d.unitLabel}`).join(', ')})`
-                : `Penjualan (${deductItems.map((d) => `${d.qty} ${d.unitLabel}`).join(', ')})`,
-            });
 
             return {
               ...prod,
               soldCount: (prod.soldCount ?? 0) + deductItems.length,
+              variantStockByBranch: nextVariantStockByBranch,
+              stockByBranch: recomputeTotalStockByBranch(
+                nextVariantStockByBranch,
+                activeBranchIds
+              ),
+            };
+          }
+
+          const nextStockByBranch = { ...prod.stockByBranch };
+
+          // 1. Proses permintaan transfer otomatis antar-cabang (bila ada) sebelum pemotongan penjualan
+          for (const item of deductItems) {
+            const req = item.transferRequest;
+            if (
+              !req ||
+              req.requestedBaseUnits <= 0 ||
+              req.fromBranchId === branchId
+            ) {
+              continue;
+            }
+
+            const sourceBefore = nextStockByBranch[req.fromBranchId] ?? 0;
+            const actualMovedBase = Math.min(
+              sourceBefore,
+              Math.round(req.requestedBaseUnits)
+            );
+            if (actualMovedBase <= 0) continue;
+
+            const sourceAfter = Math.max(0, sourceBefore - actualMovedBase);
+            const destBefore = nextStockByBranch[branchId] ?? 0;
+            const destAfter = destBefore + actualMovedBase;
+
+            nextStockByBranch[req.fromBranchId] = sourceAfter;
+            nextStockByBranch[branchId] = destAfter;
+
+            transferSeq += 1;
+            const transferCode = `TRF-${getTodayIsoDate().replace(/-/g, '')}-${String(
+              transferSeq
+            ).padStart(2, '0')}`;
+
+            const destInfo = getBranchInfo(branchId);
+            const srcInfo = getBranchInfo(req.fromBranchId);
+
+            generatedMovements.push(
+              {
+                id: `mov-trf-out-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                createdAt: timestamp,
+                branchId: req.fromBranchId,
+                productId: prod.id,
+                productName: prod.name,
+                type: 'transfer_keluar',
+                deltaBase: -actualMovedBase,
+                balanceAfterBase: sourceAfter,
+                reference: transferCode,
+                actorName: pinOwnerName,
+                note: `Transfer otomatis POS ke ${destInfo.shortCode} untuk nota ${receiptNo} (${req.requestedQty} ${req.unitLabel})`,
+              },
+              {
+                id: `mov-trf-in-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                createdAt: timestamp,
+                branchId,
+                productId: prod.id,
+                productName: prod.name,
+                type: 'transfer_masuk',
+                deltaBase: actualMovedBase,
+                balanceAfterBase: destAfter,
+                reference: transferCode,
+                actorName: pinOwnerName,
+                note: `Terima otomatis POS dari ${srcInfo.shortCode} untuk nota ${receiptNo} (${req.requestedQty} ${req.unitLabel})`,
+              }
+            );
+
+            generatedTransfers.push({
+              id: `trf-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+              transferCode,
+              transactionId,
+              receiptNumber: receiptNo,
+              createdAt: timestamp,
+              fromBranchId: req.fromBranchId,
+              fromBranchName: srcInfo.name,
+              toBranchId: branchId,
+              toBranchName: destInfo.name,
+              productId: prod.id,
+              productName: prod.name,
+              unitId: item.unitId,
+              unitLabel: req.unitLabel,
+              unitConversion: item.baseUnitsPerQty,
+              qty: req.requestedQty,
+              totalBaseUnits: actualMovedBase,
+              status: 'BERHASIL',
+              requestedBy: pinOwnerName,
+              loggedInSenderName: payload.loggedInCashierName ?? pinOwnerName,
+              note: `Permintaan otomatis POS saat checkout nota ${receiptNo}`,
+            });
+          }
+
+          // 2. Potong stok penjualan di cabang aktif setelah penambahan transfer_masuk
+          const totalDeduct = deductItems.reduce(
+            (sum, item) => sum + Math.round(item.qty * item.baseUnitsPerQty),
+            0
+          );
+          if (totalDeduct <= 0) {
+            return {
+              ...prod,
               stockByBranch: nextStockByBranch,
             };
-          })
-        );
+          }
 
+          const currentStockAfterTransfer = nextStockByBranch[branchId] ?? 0;
+          const nextStock = Math.max(
+            0,
+            currentStockAfterTransfer - totalDeduct
+          );
+
+          if (isOffline && totalDeduct > currentStockAfterTransfer) {
+            newFlags.push({
+              id: `rev-stk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+              createdAt: timestamp,
+              branchId,
+              category: 'offline_stock_shortage',
+              title: `Transaksi Offline Melebihi Stok (${prod.name})`,
+              detail: `Nota ${receiptNo} menjual ${totalDeduct.toLocaleString('id-ID')} satuan dasar saat stok cabang ${currentStockAfterTransfer.toLocaleString('id-ID')}.`,
+              actorName: pinOwnerName,
+              reference: receiptNo,
+              resolved: false,
+            });
+          }
+
+          nextStockByBranch[branchId] = nextStock;
+
+          generatedMovements.push({
+            id: `mov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            createdAt: timestamp,
+            branchId,
+            productId: prod.id,
+            productName: prod.name,
+            type: 'penjualan',
+            deltaBase: -totalDeduct,
+            balanceAfterBase: nextStock,
+            reference: receiptNo,
+            actorName: pinOwnerName,
+            note: editingTransaction
+              ? `Tambahan Revisi Nota (${deductItems.map((d) => `${d.qty} ${d.unitLabel}`).join(', ')})`
+              : `Penjualan (${deductItems.map((d) => `${d.qty} ${d.unitLabel}`).join(', ')})`,
+          });
+
+          return {
+            ...prod,
+            soldCount: (prod.soldCount ?? 0) + deductItems.length,
+            stockByBranch: nextStockByBranch,
+          };
+        });
+
+        setProducts(nextProducts);
         appendStockMovements(generatedMovements);
         appendStockTransfers(generatedTransfers);
       }
@@ -464,6 +645,8 @@ export function SalesProvider({ children }: { children: ReactNode }) {
     [
       transactions.length,
       stockTransfers.length,
+      products,
+      activeBranches,
       setProducts,
       appendStockMovements,
       appendStockTransfers,
@@ -492,43 +675,104 @@ export function SalesProvider({ children }: { children: ReactNode }) {
 
       // Stok layak jual kembali SELALU dikembalikan ke cabang aktif (cabang penerima), bukan cabang asal
       if (payload.isResellable) {
-        setProducts((prevProducts) =>
-          prevProducts.map((prod) => {
-            const restoreBase = returnedItems
-              .filter((item) => item.productId === prod.id && !item.isCustom)
-              .reduce(
-                (sum, item) =>
-                  sum + Math.round(item.qty * item.baseUnitsPerQty),
-                0
-              );
-            if (restoreBase <= 0) return prod;
+        const activeBranchIds = activeBranches.map((b) => b.id);
+        const nextProducts = products.map((prod) => {
+          const matchingReturned = returnedItems.filter(
+            (item) => item.productId === prod.id && !item.isCustom
+          );
+          if (matchingReturned.length === 0) return prod;
 
-            const nextStock =
-              (prod.stockByBranch[targetTrx.branchId] ?? 0) + restoreBase;
-            restoreMovements.push({
-              id: `mov-ret-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              createdAt: timestamp,
-              branchId: targetTrx.branchId,
-              productId: prod.id,
-              productName: prod.name,
-              type: 'retur',
-              deltaBase: restoreBase,
-              balanceAfterBase: nextStock,
-              reference: targetTrx.receiptNumber,
-              actorName: payload.cashierName,
-              note: `Retur layak jual: ${payload.reason}`,
-            });
+          if (
+            prod.hasVariants &&
+            matchingReturned.some((item) => Boolean(item.variantName))
+          ) {
+            const nextVariantStockByBranch = buildNormalizedVariantStockMap(
+              prod,
+              activeBranchIds
+            );
+            const restoreByVariant = new Map<string, number>();
+            for (const item of matchingReturned) {
+              const vName = item.variantName?.trim() || '';
+              const base = Math.round(item.qty * item.baseUnitsPerQty);
+              if (base > 0) {
+                restoreByVariant.set(
+                  vName,
+                  (restoreByVariant.get(vName) ?? 0) + base
+                );
+              }
+            }
+
+            for (const [vName, restoreBase] of restoreByVariant.entries()) {
+              const targetKey =
+                vName || Object.keys(nextVariantStockByBranch)[0] || '';
+              if (!targetKey || restoreBase <= 0) continue;
+
+              const vBranchMap = {
+                ...(nextVariantStockByBranch[targetKey] ?? {}),
+              };
+              const nextStock =
+                (vBranchMap[targetTrx.branchId] ?? 0) + restoreBase;
+              vBranchMap[targetTrx.branchId] = nextStock;
+              nextVariantStockByBranch[targetKey] = vBranchMap;
+
+              restoreMovements.push({
+                id: `mov-ret-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                createdAt: timestamp,
+                branchId: targetTrx.branchId,
+                productId: prod.id,
+                productName: vName ? `${prod.name} - ${vName}` : prod.name,
+                variantName: vName || undefined,
+                type: 'retur',
+                deltaBase: restoreBase,
+                balanceAfterBase: nextStock,
+                reference: targetTrx.receiptNumber,
+                actorName: payload.cashierName,
+                note: `Retur layak jual: ${payload.reason}`,
+              });
+            }
 
             return {
               ...prod,
-              stockByBranch: {
-                ...prod.stockByBranch,
-                [targetTrx.branchId]: nextStock,
-              },
+              variantStockByBranch: nextVariantStockByBranch,
+              stockByBranch: recomputeTotalStockByBranch(
+                nextVariantStockByBranch,
+                activeBranchIds
+              ),
             };
-          })
-        );
+          }
 
+          const restoreBase = matchingReturned.reduce(
+            (sum, item) => sum + Math.round(item.qty * item.baseUnitsPerQty),
+            0
+          );
+          if (restoreBase <= 0) return prod;
+
+          const nextStock =
+            (prod.stockByBranch[targetTrx.branchId] ?? 0) + restoreBase;
+          restoreMovements.push({
+            id: `mov-ret-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            createdAt: timestamp,
+            branchId: targetTrx.branchId,
+            productId: prod.id,
+            productName: prod.name,
+            type: 'retur',
+            deltaBase: restoreBase,
+            balanceAfterBase: nextStock,
+            reference: targetTrx.receiptNumber,
+            actorName: payload.cashierName,
+            note: `Retur layak jual: ${payload.reason}`,
+          });
+
+          return {
+            ...prod,
+            stockByBranch: {
+              ...prod.stockByBranch,
+              [targetTrx.branchId]: nextStock,
+            },
+          };
+        });
+
+        setProducts(nextProducts);
         appendStockMovements(restoreMovements);
       }
 
@@ -551,12 +795,15 @@ export function SalesProvider({ children }: { children: ReactNode }) {
         Boolean(item.returnedQty)
       );
 
-      const returnedProductIds = returnedItems
-        .map((i) => i.productId)
-        .filter((id): id is string => id !== null);
+      const returnedTargets = returnedItems
+        .filter((i) => i.productId !== null)
+        .map((i) => ({
+          productId: i.productId as string,
+          variantName: i.variantName,
+        }));
       markTransfersRefundedByTransaction(
         targetTrx.id,
-        allReturned ? undefined : returnedProductIds
+        allReturned ? undefined : returnedTargets
       );
 
       const proportionalDiscountReturned = allReturned
@@ -619,6 +866,8 @@ export function SalesProvider({ children }: { children: ReactNode }) {
     },
     [
       transactions,
+      products,
+      activeBranches,
       setProducts,
       appendStockMovements,
       markTransfersRefundedByTransaction,

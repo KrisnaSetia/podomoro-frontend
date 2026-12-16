@@ -1,4 +1,5 @@
-import { Building2, Layers, Tags } from 'lucide-react';
+import { useState } from 'react';
+import { Building2, ChevronDown, Layers, Tags } from 'lucide-react';
 import { useSettings } from '@/src/context/SettingsContext';
 import { sortUnitsByConversionAsc } from '@/src/domain/unitConversion';
 import type { Product } from '@/src/types/pos';
@@ -7,7 +8,11 @@ import {
   formatMultiUnitStock,
   formatRupiah,
   formatStockBaseWithUnits,
+  getEffectiveBaseCostForVariant,
   getTotalStockAllBranches,
+  getTotalStockAllBranchesForVariant,
+  getUniqueVariantNames,
+  getVariantStockAtBranch,
 } from '@/src/utils/posHelpers';
 
 interface ProductDetailPanelContentProps {
@@ -18,6 +23,8 @@ export function ProductDetailPanelContent({
   product,
 }: ProductDetailPanelContentProps) {
   const { activeBranches } = useSettings();
+  const [openVariantName, setOpenVariantName] = useState<string | null>(null);
+  const uniqueVariantNames = getUniqueVariantNames(product);
   const stockGridCols =
     activeBranches.length <= 1
       ? 'grid-cols-1'
@@ -118,32 +125,48 @@ export function ProductDetailPanelContent({
                     <th className="py-2 px-3">Varian</th>
                     <th className="py-2 px-3">Satuan</th>
                     <th className="py-2 px-3">Barcode</th>
+                    <th className="py-2 px-3 text-right">HPP</th>
                     <th className="py-2 px-3 text-right">Harga Jual</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#ECEFE9] bg-[#FCFBF8]">
-                  {product.variants.map((v) => (
-                    <tr key={v.id}>
-                      <td className="py-2.5 px-3 font-bold text-[#1C342C]">
-                        {v.variantName}
-                      </td>
-                      <td className="py-2.5 px-3 text-[#435B4D] font-semibold">
-                        {v.unitLabel}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        {v.barcode ? (
-                          <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-[#EFEFE8] text-[#1C342C]">
-                            {v.barcode}
-                          </span>
-                        ) : (
-                          <span className="text-[#6F866C]">-</span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-extrabold text-[#1C342C] tabular-nums">
-                        {v.price > 0 ? formatRupiah(v.price) : '-'}
-                      </td>
-                    </tr>
-                  ))}
+                  {product.variants.map((v) => {
+                    const unitConv =
+                      product.units.find((u) => u.id === v.unitId)?.conversion ??
+                      1;
+                    const variantBaseCost = getEffectiveBaseCostForVariant(
+                      product,
+                      v.variantName
+                    );
+                    const variantUnitCost = variantBaseCost * unitConv;
+                    return (
+                      <tr key={v.id}>
+                        <td className="py-2.5 px-3 font-bold text-[#1C342C]">
+                          {v.variantName}
+                        </td>
+                        <td className="py-2.5 px-3 text-[#435B4D] font-semibold">
+                          {v.unitLabel}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          {v.barcode ? (
+                            <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-[#EFEFE8] text-[#1C342C]">
+                              {v.barcode}
+                            </span>
+                          ) : (
+                            <span className="text-[#6F866C]">-</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-bold text-amber-900 tabular-nums">
+                          {variantUnitCost > 0
+                            ? formatCostRupiah(variantUnitCost)
+                            : '-'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-extrabold text-[#1C342C] tabular-nums">
+                          {v.price > 0 ? formatRupiah(v.price) : '-'}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -200,6 +223,101 @@ export function ProductDetailPanelContent({
           })}
         </div>
       </div>
+
+      {/* Stok Varian (jika barang punya varian) */}
+      {uniqueVariantNames.length > 0 && (
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#435B4D] inline-flex items-center gap-1.5">
+              <Tags className="w-4 h-4 text-[#506F57]" />
+              <span>Stok Varian</span>
+            </h3>
+            <span className="text-[11px] text-[#6F866C]">
+              Klik varian untuk rincian per cabang
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            {uniqueVariantNames.map((vName) => {
+              const isOpen = openVariantName === vName;
+              const vTotal = getTotalStockAllBranchesForVariant(product, vName);
+              return (
+                <div
+                  key={vName}
+                  className="rounded-xl border border-[#DFE5DC] bg-[#FCFBF8] overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenVariantName((prev) =>
+                        prev === vName ? null : vName
+                      )
+                    }
+                    aria-expanded={isOpen}
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#EAF3E7]/50 transition-colors cursor-pointer"
+                  >
+                    <span className="text-xs font-extrabold text-[#1C342C] truncate">
+                      {vName}
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs font-bold text-[#506F57] tabular-nums">
+                        Total: {formatStockBaseWithUnits(vTotal, product)}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-[#506F57] transition-transform duration-150 ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </div>
+                  </button>
+
+                  {isOpen && (
+                    <div className="p-3 pt-2 border-t border-[#ECEFE9] bg-[#F6F5F0]/40">
+                      <div className={`grid ${stockGridCols} gap-2.5`}>
+                        {activeBranches.map((branch) => {
+                          const baseQty = getVariantStockAtBranch(
+                            product,
+                            vName,
+                            branch.id
+                          );
+                          const isLow = baseQty <= product.minStockBase;
+                          return (
+                            <div
+                              key={`${vName}-${branch.id}`}
+                              className={`rounded-xl border p-3 ${
+                                isLow
+                                  ? 'bg-amber-50/70 border-amber-200'
+                                  : 'bg-[#F6F5F0] border-[#DFE5DC]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span className="text-xs font-bold text-[#435B4D]">
+                                  {branch.shortCode}
+                                </span>
+                                {isLow && (
+                                  <span className="px-1.5 py-0.5 rounded-full bg-amber-200 text-amber-950 text-[10px] font-bold">
+                                    Menipis
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-[#6F866C] mt-0.5 truncate">
+                                {branch.name}
+                              </p>
+                              <p className="text-xs font-extrabold text-[#1C342C] mt-1.5 tabular-nums">
+                                {formatStockBaseWithUnits(baseQty, product)}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
