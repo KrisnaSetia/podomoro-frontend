@@ -1,16 +1,16 @@
 import { memo, useMemo } from 'react';
-import { Eye, EyeOff, Pencil, ShieldCheck, Trash2 } from 'lucide-react';
+import { Crown, Eye, EyeOff, Pencil, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   DataTable,
   type DataTableColumn,
 } from '@/src/components/DataTable';
 import { useSettings } from '@/src/context/SettingsContext';
+import { getRoleLabel } from '@/src/domain/rbac';
 import type { UserAccount } from '@/src/types/auth';
 
 interface UsersTableProps {
   users: UserAccount[];
   currentUserId?: string;
-  activeAdminCount: number;
   revealedPinIds: Record<string, boolean>;
   selectedUserId?: string | null;
   onToggleRevealPin: (userId: string) => void;
@@ -22,7 +22,6 @@ interface UsersTableProps {
 export const UsersTable = memo(function UsersTable({
   users,
   currentUserId,
-  activeAdminCount,
   revealedPinIds,
   selectedUserId,
   onToggleRevealPin,
@@ -54,15 +53,20 @@ export const UsersTable = memo(function UsersTable({
         renderCell: (u) => (
           <span
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold ${
-              u.role === 'admin'
+              u.role === 'owner'
                 ? 'bg-[#1C342C] text-[#FCFBF8]'
-                : 'bg-[#EAF3E7] text-[#1C342C] border border-[#A9CD9E]'
+                : u.role === 'admin'
+                  ? 'bg-[#506F57] text-[#FCFBF8]'
+                  : 'bg-[#EAF3E7] text-[#1C342C] border border-[#A9CD9E]'
             }`}
           >
-            {u.role === 'admin' && (
-              <ShieldCheck className="w-3.5 h-3.5 text-[#A9CD9E]" />
+            {u.role === 'owner' && (
+              <Crown className="w-3.5 h-3.5 text-[#A9CD9E]" />
             )}
-            <span>{u.role === 'admin' ? 'Admin' : 'Kasir'}</span>
+            {u.role === 'admin' && (
+              <ShieldCheck className="w-3.5 h-3.5 text-[#EAF3E7]" />
+            )}
+            <span>{getRoleLabel(u.role)}</span>
           </span>
         ),
       },
@@ -71,7 +75,11 @@ export const UsersTable = memo(function UsersTable({
         header: 'Cabang',
         cellClassName: 'text-xs font-semibold text-[#435B4D] whitespace-nowrap',
         renderCell: (u) =>
-          u.branchId ? getBranchInfo(u.branchId).name : 'Pusat / Semua Cabang',
+          u.branchId
+            ? getBranchInfo(u.branchId).name
+            : u.role === 'owner'
+              ? 'Semua Cabang (Owner)'
+              : 'Lintas Cabang',
       },
       {
         id: 'pin',
@@ -122,10 +130,9 @@ export const UsersTable = memo(function UsersTable({
         align: 'right',
         cellClassName: 'text-right whitespace-nowrap',
         renderCell: (u) => {
-          const isLastActiveAdmin =
-            u.role === 'admin' && u.isActive && activeAdminCount <= 1;
+          const isOwner = u.role === 'owner';
           const isSelf = u.id === currentUserId;
-          const cannotDelete = isLastActiveAdmin || isSelf;
+          const cannotDelete = isOwner || isSelf;
 
           return (
             <div className="inline-flex items-center justify-end gap-1.5">
@@ -142,26 +149,26 @@ export const UsersTable = memo(function UsersTable({
 
               <button
                 type="button"
-                disabled={isLastActiveAdmin}
+                disabled={isOwner}
                 onClick={() => onToggleUser(u.id)}
                 title={
-                  isLastActiveAdmin
-                    ? 'Admin aktif terakhir tidak dapat dinonaktifkan'
+                  isOwner
+                    ? 'Akun Owner tidak dapat dinonaktifkan'
                     : undefined
                 }
                 className={`min-h-[36px] px-2.5 rounded-lg border text-xs font-bold transition-colors ${
-                  isLastActiveAdmin
+                  isOwner
                     ? 'bg-[#ECEEE9] border-[#D6DDD7] text-[#6F866C] cursor-not-allowed'
                     : u.isActive
-                    ? 'bg-[#FCFBF8] border-amber-200 text-amber-800 hover:bg-amber-50 cursor-pointer'
-                    : 'bg-[#EAF3E7] border-[#A9CD9E] text-[#1C342C] hover:bg-[#DCECD7] cursor-pointer'
+                      ? 'bg-[#FCFBF8] border-amber-200 text-amber-800 hover:bg-amber-50 cursor-pointer'
+                      : 'bg-[#EAF3E7] border-[#A9CD9E] text-[#1C342C] hover:bg-[#DCECD7] cursor-pointer'
                 }`}
               >
-                {isLastActiveAdmin
-                  ? 'Admin Terakhir'
+                {isOwner
+                  ? 'Owner'
                   : u.isActive
-                  ? 'Nonaktifkan'
-                  : 'Aktifkan'}
+                    ? 'Nonaktifkan'
+                    : 'Aktifkan'}
               </button>
 
               <button
@@ -169,11 +176,11 @@ export const UsersTable = memo(function UsersTable({
                 disabled={cannotDelete}
                 onClick={() => onDeleteUser(u)}
                 title={
-                  isSelf
-                    ? 'Tidak dapat menghapus akun yang sedang login'
-                    : isLastActiveAdmin
-                    ? 'Admin aktif terakhir tidak dapat dihapus'
-                    : 'Hapus akun pengguna'
+                  isOwner
+                    ? 'Akun Owner tidak dapat dihapus'
+                    : isSelf
+                      ? 'Tidak dapat menghapus akun yang sedang login'
+                      : 'Hapus akun pengguna'
                 }
                 aria-label={`Hapus ${u.fullName}`}
                 className="w-9 h-9 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
@@ -186,7 +193,6 @@ export const UsersTable = memo(function UsersTable({
       },
     ],
     [
-      activeAdminCount,
       currentUserId,
       getBranchInfo,
       revealedPinIds,

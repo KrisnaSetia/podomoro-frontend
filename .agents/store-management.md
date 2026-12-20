@@ -1,6 +1,6 @@
 # Modul Pengelolaan & Laporan (Store Management)
 
-Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Pengelolaan & Laporan** pada platform POS & Manajemen Toko **PurnaKas** (dengan nama & logo toko dinamis dari `storeProfile` per `storeId`). Modul ini khusus untuk **Admin Pusat** (`role: 'admin'`) melalui rute `/admin/*` dan **wajib Online** (dilindungi `RequireRole(['admin'])` + `RequireOnline` di `src/routes/RouteGuards.tsx`, otomatis kembali ke `/` jika koneksi berubah menjadi Offline).
+Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Pengelolaan & Laporan** pada platform POS & Manajemen Toko **PurnaKas** (dengan nama & logo toko dinamis dari `storeProfile` per `storeId`). Modul ini dapat diakses oleh **Owner** (`role: 'owner'`, akses penuh termasuk Pengaturan) dan **Admin** (`role: 'admin'`, seluruh modul **KECUALI Pengaturan**) melalui rute `/admin/*` dan **wajib Online** (dilindungi `RequireRole` + `RequireOnline` di `src/routes/RouteGuards.tsx`, otomatis kembali ke `/` jika koneksi berubah menjadi Offline).
 
 ---
 
@@ -39,14 +39,16 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Pengelolaan & L
    - Halaman: `src/pages/store-management/CustomersPage.tsx` *(tanpa Piutang / Tempo / Cicilan)*.
    - Komponen (`src/components/store-management/customers/`): `CustomerDirectoryTable.tsx`, `TopSpenderList.tsx` (progress bar tetap `0%` saat total belanja `Rp 0`).
    - Modal (`src/components/modal/store-management/`): `AddCustomerModal.tsx` (Pop-Up tambah pelanggan dengan Nomor Telepon bersifat opsional/sekunder).
-8. **Pengaturan (`/admin/settings/*`)** — Menu induk dengan 2 sub-menu terindentasi (`/admin/settings` dan `/admin/store-info` otomatis redirect ke `/admin/settings/store`):
+8. **Pengaturan (`/admin/settings/*`, Khusus `owner`)** — Menu induk disembunyikan & diblokir untuk `admin`, dengan 3 sub-menu terindentasi (`/admin/settings` dan `/admin/store-info` otomatis redirect ke `/admin/settings/store`):
    - **Sub-Menu 1: Toko & Pemilik (`/admin/settings/store`)**:
      - Halaman: `src/pages/store-management/StoreInfoPage.tsx` — 2 bagian utama: (1) **Profil Toko & Pemilik** (edit nama toko, upload/ganti/hapus logo JPG/PNG/WEBP maks. 200 KB, nama/email/HP pemilik) dan (2) **Daftar Cabang Toko** (`DataTable` + Pop-Up `BranchFormDrawer.tsx` untuk tambah/edit/hapus cabang dengan batas minimal 1 cabang aktif).
      - Modal (`src/components/modal/store-management/`): `BranchFormDrawer.tsx`.
    - **Sub-Menu 2: Pengguna & Akun (`/admin/settings/users`)**:
-     - Halaman: `src/pages/store-management/SettingsUsersPage.tsx` — fokus khusus pada pengelolaan daftar pengguna (Admin/Kasir: tambah & edit via Pop-Up `AddUserModal.tsx`, aktifkan/nonaktifkan, hapus). *(Kartu Keamanan Akun Saya telah dihapus; pengaturan perangkat printer/scanner tetap berada di dalam POS melalui `PosDeviceSettingsModal.tsx`).*
+     - Halaman: `src/pages/store-management/SettingsUsersPage.tsx` — pengelolaan daftar pengguna (Owner terlindungi; Admin lintas cabang & Kasir cabang dikelola via Pop-Up `AddUserModal.tsx` hanya dengan Username & PIN tanpa email/password).
      - Komponen (`src/components/store-management/settings/`): `UsersTable.tsx`.
      - Modal (`src/components/modal/store-management/`): `AddUserModal.tsx`.
+   - **Sub-Menu 3: Manajemen Perangkat (`/admin/settings/devices`)**:
+     - Halaman: `src/pages/store-management/SettingsDevicesPage.tsx` — pembuatan **Kode Aktivasi Sekali Pakai** (berlaku 10 menit per cabang), pemantauan **Daftar Perangkat Aktif** yang terikat per cabang beserta status sesi & waktu terakhir aktif, serta **Putus Koneksi (Remote Revoke)** secara real-time.
 
 ---
 

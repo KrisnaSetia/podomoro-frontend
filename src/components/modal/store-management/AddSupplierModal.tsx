@@ -162,6 +162,8 @@ export function AddSupplierModal({
             ariaLabel="Pilih nama perusahaan supplier"
             variant="surface"
             size="md"
+            searchable
+            searchPlaceholder="Cari nama perusahaan..."
             options={supplierCompanies.map((comp) => ({
               value: comp.id,
               label: comp.name,

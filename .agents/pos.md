@@ -1,6 +1,6 @@
 # Modul Kasir / POS
 
-Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Kasir / POS** pada platform **PurnaKas** (dengan profil & cabang toko dinamis per `storeId`). Modul ini dapat diakses oleh **Admin** maupun **Kasir** melalui rute `/pos` dan `/pos/history`, serta tetap beroperasi dalam mode **Offline**.
+Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Kasir / POS** pada platform **PurnaKas** (dengan profil & cabang toko dinamis per `storeId`). Modul ini dapat diakses oleh **Owner** (bebas memilih cabang), **Admin**, dan **Kasir** (terkunci pada cabang perangkat yang terikat) melalui rute `/pos` dan `/pos/history`, serta tetap beroperasi dalam mode **Offline**. Setiap cabang hanya memperbolehkan **1 user aktif di menu POS** pada satu waktu (termasuk Owner tidak dapat masuk jika cabang sedang aktif digunakan).
 
 ---
 
@@ -45,7 +45,7 @@ Dokumen acuan struktur file, komponen, dan aturan bisnis Modul **Kasir / POS** p
 2. **Pembayaran Lunas Saja**: Transaksi POS hanya mendukung **Tunai** dan **Transfer / QRIS**. Tidak ada fitur Tempo, DP, Piutang, atau Cicilan. Setiap transaksi baru mendapat ID **UUID v4** (`posService.createTransactionId()`), dan saat mode **Offline** otomatis dimasukkan ke `offlineTransactionQueue` (FIFO).
 3. **Harga Nego / "Seadanya"**: Kasir menginput harga kesepakatan **total** untuk jumlah satuan/berat yang dipilih. Sistem memblokir jika harga nego `<= internalUnitCost × qty` atau jika produk berstatus `costStatus === 'pending'` (*Modal Belum Diatur*).
 4. **Pengaman Diskon (`evaluateCartDiscountGuard`)**:
-   - Role `kasir` dibatasi maksimal **10%** (atau ekuivalen nominalnya); role `admin` bebas.
+   - Role `kasir` dibatasi maksimal **10%** (atau ekuivalen nominalnya); role `owner` & `admin` bebas.
    - Diskon ditolak jika ada item berstatus `pending` HPP atau jika total akhir jatuh di bawah total HPP internal item non-custom.
 5. **Produk Curah / Timbangan (`isBulk`)**:
    - Mode **Berat (kg)**: Mendukung pembulatan ke atas per Rp 50 untuk pecahan `1/2 kg` dan `1/4 kg` (`calculateBulkWeightPrice`).

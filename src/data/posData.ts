@@ -674,7 +674,8 @@ export const INITIAL_CUSTOMERS: Customer[] = [
 export const CASHIER_PINS: CashierPinAccount[] = DEMO_ACCOUNTS.map((acc) => ({
   pin: acc.pin,
   name: acc.fullName,
-  roleLabel: acc.role === 'admin' ? 'Admin' : 'Kasir',
+  roleLabel:
+    acc.role === 'owner' ? 'Owner' : acc.role === 'admin' ? 'Admin' : 'Kasir',
   branchId: acc.branchId,
 }));
 

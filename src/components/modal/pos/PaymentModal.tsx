@@ -416,7 +416,12 @@ export function PaymentModal({
                 <CheckCircle2 className="w-4 h-4" />
                 <span>
                   Terverifikasi: {matchedPinUser.fullName} (
-                  {matchedPinUser.role === 'admin' ? 'Admin' : 'Kasir'})
+                  {matchedPinUser.role === 'owner'
+                    ? 'Owner'
+                    : matchedPinUser.role === 'admin'
+                      ? 'Admin'
+                      : 'Kasir'}
+                  )
                 </span>
               </p>
             ) : pinInput.length >= 4 ? (

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { SelectDropdown } from '@/src/components/SelectDropdown';
 import { useSettings } from '@/src/context/SettingsContext';
+import { canSwitchPosBranch } from '@/src/domain/rbac';
 import type { BranchId, UserAccount } from '@/src/types/auth';
 
 interface PosTopBarProps {
@@ -39,9 +40,12 @@ export function PosTopBar({
   onOpenDeviceSettings,
   onLogout,
 }: PosTopBarProps) {
-  const { branchSettings, storeProfile, activeBranches } = useSettings();
+  const { branchSettings, storeProfile, activeBranches, getBranchInfo } =
+    useSettings();
   const deviceCfg = branchSettings[activeBranchId];
   const printerOk = deviceCfg?.printerConnected ?? true;
+  const canSwitchBranch = canSwitchPosBranch(user.role);
+  const activeBranchInfo = getBranchInfo(activeBranchId);
 
   return (
     <header className="w-full min-h-[56px] sm:min-h-[64px] bg-[#F6F5F0] px-3 sm:px-4 py-2 sm:py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 shrink-0">
@@ -88,22 +92,32 @@ export function PosTopBar({
           </div>
         )}
 
-        {/* Branch Picker Pill */}
-        <SelectDropdown<BranchId>
-          value={activeBranchId}
-          onChange={onChangeBranch}
-          ariaLabel="Pilih cabang operasional kasir"
-          title="Ganti cabang operasional POS"
-          variant="soft"
-          size="md"
-          leadingIcon={<Building2 className="w-3.5 h-3.5" aria-hidden="true" />}
-          options={activeBranches.map((branch) => ({
-            value: branch.id,
-            label: branch.name,
-            description: branch.address,
-          }))}
-          className="min-w-0 flex-1 sm:flex-initial sm:w-[225px]"
-        />
+        {/* Branch Picker Pill (Owner bebas pindah cabang; Admin & Kasir terkunci ke cabang perangkat) */}
+        {canSwitchBranch ? (
+          <SelectDropdown<BranchId>
+            value={activeBranchId}
+            onChange={onChangeBranch}
+            ariaLabel="Pilih cabang operasional kasir"
+            title="Ganti cabang operasional POS"
+            variant="soft"
+            size="md"
+            leadingIcon={<Building2 className="w-3.5 h-3.5" aria-hidden="true" />}
+            options={activeBranches.map((branch) => ({
+              value: branch.id,
+              label: branch.name,
+              description: branch.address,
+            }))}
+            className="min-w-0 flex-1 sm:flex-initial sm:w-[225px]"
+          />
+        ) : (
+          <div
+            title={`Cabang POS terkunci pada perangkat ini: ${activeBranchInfo.name}`}
+            className="h-9 sm:h-10 px-3 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-xs font-semibold inline-flex items-center gap-1.5 min-w-0 max-w-[225px]"
+          >
+            <Building2 className="w-3.5 h-3.5 text-[#506F57] shrink-0" aria-hidden="true" />
+            <span className="truncate">{activeBranchInfo.name}</span>
+          </div>
+        )}
       </div>
 
       {/* Right Operational Controls */}

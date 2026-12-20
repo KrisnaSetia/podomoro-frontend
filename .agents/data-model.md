@@ -8,19 +8,22 @@ Dokumen acuan arsitektur data, routing, service layer, pure domain logic, autent
 
 - **Routing (`src/routes/`)**:
   - `src/routes/AppRouter.tsx` — Menggunakan `BrowserRouter` (`react-router-dom`) untuk seluruh navigasi berbasis URL:
-    - `/login` → `LoginPage` (`RequireGuest`, mendukung login dengan Username atau Email)
-    - `/register` → `RegisterStorePage` (`RequireGuest`, wizard 3 langkah onboarding toko baru: Akun & OTP 6 digit → Detail Pemilik & Toko + Logo → Daftar Cabang)
-    - `/forgot-password` → `ForgotPasswordPage` (`RequireGuest`, reset password 2 tahap dengan simulasi kode verifikasi 6 digit)
+    - `/welcome` → `WelcomePage` (`RequireUnboundOrAuthFlow`, halaman awal dengan Logo, Judul, Tagline PurnaKas + 2 tombol utama: **Register Toko** & **Login**)
+    - `/register` → `RegisterStorePage` (`RequireUnboundOrAuthFlow`, wizard 3 langkah onboarding toko baru dengan **Supabase Auth**: Akun Owner Email/Password atau Google OAuth + QR Code MFA TOTP → Detail Pemilik & Toko + Logo → Daftar Cabang → otomatis mengikat perangkat ke cabang utama & masuk `/admin/dashboard`)
+    - `/login` → `LoginPage` (`RequireUnboundOrAuthFlow`, 2 tab: **Login Owner** via Supabase Auth Email/Password atau Google OAuth + MFA TOTP → pilih cabang [otomatis dilewati jika 1 cabang] → ikat perangkat → `/account-login`; dan **Kode Aktivasi Perangkat** 10 menit sekali pakai → `/account-login`)
+    - `/sso-callback` → `SsoCallbackPage` (callback Google OAuth **Supabase Auth**)
+    - `/forgot-password` → `ForgotPasswordPage` (`RequireUnboundOrAuthFlow`, reset password Owner via **Supabase Recovery Link** email)
+    - `/account-login` → `AccountLoginPage` (`RequireBoundGuest`, login akun operasional pada perangkat yang sudah terikat menggunakan **Username + PIN**, fitur **Isi Cepat** hanya menampilkan `username` & `role` dan hanya mengisi `username`)
     - `/` → `ModuleSelectPage` + `BranchSelectorModal` (`RequireAuth`)
-    - `/pos` & `/pos/history` → `PosPage` (`RequireAuth`, beroperasi penuh saat Online maupun Offline)
-    - `/admin/*` (`/admin/dashboard`, `/admin/transactions`, `/admin/products`, `/admin/stock`, `/admin/transfers`, `/admin/suppliers`, `/admin/customers`, `/admin/settings/store`, `/admin/settings/users`, dengan `/admin/settings` dan `/admin/store-info` otomatis redirect ke `/admin/settings/store`) → `StoreManagementPage` dengan `<Outlet />` (`RequireAuth` + `RequireRole(['admin'])` + `RequireOnline`).
-  - `src/routes/RouteGuards.tsx` — Menyediakan `RequireGuest`, `RequireAuth`, `RequireRole`, dan `RequireOnline` (otomatis redirect ke `/` disertai toast peringatan bila role tidak sesuai atau koneksi menjadi Offline).
+    - `/pos` & `/pos/history` → `PosPage` (`RequireAuth`, beroperasi penuh saat Online maupun Offline, dengan penguncian **1 user aktif per cabang**)
+    - `/admin/*` (`/admin/dashboard`, `/admin/transactions`, `/admin/products`, `/admin/stock`, `/admin/transfers`, `/admin/suppliers`, `/admin/customers` untuk `owner` & `admin`; serta `/admin/settings/store`, `/admin/settings/users`, `/admin/settings/devices` khusus `owner`, dengan `/admin/settings` dan `/admin/store-info` otomatis redirect ke `/admin/settings/store`) → `StoreManagementPage` dengan `<Outlet />` (`RequireAuth` + `RequireRole` + `RequireOnline`).
+  - `src/routes/RouteGuards.tsx` — Menyediakan `RequireUnboundOrAuthFlow`, `RequireBoundGuest`, `RequireAuth`, `RequireRole`, dan `RequireOnline`.
 - **State Management per Domain & Isolasi Multi-Store (`src/context/`)**:
   - Setiap toko diidentifikasi oleh `storeId: string` pada `StoreProfile` dan `UserAccount`.
   - **Toko Demo (`storeId: 'demo-podomoro'`)** memuat profil `PODOMORO TK`, 3 cabang bawaan (`C1`, `C2`, `C3`), akun demo (`ahmad`, `budi`, `siti`, `joko`), serta seluruh seed data operasional. Mendaftarkan toko baru melalui `/register` berjalan **1 registrasi untuk 1 toko unik** (`isStoreNameRegistered`) dan membuat `storeId` baru yang terisolasi serta tersimpan persisten di `localStorage` (`src/utils/workspaceStorage.ts`) tanpa pernah menimpa workspace `demo-podomoro` maupun toko terdaftar lainnya.
   - `UiFeedbackContext.tsx` (`useUiFeedback`) — `toasts`, `showToast`, `dismissToast`, `confirmDialog`, `openConfirmDialog`, `closeConfirmDialog`.
-  - `SessionContext.tsx` (`useSession`) — `currentUser`, `activePosBranchId`, `isOnline` yang tersimpan persisten di `localStorage` (`purnakas_session_v1`); saat aplikasi di-refresh atau dibuka kembali, sesi langsung auto-login ke workspace `user.storeId` tanpa perlu mendaftar ulang.
-  - `SettingsContext.tsx` (`useSettings`) — menyimpan map workspace pengaturan per `storeId` (`activeStoreId`, `switchActiveStore`, `storeProfile`, `branches`/`activeBranches`, `getBranchInfo`, `registerNewStore`), `allUsers` lintas toko untuk autentikasi `/login`/`/register`/`/forgot-password`, `users` terfilter khusus `activeStoreId`, serta `branchSettings` perangkat POS.
+  - `SessionContext.tsx` (`useSession`) — `deviceBinding`, `currentUser`, `activePosBranchId`, `isOnline`, serta **POS Branch Lock** (`posLocks`, 1 user aktif per cabang disinkronkan real-time via `localStorage` + `BroadcastChannel`, auto-release saat keluar/tutup tab/Remote Revoke).
+  - `SettingsContext.tsx` (`useSettings`) — menyimpan map workspace pengaturan per `storeId`, `allUsers` lintas toko, `users` per toko, `devices`/`allDevices` (`BoundDevice`), `activationCodes` (kode aktivasi 10 menit sekali pakai + `redeemActivationCode` + `revokeBoundDevice`), serta `branchSettings` perangkat POS.
   - `PartnerContext.tsx` (`usePartners`) — map per `storeId` untuk `suppliers`, `supplierCompanies`, `customers`.
   - `CatalogContext.tsx` (`useCatalog`) — map per `storeId` untuk `products`, `categories`, CRUD produk/kategori/harga.
   - `InventoryContext.tsx` (`useInventory`) — map per `storeId` untuk `stockMovements`, `stockTransfers` (`BERHASIL` | `REFUND`), penerimaan barang + MAC, opname/saldo awal.
@@ -50,22 +53,24 @@ Dokumen acuan arsitektur data, routing, service layer, pure domain logic, autent
 
 ### Akun Demo Awal (`DEMO_ACCOUNTS`)
 
-| Username | Password | Role | Cabang | PIN Kasir | Keterangan |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `ahmad` | `123456` | `admin` | `null` (Semua) | `123456` | Akses POS & Pengelolaan/Laporan |
-| `budi` | `123456` | `kasir` | `C1` (Bantargebang) | `1234` | Akses POS |
-| `siti` | `123456` | `kasir` | `C2` (Cikarang) | `2222` | Akses POS |
-| `joko` | `123456` | `kasir` | `C3` (Bekasi) | `3333` | Akses POS |
+| Username | Role | Cabang | PIN Kasir | Keterangan |
+| :--- | :--- | :--- | :--- | :--- |
+| `ahmad` | `owner` | `null` (Semua) | `123456` | Owner (`ahmad@podomorotk.id`), All-in Manajemen + Pengaturan + POS bebas cabang |
+| `dewi` | `admin` | `null` (Lintas Cabang) | `1111` | Admin (tanpa email/password), Manajemen (exclude Pengaturan) + POS terkunci cabang perangkat |
+| `budi` | `kasir` | `C1` (Bantargebang) | `1234` | Kasir Cabang 1 (tanpa email/password), hanya POS cabang `C1` |
+| `siti` | `kasir` | `C2` (Cikarang) | `2222` | Kasir Cabang 2 (tanpa email/password), hanya POS cabang `C2` |
+| `joko` | `kasir` | `C3` (Bekasi) | `3333` | Kasir Cabang 3 (tanpa email/password), hanya POS cabang `C3` |
 
 ---
 
-## 3. Alur Auth, Home & Komponen Global
+## 3. Alur Auth, Device Binding, Home & Komponen Global
 
 - **Shell Aplikasi (`src/App.tsx` + `src/routes/AppRouter.tsx`)**:
-  - Jika belum login, `RequireAuth` mengarahkan ke `/login` (`LoginPage.tsx`).
-  - Setelah login, pengguna masuk ke `/` (`TopBar.tsx` + `ModuleSelectPage.tsx`).
-  - Memilih **Kasir / POS** membuka `BranchSelectorModal.tsx` untuk menentukan cabang operasional awal sebelum navigasi ke `/pos`.
-  - Memilih **Pengelolaan & Laporan** mengarah ke `/admin/dashboard` (dilindungi `RequireRole(['admin'])` dan `RequireOnline`).
+  - Perangkat yang belum terikat diarahkan ke `/welcome` (`WelcomePage.tsx`) untuk **Register Toko** (`/register`) atau **Login** (`/login` — via Owner Supabase Auth + MFA / Google OAuth atau **Kode Aktivasi Perangkat** 10 menit).
+  - Perangkat yang sudah terikat diarahkan ke `/account-login` (`AccountLoginPage.tsx`) untuk login **Username + PIN** tanpa mengulang login Owner.
+  - Setelah login akun, pengguna masuk ke `/` (`TopBar.tsx` + `ModuleSelectPage.tsx`).
+  - Memilih **Kasir / POS**: Owner membuka `BranchSelectorModal.tsx` (cabang yang sedang memiliki user aktif POS terkunci), sedangkan Admin & Kasir langsung masuk ke `/pos` sesuai cabang perangkat (jika tidak ada user aktif lain di cabang tersebut).
+  - Memilih **Pengelolaan & Laporan** mengarah ke `/admin/dashboard` (dilindungi `RequireRole(['owner', 'admin'])` dan `RequireOnline`; menu `/admin/settings/*` khusus `owner`).
 - **Komponen Lintas Modul (`src/components/`)**:
   - `ToastNotificationItem.tsx` & `ToastContainer.tsx` — Stack toast kanan-atas (`success`/`info`/`warning`), modal pop-up `error`, dan host `ConfirmDialogModal.tsx`.
   - `DataTable.tsx` & `DetailSlidePanel.tsx` — Tabel generik 2 mode (`table-only` dan `with-detail`) + panel detail slide-in.

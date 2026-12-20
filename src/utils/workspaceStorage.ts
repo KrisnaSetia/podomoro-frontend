@@ -7,13 +7,52 @@ export const WORKSPACE_STORAGE_KEYS = {
   CATALOG: 'purnakas_catalog_v1',
   INVENTORY: 'purnakas_inventory_v1',
   SALES: 'purnakas_sales_v1',
+  DEVICE_BINDING: 'purnakas_device_binding_v1',
+  DEVICES: 'purnakas_devices_v1',
+  ACTIVATION_CODES: 'purnakas_activation_codes_v1',
+  POS_LOCKS: 'purnakas_pos_locks_v1',
 } as const;
+
+export const SYNC_CHANNEL_NAME = 'purnakas_sync_v1';
+const TAB_ID_SESSION_KEY = 'purnakas_tab_id_v1';
+
+export type WorkspaceSyncTopic =
+  | 'devices'
+  | 'activation_codes'
+  | 'pos_locks'
+  | 'users';
 
 export interface PersistedSessionData {
   userId: string | null;
   storeId: string | null;
   activePosBranchId: string;
   isOnline: boolean;
+}
+
+export function getOrCreateTabId(): string {
+  if (typeof window === 'undefined') return 'tab-ssr';
+  try {
+    const existing = window.sessionStorage.getItem(TAB_ID_SESSION_KEY);
+    if (existing) return existing;
+    const generated = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    window.sessionStorage.setItem(TAB_ID_SESSION_KEY, generated);
+    return generated;
+  } catch {
+    return `tab-${Date.now()}`;
+  }
+}
+
+export function broadcastWorkspaceSync(topic: WorkspaceSyncTopic): void {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
+    return;
+  }
+  try {
+    const channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    channel.postMessage({ topic, ts: Date.now() });
+    channel.close();
+  } catch {
+    // Abaikan bila BroadcastChannel tidak didukung
+  }
 }
 
 export function readLocalJson<T>(key: string): T | null {

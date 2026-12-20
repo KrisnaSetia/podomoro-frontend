@@ -1,5 +1,7 @@
-import { Building2, ChevronRight, MapPin, X } from 'lucide-react';
+import { Building2, ChevronRight, Lock, MapPin, X } from 'lucide-react';
+import { useSession } from '@/src/context/SessionContext';
 import { useSettings } from '@/src/context/SettingsContext';
+import { getRoleLabel } from '@/src/domain/rbac';
 import type { BranchId } from '@/src/types/auth';
 
 interface BranchSelectorModalProps {
@@ -16,6 +18,7 @@ export function BranchSelectorModal({
   onClose,
 }: BranchSelectorModalProps) {
   const { activeBranches } = useSettings();
+  const { getBranchPosLock, isBranchPosLockedByOther } = useSession();
 
   return (
     <div
@@ -38,7 +41,7 @@ export function BranchSelectorModal({
                 Pilih Cabang Operasional Kasir
               </h2>
               <p className="text-xs text-[#526B65]">
-                Stok, riwayat nota, transfer masuk, dan struk akan mengikuti cabang yang dipilih
+                Hanya 1 user aktif per cabang yang diperbolehkan di menu POS
               </p>
             </div>
           </div>
@@ -56,16 +59,21 @@ export function BranchSelectorModal({
           {activeBranches.map((branch) => {
             const isCurrent = currentBranchId === branch.id;
             const isDefault = defaultBranchId === branch.id;
+            const activeLock = getBranchPosLock(branch.id);
+            const isLockedByOther = isBranchPosLockedByOther(branch.id);
 
             return (
               <button
                 key={branch.id}
                 type="button"
+                disabled={isLockedByOther}
                 onClick={() => onSelectBranch(branch.id)}
-                className={`group w-full min-h-[72px] px-3 sm:px-5 py-3 sm:py-4 rounded-2xl border text-left flex items-center justify-between gap-2 sm:gap-4 transition-colors duration-100 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#506F57] ${
-                  isCurrent
-                    ? 'border-[#506F57] bg-[#EAF3E7]'
-                    : 'border-[#DFE5DC] bg-[#F6F5F0] hover:bg-[#EAF3E7] hover:border-[#506F57]'
+                className={`group w-full min-h-[72px] px-3 sm:px-5 py-3 sm:py-4 rounded-2xl border text-left flex items-center justify-between gap-2 sm:gap-4 transition-colors duration-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#506F57] ${
+                  isLockedByOther
+                    ? 'border-[#D6DDD7] bg-[#ECEEE9] opacity-80 cursor-not-allowed'
+                    : isCurrent
+                      ? 'border-[#506F57] bg-[#EAF3E7] cursor-pointer'
+                      : 'border-[#DFE5DC] bg-[#F6F5F0] hover:bg-[#EAF3E7] hover:border-[#506F57] cursor-pointer'
                 }`}
               >
                 <div className="flex items-start gap-3.5 min-w-0">
@@ -77,15 +85,24 @@ export function BranchSelectorModal({
                       <p className="text-base font-bold text-[#1C342C] leading-snug">
                         {branch.name}
                       </p>
-                      {isCurrent && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#1C342C] text-[#FCFBF8] text-[10px] font-bold">
-                          Sedang Aktif
+                      {isLockedByOther && activeLock ? (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold">
+                          Aktif: {activeLock.userName} (
+                          {getRoleLabel(activeLock.userRole)})
                         </span>
-                      )}
-                      {isDefault && !isCurrent && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#FCFBF8] border border-[#A9CD9E] text-[#506F57] text-[10px] font-bold">
-                          Cabang Asal Akun
-                        </span>
+                      ) : (
+                        <>
+                          {isCurrent && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#1C342C] text-[#FCFBF8] text-[10px] font-bold">
+                              Terakhir Dipilih
+                            </span>
+                          )}
+                          {isDefault && !isCurrent && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#FCFBF8] border border-[#A9CD9E] text-[#506F57] text-[10px] font-bold">
+                              Cabang Perangkat
+                            </span>
+                          )}
+                        </>
                       )}
                     </div>
                     <p className="mt-0.5 flex items-start gap-1 text-xs text-[#526B65]">
@@ -97,10 +114,17 @@ export function BranchSelectorModal({
                     </p>
                   </div>
                 </div>
-                <ChevronRight
-                  className="w-5 h-5 text-[#6F866C] group-hover:text-[#1C342C] group-hover:translate-x-0.5 transition-[color,transform] duration-100 shrink-0"
-                  aria-hidden="true"
-                />
+                {isLockedByOther ? (
+                  <Lock
+                    className="w-4 h-4 text-amber-800 shrink-0"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <ChevronRight
+                    className="w-5 h-5 text-[#6F866C] group-hover:text-[#1C342C] group-hover:translate-x-0.5 transition-[color,transform] duration-100 shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
               </button>
             );
           })}

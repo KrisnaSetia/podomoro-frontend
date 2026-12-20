@@ -18,10 +18,6 @@ export function SettingsUsersPage() {
   const [showUserModal, setShowUserModal] = useState(false);
   const [editingUser, setEditingUser] = useState<UserAccount | null>(null);
 
-  const activeAdminCount = users.filter(
-    (u) => u.role === 'admin' && u.isActive
-  ).length;
-
   const handleToggleUser = (userId: string) => {
     const target = users.find((u) => u.id === userId);
     if (!target) return;
@@ -104,7 +100,6 @@ export function SettingsUsersPage() {
       <UsersTable
         users={users}
         currentUserId={currentUser?.id}
-        activeAdminCount={activeAdminCount}
         revealedPinIds={revealedPinIds}
         selectedUserId={editingUser?.id ?? null}
         onToggleRevealPin={(userId) =>

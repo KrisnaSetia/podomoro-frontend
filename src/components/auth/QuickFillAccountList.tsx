@@ -1,4 +1,4 @@
-import { useSettings } from '@/src/context/SettingsContext';
+import { getRoleLabel } from '@/src/domain/rbac';
 import type { UserAccount } from '@/src/types/auth';
 
 interface QuickFillAccountListProps {
@@ -12,42 +12,43 @@ export function QuickFillAccountList({
   selectedUsername,
   onSelectAccount,
 }: QuickFillAccountListProps) {
-  const { getStoreProfileById, getStoreBranchInfo } = useSettings();
+  if (accounts.length === 0) return null;
 
   return (
     <div className="mt-6 pt-5 border-t border-[#E8ECE5]">
       <p className="text-xs font-medium text-[#6F866C] mb-2.5">
-        Isi Cepat Akun Demo &amp; Terdaftar:
+        Isi Cepat Username Akun Cabang:
       </p>
       <div className="grid grid-cols-2 gap-2.5">
         {accounts.map((account) => {
-          const storeName =
-            getStoreProfileById(account.storeId)?.storeName ?? 'Toko';
-          const branch = account.branchId
-            ? getStoreBranchInfo(account.storeId, account.branchId)
-            : null;
-          const locationLabel = branch
-            ? branch.city || branch.name
-            : 'Semua Cabang';
-          const subtitle = `${storeName} • ${locationLabel}`;
-          const isSelected = selectedUsername.trim().toLowerCase() === account.username;
+          const isSelected =
+            selectedUsername.trim().toLowerCase() ===
+            account.username.toLowerCase();
 
           return (
             <button
               key={account.id}
               type="button"
               onClick={() => onSelectAccount(account)}
-              className={`min-h-[52px] px-3 py-2 rounded-xl border text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#506F57] cursor-pointer ${
+              className={`min-h-[48px] px-3 py-2 rounded-xl border text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#506F57] cursor-pointer flex items-center justify-between gap-2 ${
                 isSelected
                   ? 'bg-[#EAF3E7] border-[#506F57]'
                   : 'border-[#DFE5DC] bg-[#F6F5F0] hover:bg-[#EAF3E7] hover:border-[#A9CD9E]'
               }`}
             >
-              <span className="block text-xs font-bold text-[#1C342C] truncate">
-                {account.demoLabel} ({account.username})
+              <span className="text-xs font-bold font-mono text-[#1C342C] truncate">
+                @{account.username}
               </span>
-              <span className="block text-[11px] text-[#526B65] truncate">
-                {subtitle}
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                  account.role === 'owner'
+                    ? 'bg-[#1C342C] text-[#FCFBF8]'
+                    : account.role === 'admin'
+                      ? 'bg-[#506F57] text-[#FCFBF8]'
+                      : 'bg-[#FCFBF8] text-[#1C342C] border border-[#A9CD9E]'
+                }`}
+              >
+                {getRoleLabel(account.role)}
               </span>
             </button>
           );

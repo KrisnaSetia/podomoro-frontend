@@ -9,6 +9,8 @@ interface ModuleCardProps {
   accent: 'sage' | 'forest';
   disabled?: boolean;
   disabledLabel?: string;
+  statusBadge?: string;
+  statusTone?: 'neutral' | 'warning';
   onSelect: () => void;
 }
 
@@ -20,6 +22,8 @@ export function ModuleCard({
   accent,
   disabled = false,
   disabledLabel = 'Butuh koneksi internet',
+  statusBadge,
+  statusTone = 'neutral',
   onSelect,
 }: ModuleCardProps) {
   const isSage = accent === 'sage';
@@ -60,6 +64,17 @@ export function ModuleCard({
         >
           {description}
         </p>
+        {statusBadge && (
+          <span
+            className={`mt-2.5 inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+              statusTone === 'warning'
+                ? 'bg-amber-50 border-amber-300 text-amber-900'
+                : 'bg-[#EAF3E7] border-[#A9CD9E] text-[#1C342C]'
+            }`}
+          >
+            {statusBadge}
+          </span>
+        )}
       </div>
 
       {disabled ? (

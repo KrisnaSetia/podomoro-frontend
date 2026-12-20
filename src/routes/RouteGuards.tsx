@@ -2,11 +2,28 @@ import { useEffect, useRef } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useSession } from '@/src/context/SessionContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
+import { getRoleLabel } from '@/src/domain/rbac';
 import type { UserRole } from '@/src/types/auth';
 
-export function RequireGuest() {
-  const { isAuthenticated } = useSession();
+export function RequireUnboundOrAuthFlow() {
+  const { isAuthenticated, isDeviceBound } = useSession();
 
+  if (isAuthenticated) {
+    return <Navigate to="/" replace />;
+  }
+  if (isDeviceBound) {
+    return <Navigate to="/account-login" replace />;
+  }
+
+  return <Outlet />;
+}
+
+export function RequireBoundGuest() {
+  const { isAuthenticated, isDeviceBound } = useSession();
+
+  if (!isDeviceBound) {
+    return <Navigate to="/welcome" replace />;
+  }
   if (isAuthenticated) {
     return <Navigate to="/" replace />;
   }
@@ -15,11 +32,16 @@ export function RequireGuest() {
 }
 
 export function RequireAuth() {
-  const { isAuthenticated } = useSession();
+  const { isAuthenticated, isDeviceBound } = useSession();
   const location = useLocation();
 
+  if (!isDeviceBound) {
+    return <Navigate to="/welcome" state={{ from: location.pathname }} replace />;
+  }
   if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+    return (
+      <Navigate to="/account-login" state={{ from: location.pathname }} replace />
+    );
   }
 
   return <Outlet />;
@@ -34,7 +56,7 @@ export function RequireRole({
   allowedRoles,
   redirectTo = '/',
 }: RequireRoleProps) {
-  const { currentUser } = useSession();
+  const { currentUser, isDeviceBound } = useSession();
   const { showToast } = useUiFeedback();
   const hasNotifiedRef = useRef(false);
 
@@ -44,21 +66,24 @@ export function RequireRole({
   useEffect(() => {
     if (!isAllowed && currentUser && !hasNotifiedRef.current) {
       hasNotifiedRef.current = true;
+      const roleList = allowedRoles.map(getRoleLabel).join(' / ');
       showToast(
         'warning',
-        'Akses ditolak. Halaman ini khusus untuk peran Admin.',
+        `Akses ditolak. Halaman ini khusus untuk peran ${roleList}.`,
         'Akses Terbatas'
       );
     }
     if (isAllowed) {
       hasNotifiedRef.current = false;
     }
-  }, [isAllowed, currentUser, showToast]);
+  }, [isAllowed, currentUser, allowedRoles, showToast]);
 
-  if (!currentUser) {
-    return <Navigate to="/login" replace />;
+  if (!isDeviceBound) {
+    return <Navigate to="/welcome" replace />;
   }
-
+  if (!currentUser) {
+    return <Navigate to="/account-login" replace />;
+  }
   if (!isAllowed) {
     return <Navigate to={redirectTo} replace />;
   }

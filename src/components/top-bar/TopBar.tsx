@@ -1,6 +1,8 @@
 import { LogOut, Store, User, Wifi, WifiOff } from 'lucide-react';
+import { useSession } from '@/src/context/SessionContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
+import { getRoleLabel } from '@/src/domain/rbac';
 import type { UserAccount } from '@/src/types/auth';
 
 interface TopBarProps {
@@ -17,13 +19,18 @@ export function TopBar({
   onLogout,
 }: TopBarProps) {
   const { openConfirmDialog } = useUiFeedback();
+  const { deviceBinding } = useSession();
   const { storeProfile, getBranchInfo } = useSettings();
-  const boundBranch = user.branchId ? getBranchInfo(user.branchId) : null;
+  const boundBranch = deviceBinding
+    ? getBranchInfo(deviceBinding.branchId)
+    : user.branchId
+      ? getBranchInfo(user.branchId)
+      : null;
 
   const handleLogoutClick = () => {
     openConfirmDialog({
       title: 'Konfirmasi Keluar Akun',
-      message: `Anda akan keluar dari akun ${user.fullName} dan kembali ke layar Login.`,
+      message: `Anda akan keluar dari akun ${user.fullName} dan kembali ke layar Login Akun.`,
       confirmLabel: 'Ya, Keluar',
       cancelLabel: 'Batal',
       tone: 'danger',
@@ -82,6 +89,9 @@ export function TopBar({
         <div className="inline-flex min-w-0 items-center gap-2 px-1 sm:px-2 text-sm font-semibold text-[#1C342C]">
           <User className="w-4 h-4 text-[#506F57] shrink-0" aria-hidden="true" />
           <span className="truncate">{user.name}</span>
+          <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] text-[10px] font-bold text-[#1C342C]">
+            {getRoleLabel(user.role)}
+          </span>
         </div>
 
         <button

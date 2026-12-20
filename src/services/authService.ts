@@ -23,7 +23,7 @@ export interface CreateUserInput {
   storeId?: string;
   fullName: string;
   username: string;
-  password: string;
+  password?: string;
   role: UserRole;
   branchId: BranchId | null;
   pin: string;
@@ -97,10 +97,13 @@ const mockAuthService: IAuthService = {
       if (liveLoggedIn && liveLoggedIn.pin === cleaned) {
         return liveLoggedIn;
       }
-      const adminMatch = users.find(
-        (u) => u.isActive && u.role === 'admin' && u.pin === cleaned
+      const supervisorMatch = users.find(
+        (u) =>
+          u.isActive &&
+          (u.role === 'owner' || u.role === 'admin') &&
+          u.pin === cleaned
       );
-      return adminMatch ?? null;
+      return supervisorMatch ?? null;
     }
 
     const branchMatch = users.find(
@@ -117,13 +120,12 @@ const mockAuthService: IAuthService = {
     const cleanUsername = input.username.trim().toLowerCase();
     const cleanPin = input.pin.replace(/\D/g, '');
     const assignedBranch: BranchId | null =
-      input.role === 'admin' ? null : input.branchId ?? 'C1';
+      input.role === 'owner' || input.role === 'admin'
+        ? null
+        : input.branchId ?? 'C1';
 
     if (!cleanFullName || !cleanUsername) {
       return { ok: false, error: 'Nama lengkap dan username wajib diisi.' };
-    }
-    if (input.password.length < 4) {
-      return { ok: false, error: 'Password minimal 4 karakter.' };
     }
     if (cleanPin.length < 4 || cleanPin.length > 6) {
       return { ok: false, error: 'PIN kasir harus 4 sampai 6 digit angka.' };
@@ -152,9 +154,11 @@ const mockAuthService: IAuthService = {
       pin: cleanPin,
       isActive: true,
       demoLabel:
-        input.role === 'admin'
-          ? 'Admin Pusat'
-          : `Kasir ${assignedBranch ?? 'C1'}`,
+        input.role === 'owner'
+          ? 'Owner Toko'
+          : input.role === 'admin'
+            ? 'Admin Pusat'
+            : `Kasir ${assignedBranch ?? 'C1'}`,
     };
     return { ok: true, user: created };
   },
@@ -162,16 +166,11 @@ const mockAuthService: IAuthService = {
   async toggleUserActive(userId, currentUsers) {
     const target = currentUsers.find((u) => u.id === userId);
     if (!target) return { ok: false, error: 'Pengguna tidak ditemukan.' };
-    if (target.role === 'admin' && target.isActive) {
-      const otherActiveAdmin = currentUsers.some(
-        (u) => u.id !== userId && u.role === 'admin' && u.isActive
-      );
-      if (!otherActiveAdmin) {
-        return {
-          ok: false,
-          error: 'Minimal harus ada 1 akun Admin yang aktif.',
-        };
-      }
+    if (target.role === 'owner') {
+      return {
+        ok: false,
+        error: 'Akun Owner tidak dapat dinonaktifkan.',
+      };
     }
     const nextUsers = currentUsers.map((u) =>
       u.id === userId ? { ...u, isActive: !u.isActive } : u

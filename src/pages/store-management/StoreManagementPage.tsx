@@ -5,6 +5,7 @@ import {
   Boxes,
   Building2,
   ClipboardList,
+  MonitorSmartphone,
   Package,
   Settings,
   Store,
@@ -20,6 +21,7 @@ import { StoreManagementTopBar } from '@/src/components/top-bar/StoreManagementT
 import { useCatalog } from '@/src/context/CatalogContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
+import { canAccessSettings } from '@/src/domain/rbac';
 import type { UserAccount } from '@/src/types/auth';
 import {
   getUniqueVariantNames,
@@ -81,6 +83,8 @@ export function StoreManagementPage({
     return count;
   }, [products, activeBranches]);
 
+  const showSettings = canAccessSettings(user.role);
+
   const navItems: StoreManagementNavItem[] = [
     {
       id: 'dashboard',
@@ -125,26 +129,36 @@ export function StoreManagementPage({
       label: 'Pelanggan & Top Spender',
       icon: Users,
     },
-    {
-      id: 'settings',
-      to: '/admin/settings',
-      label: 'Pengaturan',
-      icon: Settings,
-      children: [
-        {
-          id: 'settings-store',
-          to: '/admin/settings/store',
-          label: 'Toko & Pemilik',
-          icon: Store,
-        },
-        {
-          id: 'settings-users',
-          to: '/admin/settings/users',
-          label: 'Pengguna & Akun',
-          icon: UserCog,
-        },
-      ],
-    },
+    ...(showSettings
+      ? [
+          {
+            id: 'settings' as const,
+            to: '/admin/settings',
+            label: 'Pengaturan',
+            icon: Settings,
+            children: [
+              {
+                id: 'settings-store',
+                to: '/admin/settings/store',
+                label: 'Toko & Pemilik',
+                icon: Store,
+              },
+              {
+                id: 'settings-users',
+                to: '/admin/settings/users',
+                label: 'Pengguna & Akun',
+                icon: UserCog,
+              },
+              {
+                id: 'settings-devices',
+                to: '/admin/settings/devices',
+                label: 'Manajemen Perangkat',
+                icon: MonitorSmartphone,
+              },
+            ],
+          },
+        ]
+      : []),
   ];
 
   return (

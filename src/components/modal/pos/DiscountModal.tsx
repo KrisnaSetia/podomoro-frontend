@@ -100,7 +100,11 @@ export function DiscountModal({
     <ModalShell
       title="Diskon Transaksi"
       subtitle={`Subtotal belanja: ${formatRupiah(baseTotals.subtotal)}${
-        userRole === 'kasir' ? ' · Batas Kasir maks. 10%' : ' · Mode Admin'
+        userRole === 'kasir'
+          ? ' · Batas Kasir maks. 10%'
+          : userRole === 'owner'
+            ? ' · Mode Owner'
+            : ' · Mode Admin'
       }`}
       icon={<Percent className="w-5 h-5" aria-hidden="true" />}
       size="md"

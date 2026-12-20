@@ -11,18 +11,21 @@ interface AddUserModalProps {
   onClose: () => void;
 }
 
+type CreatableRole = Exclude<UserRole, 'owner'>;
+
 export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
   const { addUser, updateUser, activeBranches } = useSettings();
   const { showToast } = useUiFeedback();
 
   const isEdit = Boolean(editingUser);
+  const isEditingOwner = editingUser?.role === 'owner';
   const defaultBranchId = activeBranches[0]?.id ?? 'C1';
 
   const [fullName, setFullName] = useState(editingUser?.fullName ?? '');
   const [username, setUsername] = useState(editingUser?.username ?? '');
-  const [email, setEmail] = useState(editingUser?.email ?? '');
-  const [password, setPassword] = useState(editingUser ? '' : '123456');
-  const [role, setRole] = useState<UserRole>(editingUser?.role ?? 'kasir');
+  const [role, setRole] = useState<CreatableRole>(
+    editingUser && editingUser.role !== 'owner' ? editingUser.role : 'kasir'
+  );
   const [branchId, setBranchId] = useState<BranchId>(
     editingUser?.branchId ?? defaultBranchId
   );
@@ -33,17 +36,13 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
     if (editingUser) {
       setFullName(editingUser.fullName);
       setUsername(editingUser.username);
-      setEmail(editingUser.email ?? '');
-      setPassword('');
-      setRole(editingUser.role);
+      setRole(editingUser.role !== 'owner' ? editingUser.role : 'admin');
       setBranchId(editingUser.branchId ?? defaultBranchId);
       setPin(editingUser.pin);
       setUserFormError('');
     } else {
       setFullName('');
       setUsername('');
-      setEmail('');
-      setPassword('123456');
       setRole('kasir');
       setBranchId(defaultBranchId);
       setPin('');
@@ -55,13 +54,12 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
     e.preventDefault();
 
     if (editingUser) {
+      const nextRole: UserRole = isEditingOwner ? 'owner' : role;
       const res = updateUser(editingUser.id, {
         fullName,
-        email: email.trim() || undefined,
-        role,
-        branchId: role === 'admin' ? null : branchId,
+        role: nextRole,
+        branchId: nextRole === 'kasir' ? branchId : null,
         pin,
-        password: password.trim() || undefined,
       });
 
       if (!res.ok) {
@@ -71,7 +69,10 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
         return;
       }
 
-      showToast('success', `Data pengguna "${fullName.trim()}" berhasil diperbarui.`);
+      showToast(
+        'success',
+        `Data pengguna "${fullName.trim()}" berhasil diperbarui.`
+      );
       onClose();
       return;
     }
@@ -79,8 +80,6 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
     const res = addUser({
       fullName,
       username,
-      email: email.trim() || undefined,
-      password,
       role,
       branchId: role === 'admin' ? null : branchId,
       pin,
@@ -95,18 +94,18 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
 
     showToast(
       'success',
-      `Pengguna "${res.user?.fullName}" berhasil ditambahkan dan langsung dapat digunakan untuk login & PIN kasir.`
+      `Akun "${res.user?.fullName}" (@${res.user?.username}) siap digunakan dengan Username & PIN.`
     );
     onClose();
   };
 
   return (
     <ModalShell
-      title={isEdit ? 'Edit Pengguna & PIN' : 'Tambah User & PIN Baru'}
+      title={isEdit ? 'Edit Akun & PIN' : 'Tambah Akun Admin / Kasir'}
       subtitle={
-        isEdit
-          ? 'Perbarui nama, email, peran, cabang penugasan, PIN, atau password akun'
-          : 'Akun baru langsung aktif untuk login dan verifikasi PIN transaksi'
+        isEditingOwner
+          ? 'Perbarui nama tampilan dan PIN verifikasi untuk akun Owner'
+          : 'Akun Admin & Kasir hanya menggunakan Username dan PIN (tanpa email/password)'
       }
       icon={
         isEdit ? (
@@ -131,7 +130,7 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
             form="add-user-drawer-form"
             className="min-h-[46px] px-6 rounded-full bg-[#506F57] hover:bg-[#435B4D] text-[#FCFBF8] font-bold text-xs sm:text-sm cursor-pointer"
           >
-            {isEdit ? 'Simpan Perubahan' : 'Simpan Pengguna'}
+            {isEdit ? 'Simpan Perubahan' : 'Simpan Akun'}
           </button>
         </div>
       }
@@ -141,23 +140,23 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
         onSubmit={handleSubmit}
         className="space-y-4"
       >
-        <div>
-          <label className="block text-xs font-bold text-[#435B4D] mb-1">
-            Nama Lengkap
-          </label>
-          <input
-            type="text"
-            value={fullName}
-            onChange={(e) => {
-              setFullName(e.target.value);
-              setUserFormError('');
-            }}
-            placeholder="Contoh: Rina Marlina"
-            className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C]"
-          />
-        </div>
-
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-bold text-[#435B4D] mb-1">
+              Nama Lengkap
+            </label>
+            <input
+              type="text"
+              value={fullName}
+              onChange={(e) => {
+                setFullName(e.target.value);
+                setUserFormError('');
+              }}
+              placeholder="Contoh: Rina Marlina"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C]"
+            />
+          </div>
+
           <div>
             <label className="block text-xs font-bold text-[#435B4D] mb-1">
               Username Login
@@ -174,37 +173,6 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
               className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] disabled:bg-[#EFEFE8] disabled:text-[#526B65] text-sm text-[#1C342C]"
             />
           </div>
-          <div>
-            <label className="block text-xs font-bold text-[#435B4D] mb-1">
-              Email (Opsional)
-            </label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setUserFormError('');
-              }}
-              placeholder="rina@toko.id"
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C]"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-[#435B4D] mb-1">
-            {isEdit ? 'Password Baru (Kosongkan jika tidak diubah)' : 'Password Login'}
-          </label>
-          <input
-            type="text"
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              setUserFormError('');
-            }}
-            placeholder={isEdit ? 'Kosongkan jika tetap' : 'Minimal 6 karakter'}
-            className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C]"
-          />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -212,28 +180,36 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
             <label className="block text-xs font-bold text-[#435B4D] mb-1">
               Peran (Role)
             </label>
-            <SelectDropdown<UserRole>
-              value={role}
-              onChange={(nextRole) => setRole(nextRole)}
-              ariaLabel="Pilih peran pengguna"
-              variant="surface"
-              size="md"
-              options={[
-                { value: 'kasir', label: 'Kasir Cabang' },
-                { value: 'admin', label: 'Admin Pusat' },
-              ]}
-              className="w-full"
-              menuClassName="w-full"
-            />
+            {isEditingOwner ? (
+              <div className="min-h-[40px] px-3 rounded-xl border border-[#DFE5DC] bg-[#EFEFE8] text-xs font-bold text-[#1C342C] flex items-center">
+                Owner (Pemilik Toko)
+              </div>
+            ) : (
+              <SelectDropdown<CreatableRole>
+                value={role}
+                onChange={(nextRole) => setRole(nextRole)}
+                ariaLabel="Pilih peran pengguna"
+                variant="surface"
+                size="md"
+                options={[
+                  { value: 'kasir', label: 'Kasir Cabang' },
+                  { value: 'admin', label: 'Admin (Manajemen + POS Cabang)' },
+                ]}
+                className="w-full"
+                menuClassName="w-full"
+              />
+            )}
           </div>
 
           <div>
             <label className="block text-xs font-bold text-[#435B4D] mb-1">
               Cabang Penugasan
             </label>
-            {role === 'admin' ? (
+            {isEditingOwner || role === 'admin' ? (
               <div className="min-h-[40px] px-3 rounded-xl border border-[#DFE5DC] bg-[#EFEFE8] text-xs font-semibold text-[#526B65] flex items-center">
-                Pusat / Semua Cabang
+                {isEditingOwner
+                  ? 'Semua Cabang (Owner)'
+                  : 'Lintas Cabang (POS mengikuti perangkat)'}
               </div>
             ) : (
               <SelectDropdown<BranchId>
@@ -256,7 +232,7 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
 
         <div>
           <label className="block text-xs font-bold text-[#435B4D] mb-1">
-            PIN Kasir / Admin (4–6 Digit Unik per Cabang)
+            PIN Login &amp; Verifikasi (4–6 Digit Angka)
           </label>
           <input
             type="text"

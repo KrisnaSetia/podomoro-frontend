@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -8,98 +8,130 @@ import {
   EyeOff,
   KeyRound,
   Mail,
-  ShieldCheck,
 } from 'lucide-react';
 import { PurnaKasLogo } from '@/src/components/auth/PurnaKasLogo';
-import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { PLATFORM_INFO } from '@/src/data/accounts';
+import { supabase } from '@/src/services/supabaseClient';
+import { extractAuthErrorMessage } from '@/src/utils/authErrors';
 
 export function ForgotPasswordPage() {
-  const { allUsers, resetPasswordByIdentifier } = useSettings();
   const { showToast } = useUiFeedback();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
-  const [step, setStep] = useState<1 | 2>(1);
-  const [identifier, setIdentifier] = useState('');
-  const [matchedLabel, setMatchedLabel] = useState('');
-  const [generatedOtp, setGeneratedOtp] = useState('');
-  const [otpInput, setOtpInput] = useState('');
+  const [mode, setMode] = useState<'request' | 'sent' | 'reset'>(() => {
+    if (
+      typeof window !== 'undefined' &&
+      (window.location.hash.includes('type=recovery') ||
+        searchParams.get('type') === 'recovery')
+    ) {
+      return 'reset';
+    }
+    return 'request';
+  });
+  const [email, setEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const issueOtp = (targetLabel: string) => {
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    setGeneratedOtp(code);
-    showToast(
-      'info',
-      `Kode verifikasi demo untuk ${targetLabel}: ${code} (berlaku untuk sesi ini).`
-    );
-  };
+  useEffect(() => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setMode('reset');
+      }
+    });
 
-  const handleRequestCode = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const cleaned = identifier.trim().toLowerCase();
-    if (!cleaned) {
-      setErrorMessage('Masukkan username atau email yang terdaftar.');
-      return;
+    if (
+      typeof window !== 'undefined' &&
+      (window.location.hash.includes('type=recovery') ||
+        searchParams.get('type') === 'recovery')
+    ) {
+      void supabase.auth.getSession().then(({ data }) => {
+        if (data.session) {
+          setMode('reset');
+        }
+      });
     }
 
-    const found = allUsers.find(
-      (u) =>
-        u.username.toLowerCase() === cleaned ||
-        u.email?.toLowerCase() === cleaned
-    );
+    return () => subscription.unsubscribe();
+  }, [searchParams]);
 
-    if (!found) {
-      const msg = 'Akun dengan username atau email tersebut tidak ditemukan.';
-      setErrorMessage(msg);
-      showToast('error', msg);
+  const handleRequestRecoveryLink = async (
+    event?: FormEvent<HTMLFormElement>
+  ) => {
+    event?.preventDefault();
+    const cleaned = email.trim().toLowerCase();
+    if (!cleaned || !cleaned.includes('@')) {
+      setErrorMessage('Masukkan alamat email Owner yang terdaftar.');
       return;
     }
 
     setErrorMessage('');
-    const label = found.email ?? found.username;
-    setMatchedLabel(label);
-    issueOtp(label);
-    setStep(2);
-  };
+    setIsSubmitting(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(cleaned, {
+        redirectTo: `${window.location.origin}/forgot-password`,
+      });
+      if (error) {
+        const msg = extractAuthErrorMessage(error);
+        setErrorMessage(msg);
+        showToast('error', msg);
+        return;
+      }
 
-  const handleResetPassword = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (otpInput.trim() !== generatedOtp) {
-      const msg = 'Kode verifikasi 6 digit tidak sesuai. Periksa kembali kode demo di notifikasi.';
+      setMode('sent');
+      showToast('info', `Tautan reset password dikirim ke ${cleaned}.`);
+    } catch (err) {
+      const msg = extractAuthErrorMessage(err);
       setErrorMessage(msg);
       showToast('error', msg);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleUpdatePassword = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (newPassword.trim().length < 8) {
+      setErrorMessage('Password baru minimal 8 karakter.');
       return;
     }
-
-    if (newPassword.trim().length < 6) {
-      const msg = 'Password baru minimal 6 karakter.';
-      setErrorMessage(msg);
-      return;
-    }
-
     if (newPassword !== confirmPassword) {
-      const msg = 'Konfirmasi password tidak cocok dengan password baru.';
+      setErrorMessage('Konfirmasi password tidak cocok dengan password baru.');
+      return;
+    }
+
+    setErrorMessage('');
+    setIsSubmitting(true);
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+      if (error) {
+        const msg = extractAuthErrorMessage(error);
+        setErrorMessage(msg);
+        showToast('error', msg);
+        return;
+      }
+
+      await supabase.auth.signOut().catch(() => {});
+      showToast(
+        'success',
+        'Password Owner berhasil diperbarui. Silakan login dengan password baru Anda.'
+      );
+      navigate('/login', { replace: true });
+    } catch (err) {
+      const msg = extractAuthErrorMessage(err);
       setErrorMessage(msg);
-      return;
+      showToast('error', msg);
+    } finally {
+      setIsSubmitting(false);
     }
-
-    const res = resetPasswordByIdentifier(identifier, newPassword);
-    if (!res.ok) {
-      setErrorMessage(res.error ?? 'Gagal memperbarui password.');
-      showToast('error', res.error ?? 'Gagal memperbarui password.');
-      return;
-    }
-
-    showToast(
-      'success',
-      'Password berhasil diperbarui. Silakan masuk dengan password baru Anda.'
-    );
-    navigate('/login', { replace: true });
   };
 
   return (
@@ -114,46 +146,29 @@ export function ForgotPasswordPage() {
             {PLATFORM_INFO.name}
           </p>
           <h1 className="mt-1 text-xl font-bold tracking-tight text-[#1C342C]">
-            Atur Ulang Password
+            Atur Ulang Password Owner
           </h1>
           <p className="mt-1 text-xs text-[#526B65]">
-            {step === 1
-              ? 'Masukkan username atau email terdaftar untuk menerima kode verifikasi.'
-              : `Masukkan kode 6 digit yang dikirim ke ${matchedLabel} dan buat password baru.`}
+            {mode === 'request'
+              ? 'Masukkan email Owner terdaftar untuk menerima tautan reset password.'
+              : mode === 'sent'
+                ? `Kami telah mengirim tautan pemulihan ke ${email}. Buka email Anda dan klik tautan tersebut.`
+                : 'Buat password baru untuk akun Owner Anda.'}
           </p>
         </div>
 
-        {/* Step Indicator */}
-        <div className="mb-6 flex items-center justify-center gap-2 text-xs font-semibold">
-          <span
-            className={`px-3 py-1 rounded-full border ${
-              step === 1
-                ? 'bg-[#1C342C] text-[#FCFBF8] border-[#1C342C]'
-                : 'bg-[#EAF3E7] text-[#1C342C] border-[#A9CD9E]'
-            }`}
+        {mode === 'request' && (
+          <form
+            onSubmit={(e) => void handleRequestRecoveryLink(e)}
+            className="space-y-4"
+            noValidate
           >
-            1. Cari Akun
-          </span>
-          <span className="h-px w-6 bg-[#DFE5DC]" aria-hidden="true" />
-          <span
-            className={`px-3 py-1 rounded-full border ${
-              step === 2
-                ? 'bg-[#1C342C] text-[#FCFBF8] border-[#1C342C]'
-                : 'bg-[#F6F5F0] text-[#6F866C] border-[#DFE5DC]'
-            }`}
-          >
-            2. Verifikasi &amp; Password Baru
-          </span>
-        </div>
-
-        {step === 1 ? (
-          <form onSubmit={handleRequestCode} className="space-y-4" noValidate>
             <div>
               <label
                 htmlFor="forgot-identifier"
                 className="block text-sm font-medium text-[#435B4D] mb-1.5"
               >
-                Username atau Email Terdaftar
+                Email Owner Terdaftar
               </label>
               <div className="relative">
                 <Mail
@@ -162,14 +177,14 @@ export function ForgotPasswordPage() {
                 />
                 <input
                   id="forgot-identifier"
-                  type="text"
-                  value={identifier}
+                  type="email"
+                  value={email}
                   onChange={(e) => {
-                    setIdentifier(e.target.value);
+                    setEmail(e.target.value);
                     if (errorMessage) setErrorMessage('');
                   }}
-                  placeholder="Contoh: admin atau admin@purnakas.id"
-                  className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] placeholder:text-[#6F866C]/70 text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57] transition-colors"
+                  placeholder="owner@tokoanda.id"
+                  className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] placeholder:text-[#6F866C]/70 text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
                 />
               </div>
             </div>
@@ -179,64 +194,68 @@ export function ForgotPasswordPage() {
                 role="alert"
                 className="flex items-start gap-2.5 rounded-xl bg-red-50 border border-red-200 px-3.5 py-3 text-sm text-red-700"
               >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{errorMessage}</span>
               </div>
             )}
 
             <button
               type="submit"
-              className="w-full min-h-[46px] bg-[#506F57] hover:bg-[#435B4D] text-[#FCFBF8] font-semibold text-sm rounded-xl shadow-[0_6px_16px_-6px_rgba(28,52,44,0.35)] transition-colors cursor-pointer"
+              disabled={isSubmitting}
+              className="w-full min-h-[46px] bg-[#506F57] hover:bg-[#435B4D] text-[#FCFBF8] font-semibold text-sm rounded-xl shadow-[0_6px_16px_-6px_rgba(28,52,44,0.35)] transition-colors disabled:opacity-50 cursor-pointer"
             >
-              Kirim Kode Verifikasi
+              {isSubmitting ? 'Mengirim Tautan...' : 'Kirim Tautan Reset Password'}
             </button>
           </form>
-        ) : (
-          <form onSubmit={handleResetPassword} className="space-y-4" noValidate>
-            <div className="rounded-xl bg-[#EAF3E7] border border-[#A9CD9E] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-[#1C342C]">
-              <div className="flex items-center gap-2 min-w-0">
-                <ShieldCheck className="w-4 h-4 text-[#506F57] shrink-0" />
-                <span className="truncate">
-                  Kode demo aktif: <strong className="font-mono">{generatedOtp}</strong>
-                </span>
+        )}
+
+        {mode === 'sent' && (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-[#A9CD9E] bg-[#EAF3E7] p-4 flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 text-[#506F57] shrink-0 mt-0.5" />
+              <div className="text-xs text-[#1C342C] space-y-1">
+                <p className="font-bold">Tautan Pemulihan Terkirim</p>
+                <p className="text-[#435B4D]">
+                  Periksa kotak masuk atau folder spam pada <strong>{email}</strong>, lalu klik tautan di email untuk mengganti password.
+                </p>
               </div>
+            </div>
+
+            <div className="flex gap-2.5">
               <button
                 type="button"
-                onClick={() => issueOtp(matchedLabel)}
-                className="font-bold text-[#1C342C] hover:underline shrink-0 cursor-pointer"
+                onClick={() => {
+                  setMode('request');
+                  setErrorMessage('');
+                }}
+                className="min-h-[44px] px-4 rounded-xl border border-[#DFE5DC] bg-[#F6F5F0] text-[#435B4D] text-xs font-semibold cursor-pointer"
               >
-                Kirim Ulang
+                Ganti Email
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => void handleRequestRecoveryLink()}
+                className="flex-1 min-h-[44px] rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-xs font-bold disabled:opacity-50 cursor-pointer"
+              >
+                {isSubmitting ? 'Mengirim...' : 'Kirim Ulang Tautan'}
               </button>
             </div>
+          </div>
+        )}
 
-            <div>
-              <label
-                htmlFor="forgot-otp"
-                className="block text-sm font-medium text-[#435B4D] mb-1.5"
-              >
-                Kode Verifikasi (6 Digit)
-              </label>
-              <input
-                id="forgot-otp"
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                value={otpInput}
-                onChange={(e) => {
-                  setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6));
-                  if (errorMessage) setErrorMessage('');
-                }}
-                placeholder="Masukkan 6 digit kode"
-                className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] font-mono tracking-[0.25em] text-center text-base font-bold placeholder:tracking-normal placeholder:font-sans placeholder:font-normal placeholder:text-[#6F866C]/70 focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
-              />
-            </div>
-
+        {mode === 'reset' && (
+          <form
+            onSubmit={(e) => void handleUpdatePassword(e)}
+            className="space-y-4"
+            noValidate
+          >
             <div>
               <label
                 htmlFor="forgot-new-password"
                 className="block text-sm font-medium text-[#435B4D] mb-1.5"
               >
-                Password Baru (Min. 6 Karakter)
+                Password Baru (Min. 8 Karakter)
               </label>
               <div className="relative">
                 <KeyRound
@@ -251,13 +270,15 @@ export function ForgotPasswordPage() {
                     setNewPassword(e.target.value);
                     if (errorMessage) setErrorMessage('');
                   }}
-                  placeholder="Minimal 6 karakter"
-                  className="w-full min-h-[44px] pl-10 pr-12 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] placeholder:text-[#6F866C]/70 text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
+                  placeholder="Minimal 8 karakter"
+                  className="w-full min-h-[44px] pl-10 pr-12 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm"
                 />
                 <button
                   type="button"
                   onClick={() => setShowNewPassword((prev) => !prev)}
-                  aria-label={showNewPassword ? 'Sembunyikan password' : 'Lihat password'}
+                  aria-label={
+                    showNewPassword ? 'Sembunyikan password' : 'Lihat password'
+                  }
                   className="absolute inset-y-0 right-0 w-11 flex items-center justify-center text-[#526B65] hover:text-[#1C342C] cursor-pointer"
                 >
                   {showNewPassword ? (
@@ -285,7 +306,7 @@ export function ForgotPasswordPage() {
                   if (errorMessage) setErrorMessage('');
                 }}
                 placeholder="Ulangi password baru"
-                className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] placeholder:text-[#6F866C]/70 text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm"
               />
             </div>
 
@@ -294,30 +315,19 @@ export function ForgotPasswordPage() {
                 role="alert"
                 className="flex items-start gap-2.5 rounded-xl bg-red-50 border border-red-200 px-3.5 py-3 text-sm text-red-700"
               >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{errorMessage}</span>
               </div>
             )}
 
-            <div className="flex gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setStep(1);
-                  setErrorMessage('');
-                }}
-                className="min-h-[46px] px-4 rounded-xl border border-[#DFE5DC] bg-[#F6F5F0] hover:bg-[#EFEFE8] text-[#435B4D] font-semibold text-sm cursor-pointer"
-              >
-                Ubah Akun
-              </button>
-              <button
-                type="submit"
-                className="flex-1 min-h-[46px] bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-semibold text-sm rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Simpan Password Baru</span>
-              </button>
-            </div>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full min-h-[46px] bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-bold text-sm rounded-xl inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{isSubmitting ? 'Menyimpan...' : 'Simpan Password Baru'}</span>
+            </button>
           </form>
         )}
 

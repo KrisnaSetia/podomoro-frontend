@@ -22,17 +22,17 @@ React 19, TypeScript 7, Vite 8, Tailwind CSS v4, React Router (`react-router-dom
 
 ## Directory Map
 - `src/App.tsx`: Root shell menyusun `StoreProvider`, `SessionProvider`, `AppRouter`, dan `ToastContainer`.
-- `src/routes/`: URL-based routing (`AppRouter.tsx`) dan route guards (`RouteGuards.tsx`: `RequireGuest`, `RequireAuth`, `RequireRole`, `RequireOnline`).
+- `src/routes/`: URL-based routing (`AppRouter.tsx`) dan route guards (`RouteGuards.tsx`: `RequireUnboundOrAuthFlow`, `RequireBoundGuest`, `RequireAuth`, `RequireRole`, `RequireOnline`).
 - `src/context/`: State terpisah per domain pada platform **PurnaKas** dengan **isolasi & persistensi workspace per `storeId` di `localStorage`** (1 registrasi = 1 toko unik; sesi tersimpan otomatis / auto-login saat refresh atau buka ulang tanpa menimpa toko demo `demo-podomoro` maupun toko terdaftar lainnya):
   - `UiFeedbackContext.tsx` (`useUiFeedback`: toast & confirm dialog)
-  - `SessionContext.tsx` (`useSession`: auth persisten `localStorage` + auto-login, otomatis memuat workspace `user.storeId` & judul tab browser dinamis, cabang POS aktif, status Online/Offline)
+  - `SessionContext.tsx` (`useSession`: `deviceBinding` per perangkat, autentikasi **Supabase Auth** + MFA TOTP + Google OAuth untuk Owner, Username+PIN di `/account-login` untuk perangkat terikat, **POS Lock 1 user aktif per cabang** + auto-release & deteksi **Remote Revoke** lintas tab, status Online/Offline)
   - `SettingsContext.tsx` (`useSettings`: `activeStoreId`, `storeProfile` white-label dinamis per `storeId`, `branches`/`activeBranches` dinamis + `registerNewStore`, `users` per toko & `allUsers` lintas toko untuk autentikasi + edit/hapus/ganti & reset password, `branchSettings` perangkat POS, `reviewFlags`)
   - `PartnerContext.tsx` (`usePartners`: `suppliers`, `supplierCompanies`, `customers` terisolasi per `activeStoreId`)
   - `CatalogContext.tsx` (`useCatalog`: `products`, `categories` terisolasi per `activeStoreId`)
   - `InventoryContext.tsx` (`useInventory`: `stockMovements`, `stockTransfers` BERHASIL/REFUND, `receiveGoods`, opname/saldo awal terisolasi per `activeStoreId`)
   - `SalesContext.tsx` (`useSales`: `transactions`, `heldCarts`, `completeSale` + trigger transfer otomatis POS, `processReturnVoid` + status REFUND terisolasi per `activeStoreId`)
   - `StoreContext.tsx` (composer `StoreProvider` & facade tipis kompatibilitas `useStore`)
-- `src/domain/`: Pure TypeScript business logic bebas React (`unitConversion.ts`, `inventoryMath.ts`, `pricingGuard.ts`).
+- `src/domain/`: Pure TypeScript business logic bebas React (`unitConversion.ts`, `inventoryMath.ts`, `pricingGuard.ts`, `rbac.ts`).
 - `src/services/`: Abstraksi data layer (`apiClient.ts`, `endpoints.ts`, `offlineQueue.ts`, serta `authService.ts`, `catalogService.ts`, `inventoryService.ts`, `posService.ts`, `partnerService.ts`, `settingsService.ts`) dengan default mock in-memory yang siap ditukar ke REST API + PostgreSQL.
 - `src/pages/`: Screen-level pages grouped into `auth/`, `home/`, `pos/`, and `store-management/`.
 - `src/components/`: Granular reusable components, top bars (`top-bar/`), and modals (`modal/`), plus shared root components.

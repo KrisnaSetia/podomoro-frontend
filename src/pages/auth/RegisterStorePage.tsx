@@ -1,5 +1,6 @@
-import { useRef, useState, type ChangeEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import type { User } from '@supabase/supabase-js';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -11,15 +12,18 @@ import {
   EyeOff,
   ImagePlus,
   Plus,
-  ShieldCheck,
   Store,
   Trash2,
 } from 'lucide-react';
+import { GoogleAuthButton } from '@/src/components/auth/GoogleAuthButton';
+import { MfaSetupPanel } from '@/src/components/auth/MfaSetupPanel';
 import { PurnaKasLogo } from '@/src/components/auth/PurnaKasLogo';
 import { useSession } from '@/src/context/SessionContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { PLATFORM_INFO } from '@/src/data/accounts';
+import { supabase } from '@/src/services/supabaseClient';
+import { extractAuthErrorMessage } from '@/src/utils/authErrors';
 
 const ALLOWED_LOGO_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_LOGO_SIZE_BYTES = 200 * 1024; // 200 KB
@@ -33,29 +37,38 @@ interface BranchDraft {
 }
 
 const STEP_LABELS = [
-  { num: 1, title: 'Akun & Verifikasi' },
+  { num: 1, title: 'Akun & MFA' },
   { num: 2, title: 'Pemilik & Toko' },
   { num: 3, title: 'Daftar Cabang' },
 ] as const;
 
 export function RegisterStorePage() {
-  const { allUsers, isStoreNameRegistered, registerNewStore } = useSettings();
-  const { login, setActivePosBranchId } = useSession();
+  const [searchParams] = useSearchParams();
+  const {
+    allUsers,
+    isStoreNameRegistered,
+    registerNewStore,
+    registerBoundDevice,
+  } = useSettings();
+  const { bindDevice, login, setActivePosBranchId } = useSession();
   const { showToast } = useUiFeedback();
   const navigate = useNavigate();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [errorMessage, setErrorMessage] = useState('');
+  const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
 
-  // Step 1: Akun & Verifikasi
+  // Supabase Auth state
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [isMfaDone, setIsMfaDone] = useState(false);
+
+  // Step 1: Akun Owner
   const [username, setUsername] = useState('');
+  const [pin, setPin] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [generatedOtp, setGeneratedOtp] = useState('');
-  const [otpInput, setOtpInput] = useState('');
-  const [isOtpVerified, setIsOtpVerified] = useState(false);
 
   // Step 2: Pemilik & Toko
   const [ownerName, setOwnerName] = useState('');
@@ -76,47 +89,118 @@ export function RegisterStorePage() {
     },
   ]);
 
-  const handleSendOtp = () => {
-    const trimmedEmail = email.trim().toLowerCase();
-    if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      const msg = 'Masukkan alamat email yang valid terlebih dahulu sebelum mengirim kode.';
-      setErrorMessage(msg);
-      showToast('error', msg);
-      return;
-    }
+  const isFromSso = searchParams.get('sso') === '1';
 
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    setGeneratedOtp(code);
-    setIsOtpVerified(false);
-    setErrorMessage('');
-    showToast(
-      'info',
-      `Kode verifikasi demo untuk ${trimmedEmail}: ${code}`
+  const allUsersRef = useRef(allUsers);
+  allUsersRef.current = allUsers;
+
+  const isAlreadyRegisteredOwner = (
+    authId?: string | null,
+    candidateEmail?: string | null
+  ): boolean => {
+    const normalizedEmail = candidateEmail?.trim().toLowerCase();
+    return allUsersRef.current.some(
+      (u) =>
+        (authId && u.authUserId === authId) ||
+        (normalizedEmail && u.email?.toLowerCase() === normalizedEmail)
     );
   };
 
-  const handleVerifyOtp = () => {
-    if (!generatedOtp) {
-      setErrorMessage('Klik "Kirim Kode" terlebih dahulu untuk mendapatkan kode 6 digit.');
+  const syncUserAndMfaStatus = async (user: User | null) => {
+    if (!user) {
+      setAuthUser(null);
+      setIsMfaDone(false);
       return;
     }
-    if (otpInput.trim() !== generatedOtp) {
-      const msg = 'Kode verifikasi 6 digit tidak sesuai.';
+
+    const primaryEmail = user.email?.trim().toLowerCase() ?? '';
+    if (isAlreadyRegisteredOwner(user.id, primaryEmail)) {
+      await supabase.auth.signOut().catch(() => {});
+      setAuthUser(null);
+      setIsMfaDone(false);
+      setStep(1);
+      const msg = `Email "${primaryEmail || 'Google ini'}" sudah terdaftar untuk sebuah toko. Silakan masuk melalui halaman Login.`;
       setErrorMessage(msg);
       showToast('error', msg);
       return;
     }
-    setIsOtpVerified(true);
-    setErrorMessage('');
-    showToast('success', 'Email berhasil diverifikasi.');
+
+    setAuthUser(user);
+
+    if (primaryEmail) {
+      setEmail((prev) => prev || primaryEmail);
+      setOwnerEmail((prev) => prev || primaryEmail);
+    }
+    const meta = user.user_metadata ?? {};
+    const fullName =
+      (typeof meta.full_name === 'string' && meta.full_name) ||
+      (typeof meta.name === 'string' && meta.name) ||
+      '';
+    if (fullName) {
+      setOwnerName((prev) => prev || fullName);
+    }
+
+    const { data: factors } = await supabase.auth.mfa.listFactors();
+    const hasVerified = Boolean(
+      factors?.totp?.some((f) => f.status === 'verified')
+    );
+    setIsMfaDone(hasVerified);
   };
 
-  const handleNextFromStep1 = () => {
+  useEffect(() => {
+    void supabase.auth.getUser().then(({ data }) => {
+      void syncUserAndMfaStatus(data.user ?? null);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      void syncUserAndMfaStatus(session?.user ?? null);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const handleGoogleSignUp = async () => {
+    setErrorMessage('');
+    setIsSubmittingAuth(true);
+    try {
+      if (authUser) {
+        await supabase.auth.signOut();
+      }
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/sso-callback?intent=register`,
+        },
+      });
+      if (error) {
+        const msg = extractAuthErrorMessage(
+          error,
+          'Gagal memulai pendaftaran dengan Google.'
+        );
+        setErrorMessage(msg);
+        showToast('error', msg);
+      }
+    } catch (err) {
+      const msg = extractAuthErrorMessage(
+        err,
+        'Gagal memulai pendaftaran dengan Google.'
+      );
+      setErrorMessage(msg);
+      showToast('error', msg);
+    } finally {
+      setIsSubmittingAuth(false);
+    }
+  };
+
+  const handleCreateSupabaseAccount = async () => {
     const cleanUsername = username.trim().toLowerCase();
+    const cleanPin = pin.replace(/\D/g, '');
     const cleanEmail = email.trim().toLowerCase();
 
     if (!cleanUsername || cleanUsername.length < 3) {
-      setErrorMessage('Username wajib diisi minimal 3 karakter.');
+      setErrorMessage('Username Owner wajib diisi minimal 3 karakter.');
       return;
     }
     if (/\s/.test(cleanUsername)) {
@@ -124,19 +208,25 @@ export function RegisterStorePage() {
       return;
     }
     if (allUsers.some((u) => u.username.toLowerCase() === cleanUsername)) {
-      setErrorMessage(`Username "${cleanUsername}" sudah digunakan. Pilih username lain.`);
+      setErrorMessage(
+        `Username "${cleanUsername}" sudah digunakan. Pilih username lain.`
+      );
+      return;
+    }
+    if (cleanPin.length < 4 || cleanPin.length > 6) {
+      setErrorMessage('PIN Owner wajib diisi 4 sampai 6 digit angka.');
       return;
     }
     if (!cleanEmail || !cleanEmail.includes('@')) {
-      setErrorMessage('Email wajib diisi dengan format yang valid.');
+      setErrorMessage('Email Owner wajib diisi dengan format yang valid.');
       return;
     }
     if (allUsers.some((u) => u.email?.toLowerCase() === cleanEmail)) {
-      setErrorMessage(`Email "${cleanEmail}" sudah terdaftar.`);
+      setErrorMessage(`Email "${cleanEmail}" sudah terdaftar di sistem.`);
       return;
     }
-    if (password.trim().length < 6) {
-      setErrorMessage('Password minimal 6 karakter.');
+    if (password.trim().length < 8) {
+      setErrorMessage('Password Owner minimal 8 karakter.');
       return;
     }
     if (password !== confirmPassword) {
@@ -144,19 +234,70 @@ export function RegisterStorePage() {
       return;
     }
 
-    if (!isOtpVerified) {
-      if (generatedOtp && otpInput.trim() === generatedOtp) {
-        setIsOtpVerified(true);
-      } else {
-        setErrorMessage(
-          'Selesaikan verifikasi email (6 digit kode OTP) sebelum melanjutkan.'
-        );
+    setErrorMessage('');
+    setIsSubmittingAuth(true);
+    try {
+      if (authUser) {
+        await supabase.auth.signOut();
+      }
+      const { data, error } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
+          data: {
+            purnakas_username: cleanUsername,
+            role: 'owner',
+          },
+        },
+      });
+      if (error) {
+        const msg = extractAuthErrorMessage(error);
+        setErrorMessage(msg);
+        showToast('error', msg);
         return;
       }
-    }
 
-    if (!ownerEmail.trim()) {
+      if (!data.session) {
+        const msg =
+          'Confirm email masih aktif di Supabase Dashboard. Matikan opsi Confirm email di Authentication → Providers → Email agar langsung ke QR MFA.';
+        setErrorMessage(msg);
+        showToast('warning', msg);
+        return;
+      }
+
       setOwnerEmail(cleanEmail);
+      await syncUserAndMfaStatus(data.user);
+      showToast(
+        'success',
+        'Akun dibuat! Sekarang pindai QR Code MFA dengan Authenticator.'
+      );
+    } catch (err) {
+      const msg = extractAuthErrorMessage(err);
+      setErrorMessage(msg);
+      showToast('error', msg);
+    } finally {
+      setIsSubmittingAuth(false);
+    }
+  };
+
+  const handleNextFromStep1 = () => {
+    if (!authUser) {
+      setErrorMessage(
+        'Buat akun Owner terlebih dahulu sebelum melanjutkan ke verifikasi MFA.'
+      );
+      return;
+    }
+    if (isAlreadyRegisteredOwner(authUser.id, authUser.email)) {
+      const msg = `Email "${authUser.email ?? ''}" sudah terdaftar untuk sebuah toko. Silakan masuk melalui halaman Login.`;
+      setErrorMessage(msg);
+      showToast('error', msg);
+      return;
+    }
+    if (!isMfaDone) {
+      setErrorMessage(
+        'Selesaikan verifikasi QR Code MFA (6 digit OTP Authenticator) sebelum melanjutkan.'
+      );
+      return;
     }
     setErrorMessage('');
     setStep(2);
@@ -193,6 +334,23 @@ export function RegisterStorePage() {
   };
 
   const handleNextFromStep2 = () => {
+    const cleanUsername = username.trim().toLowerCase();
+    const cleanPin = pin.replace(/\D/g, '');
+
+    if (!cleanUsername || cleanUsername.length < 3 || /\s/.test(cleanUsername)) {
+      setErrorMessage(
+        'Username Owner minimal 3 karakter dan tanpa spasi.'
+      );
+      return;
+    }
+    if (allUsers.some((u) => u.username.toLowerCase() === cleanUsername)) {
+      setErrorMessage(`Username "${cleanUsername}" sudah digunakan.`);
+      return;
+    }
+    if (cleanPin.length < 4 || cleanPin.length > 6) {
+      setErrorMessage('PIN Owner wajib diisi 4 sampai 6 digit angka.');
+      return;
+    }
     if (!ownerName.trim()) {
       setErrorMessage('Nama pemilik toko wajib diisi.');
       return;
@@ -255,9 +413,10 @@ export function RegisterStorePage() {
     }
 
     const result = registerNewStore({
+      authUserId: authUser?.id,
       username,
-      email,
-      password,
+      email: ownerEmail || email,
+      pin,
       ownerName,
       ownerEmail,
       ownerPhone: ownerPhone.trim() || undefined,
@@ -279,14 +438,30 @@ export function RegisterStorePage() {
       return;
     }
 
+    const boundDevice = registerBoundDevice({
+      storeId: result.user.storeId,
+      branchId: result.mainBranchId,
+      deviceName: `Perangkat Utama (${result.mainBranchId})`,
+      boundByLabel: `Registrasi Owner (${result.user.fullName})`,
+    });
+
+    bindDevice({
+      deviceId: boundDevice.id,
+      storeId: result.user.storeId,
+      branchId: result.mainBranchId,
+      deviceName: boundDevice.name,
+      boundAt: boundDevice.boundAt,
+    });
     login(result.user);
     setActivePosBranchId(result.mainBranchId);
     showToast(
       'success',
       `Toko "${storeName.trim()}" berhasil didaftarkan! Selamat datang, ${ownerName.trim()}.`
     );
-    navigate('/', { replace: true });
+    navigate('/admin/dashboard', { replace: true });
   };
+
+  const showUsernamePinInStep2 = isFromSso || !username.trim() || !pin.trim();
 
   return (
     <main className="min-h-screen w-full bg-[#F6F5F0] flex items-center justify-center p-4 sm:p-6">
@@ -294,7 +469,6 @@ export function RegisterStorePage() {
         aria-label="Halaman Daftar Toko Baru"
         className="w-full max-w-[600px] bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] shadow-[0_14px_34px_-14px_rgba(28,52,44,0.12)] p-6 sm:p-8"
       >
-        {/* Platform Header */}
         <div className="flex flex-col items-center text-center mb-6">
           <PurnaKasLogo className="w-12 h-12 mb-3" />
           <p className="text-xs font-bold uppercase tracking-wider text-[#506F57]">
@@ -304,7 +478,7 @@ export function RegisterStorePage() {
             Daftarkan Toko Baru
           </h1>
           <p className="mt-1 text-xs text-[#526B65]">
-            1 registrasi untuk 1 toko — data toko, cabang, dan sesi Anda tersimpan otomatis.
+            1 toko memiliki 1 Owner dengan autentikasi MFA Authenticator.
           </p>
         </div>
 
@@ -345,168 +519,182 @@ export function RegisterStorePage() {
           </ol>
         </nav>
 
-        {/* STEP 1: Akun & Verifikasi */}
+        {/* STEP 1: Akun Owner + MFA QR Code */}
         {step === 1 && (
           <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label
-                  htmlFor="reg-username"
-                  className="block text-sm font-medium text-[#435B4D] mb-1.5"
-                >
-                  Username
-                </label>
-                <input
-                  id="reg-username"
-                  type="text"
-                  value={username}
-                  onChange={(e) => {
-                    setUsername(e.target.value);
-                    if (errorMessage) setErrorMessage('');
-                  }}
-                  placeholder="Contoh: owner_berkah"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
+            {!authUser ? (
+              <>
+                <GoogleAuthButton
+                  label="Daftar dengan Google"
+                  disabled={isSubmittingAuth}
+                  onClick={() => void handleGoogleSignUp()}
                 />
-              </div>
 
-              <div>
-                <label
-                  htmlFor="reg-email"
-                  className="block text-sm font-medium text-[#435B4D] mb-1.5"
-                >
-                  Email
-                </label>
-                <input
-                  id="reg-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setIsOtpVerified(false);
-                    if (errorMessage) setErrorMessage('');
-                  }}
-                  placeholder="nama@tokoanda.id"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
-                />
-              </div>
-            </div>
+                <div className="flex items-center gap-3 text-[11px] font-semibold text-[#6F866C]">
+                  <span className="h-px flex-1 bg-[#DFE5DC]" />
+                  <span>atau daftar dengan Email Owner</span>
+                  <span className="h-px flex-1 bg-[#DFE5DC]" />
+                </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label
-                  htmlFor="reg-password"
-                  className="block text-sm font-medium text-[#435B4D] mb-1.5"
-                >
-                  Password (Min. 6 Karakter)
-                </label>
-                <div className="relative">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label
+                      htmlFor="reg-username"
+                      className="block text-sm font-medium text-[#435B4D] mb-1.5"
+                    >
+                      Username Owner
+                    </label>
+                    <input
+                      id="reg-username"
+                      type="text"
+                      value={username}
+                      onChange={(e) => {
+                        setUsername(e.target.value);
+                        if (errorMessage) setErrorMessage('');
+                      }}
+                      placeholder="Contoh: owner_berkah"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="reg-pin"
+                      className="block text-sm font-medium text-[#435B4D] mb-1.5"
+                    >
+                      PIN Kasir / Owner (4–6 Digit)
+                    </label>
+                    <input
+                      id="reg-pin"
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={pin}
+                      onChange={(e) => {
+                        setPin(e.target.value.replace(/\D/g, '').slice(0, 6));
+                        if (errorMessage) setErrorMessage('');
+                      }}
+                      placeholder="Contoh: 123456"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] font-mono tracking-widest text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="reg-email"
+                    className="block text-sm font-medium text-[#435B4D] mb-1.5"
+                  >
+                    Email Owner
+                  </label>
                   <input
-                    id="reg-password"
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
+                    id="reg-email"
+                    type="email"
+                    value={email}
                     onChange={(e) => {
-                      setPassword(e.target.value);
+                      setEmail(e.target.value);
                       if (errorMessage) setErrorMessage('');
                     }}
-                    placeholder="Minimal 6 karakter"
-                    className="w-full min-h-[44px] pl-3.5 pr-11 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
+                    placeholder="nama@tokoanda.id"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
                   />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label
+                      htmlFor="reg-password"
+                      className="block text-sm font-medium text-[#435B4D] mb-1.5"
+                    >
+                      Password (Min. 8 Karakter)
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="reg-password"
+                        type={showPassword ? 'text' : 'password'}
+                        value={password}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          if (errorMessage) setErrorMessage('');
+                        }}
+                        placeholder="Minimal 8 karakter"
+                        className="w-full min-h-[44px] pl-3.5 pr-11 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={
+                          showPassword
+                            ? 'Sembunyikan password'
+                            : 'Lihat password'
+                        }
+                        className="absolute inset-y-0 right-0 w-10 flex items-center justify-center text-[#526B65] hover:text-[#1C342C] cursor-pointer"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="reg-confirm-password"
+                      className="block text-sm font-medium text-[#435B4D] mb-1.5"
+                    >
+                      Konfirmasi Password
+                    </label>
+                    <input
+                      id="reg-confirm-password"
+                      type={showPassword ? 'text' : 'password'}
+                      value={confirmPassword}
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value);
+                        if (errorMessage) setErrorMessage('');
+                      }}
+                      placeholder="Ulangi password"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isSubmittingAuth}
+                  onClick={() => void handleCreateSupabaseAccount()}
+                  className="w-full min-h-[46px] rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-sm font-bold disabled:opacity-50 cursor-pointer transition-colors"
+                >
+                  {isSubmittingAuth
+                    ? 'Membuat Akun Owner...'
+                    : 'Buat Akun & Generate QR MFA'}
+                </button>
+              </>
+            ) : (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-[#A9CD9E] bg-[#EAF3E7] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[#1C342C] truncate">
+                    Akun Owner aktif:{' '}
+                    <strong>{authUser.email ?? email}</strong>
+                  </span>
                   <button
                     type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
-                    className="absolute inset-y-0 right-0 w-10 flex items-center justify-center text-[#526B65] hover:text-[#1C342C] cursor-pointer"
+                    onClick={() => void supabase.auth.signOut()}
+                    className="font-bold text-[#435B4D] hover:text-red-700 shrink-0 cursor-pointer"
                   >
-                    {showPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
+                    Ganti Akun
                   </button>
                 </div>
-              </div>
 
-              <div>
-                <label
-                  htmlFor="reg-confirm-password"
-                  className="block text-sm font-medium text-[#435B4D] mb-1.5"
-                >
-                  Konfirmasi Password
-                </label>
-                <input
-                  id="reg-confirm-password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={confirmPassword}
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value);
-                    if (errorMessage) setErrorMessage('');
+                <MfaSetupPanel
+                  onVerified={() => {
+                    setIsMfaDone(true);
+                    setErrorMessage('');
                   }}
-                  placeholder="Ulangi password"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
                 />
               </div>
-            </div>
-
-            {/* Simulasi Verifikasi OTP 6 Digit */}
-            <div className="rounded-2xl border border-[#DFE5DC] bg-[#F6F5F0] p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#506F57]" />
-                  <span className="text-xs font-bold text-[#1C342C]">
-                    Verifikasi Kode 6 Digit
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleSendOtp}
-                  className="min-h-[34px] px-3 rounded-lg border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C] text-xs font-bold cursor-pointer"
-                >
-                  {generatedOtp ? 'Kirim Ulang Kode' : 'Kirim Kode'}
-                </button>
-              </div>
-
-              {generatedOtp && (
-                <p className="text-[11px] text-[#435B4D]">
-                  Simulasi OTP — kode demo Anda:{' '}
-                  <strong className="font-mono text-[#1C342C]">{generatedOtp}</strong>
-                </p>
-              )}
-
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={otpInput}
-                  onChange={(e) => {
-                    setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6));
-                    setIsOtpVerified(false);
-                    if (errorMessage) setErrorMessage('');
-                  }}
-                  placeholder="Masukkan 6 digit kode verifikasi"
-                  className="flex-1 min-h-[42px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] font-mono tracking-widest text-sm font-semibold placeholder:tracking-normal placeholder:font-sans placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
-                />
-                <button
-                  type="button"
-                  onClick={handleVerifyOtp}
-                  disabled={!generatedOtp || otpInput.length < 6}
-                  className={`min-h-[42px] px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
-                    isOtpVerified
-                      ? 'bg-[#EAF3E7] text-[#1C342C] border border-[#A9CD9E]'
-                      : 'bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] disabled:opacity-50 cursor-pointer'
-                  }`}
-                >
-                  {isOtpVerified ? (
-                    <>
-                      <CheckCircle2 className="w-4 h-4 text-[#506F57]" />
-                      <span>Terverifikasi</span>
-                    </>
-                  ) : (
-                    <span>Verifikasi</span>
-                  )}
-                </button>
-              </div>
-            </div>
+            )}
           </div>
         )}
 
@@ -514,7 +702,6 @@ export function RegisterStorePage() {
         {step === 2 && (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row gap-4 items-start">
-              {/* Upload Logo Toko */}
               <div className="w-full sm:w-[168px] shrink-0 rounded-2xl border border-[#DFE5DC] bg-[#F6F5F0] p-3.5 flex flex-col items-center text-center">
                 <div className="w-20 h-20 rounded-xl bg-[#EFEFE8] border border-[#DFE5DC] flex items-center justify-center overflow-hidden mb-2.5">
                   {logoUrl ? (
@@ -559,8 +746,54 @@ export function RegisterStorePage() {
                 </p>
               </div>
 
-              {/* Form Fields */}
               <div className="flex-1 w-full space-y-3.5">
+                {showUsernamePinInStep2 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="reg-step2-username"
+                        className="block text-sm font-medium text-[#435B4D] mb-1.5"
+                      >
+                        Username Owner
+                      </label>
+                      <input
+                        id="reg-step2-username"
+                        type="text"
+                        value={username}
+                        onChange={(e) => {
+                          setUsername(e.target.value);
+                          if (errorMessage) setErrorMessage('');
+                        }}
+                        placeholder="owner_toko"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="reg-step2-pin"
+                        className="block text-sm font-medium text-[#435B4D] mb-1.5"
+                      >
+                        PIN Owner (4–6 Digit)
+                      </label>
+                      <input
+                        id="reg-step2-pin"
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={pin}
+                        onChange={(e) => {
+                          setPin(
+                            e.target.value.replace(/\D/g, '').slice(0, 6)
+                          );
+                          if (errorMessage) setErrorMessage('');
+                        }}
+                        placeholder="123456"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] font-mono tracking-widest text-sm"
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <div>
                   <label
                     htmlFor="reg-store-name"
@@ -738,7 +971,11 @@ export function RegisterStorePage() {
                       type="text"
                       value={branch.address}
                       onChange={(e) =>
-                        handleUpdateBranchRow(branch.id, 'address', e.target.value)
+                        handleUpdateBranchRow(
+                          branch.id,
+                          'address',
+                          e.target.value
+                        )
                       }
                       placeholder="Contoh: Jl. Raya Merdeka No. 12, Bekasi"
                       className="w-full min-h-[40px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
@@ -755,7 +992,10 @@ export function RegisterStorePage() {
             role="alert"
             className="mt-4 flex items-start gap-2.5 rounded-xl bg-red-50 border border-red-200 px-3.5 py-3 text-sm text-red-700"
           >
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <AlertCircle
+              className="w-4 h-4 shrink-0 mt-0.5"
+              aria-hidden="true"
+            />
             <span>{errorMessage}</span>
           </div>
         )}
@@ -764,11 +1004,11 @@ export function RegisterStorePage() {
         <div className="mt-6 flex items-center justify-between gap-3">
           {step === 1 ? (
             <Link
-              to="/login"
+              to="/welcome"
               className="min-h-[46px] px-4 rounded-xl border border-[#DFE5DC] bg-[#F6F5F0] hover:bg-[#EFEFE8] text-[#435B4D] font-semibold text-sm inline-flex items-center gap-1.5"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Sudah Punya Akun</span>
+              <span>Kembali</span>
             </Link>
           ) : (
             <button
@@ -788,7 +1028,8 @@ export function RegisterStorePage() {
             <button
               type="button"
               onClick={handleNextFromStep1}
-              className="min-h-[46px] px-5 rounded-xl bg-[#506F57] hover:bg-[#435B4D] text-[#FCFBF8] font-semibold text-sm inline-flex items-center gap-2 cursor-pointer shadow-[0_6px_16px_-6px_rgba(28,52,44,0.35)]"
+              disabled={!authUser || !isMfaDone}
+              className="min-h-[46px] px-5 rounded-xl bg-[#506F57] hover:bg-[#435B4D] text-[#FCFBF8] font-semibold text-sm inline-flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer shadow-[0_6px_16px_-6px_rgba(28,52,44,0.35)]"
             >
               <span>Lanjut ke Detail Toko</span>
               <ArrowRight className="w-4 h-4" />
@@ -813,7 +1054,7 @@ export function RegisterStorePage() {
               className="min-h-[46px] px-5 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-bold text-sm inline-flex items-center gap-2 cursor-pointer shadow-[0_6px_16px_-6px_rgba(28,52,44,0.35)]"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Selesai &amp; Masuk Aplikasi</span>
+              <span>Selesai &amp; Masuk Dashboard</span>
             </button>
           )}
         </div>

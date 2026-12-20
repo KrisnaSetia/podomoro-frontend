@@ -11,9 +11,11 @@
 - **Nama Sistem:** PODOMORO ERP & POS.
 - **Model Bisnis:** Toko/Warung Grosir & Eceran dengan **3 Cabang Fisik** (`Cabang 1`, `Cabang 2`, `Cabang 3`).
 - **Karakteristik Operasional:**
-  - Setiap cabang hanya memiliki **1 PC operasional** (tidak ada pembagian shift kasir; transaksi direkap per tanggal kalender & cabang).
-  - **1 Akun Admin Pusat (Global)** dapat mengelola seluruh cabang sekaligus (memilih cabang tujuan saat tambah stok, opname, atau transfer stok antar-cabang).
-  - **Role Kasir** hanya memiliki akses ke modul **Kasir / POS** dan dilarang keras melihat Harga Modal (HPP) maupun Laba Bersih.
+  - Setiap cabang hanya memiliki **1 PC operasional aktif di menu POS** pada satu waktu (POS Lock per cabang; tidak ada dua user aktif bersamaan di cabang yang sama).
+  - **3 Role Sistem (`owner`, `admin`, `kasir`)**:
+    - **Owner** (1 per toko, autentikasi **Supabase Auth** Email/Password atau Google OAuth + MFA TOTP Authenticator): akses penuh Manajemen Toko (termasuk Pengaturan & Manajemen Perangkat) + POS bebas pilih cabang.
+    - **Admin** (akun Username + PIN tanpa email/password, lintas cabang): akses Manajemen Toko **kecuali Pengaturan**, dan POS terkunci ke cabang perangkat.
+    - **Kasir** (akun Username + PIN tanpa email/password, terikat cabang): hanya akses modul **Kasir / POS** cabang perangkat dan dilarang keras melihat Harga Modal (HPP) maupun Laba Bersih.
   - **Tanpa Fitur Piutang / Tempo / DP:** Seluruh transaksi POS bersifat lunas langsung (**Cash / Tunai** dengan kalkulator kembalian, dan **Transfer / QRIS**). *(Catatan: Bila masih terdapat sisa komponen/state piutang di kode lama, wajib dibersihkan).*
 
 ### 1.2 Arsitektur Infrastruktur Target (Semi-Online / Offline-First)

@@ -1,79 +1,333 @@
-import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
-import { LoginForm } from '@/src/components/auth/LoginForm';
+import { useEffect, useState, type FormEvent } from 'react';
+import type { User } from '@supabase/supabase-js';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Building2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Mail,
+  MapPin,
+  ShieldCheck,
+  Smartphone,
+} from 'lucide-react';
+import { GoogleAuthButton } from '@/src/components/auth/GoogleAuthButton';
+import { MfaSetupPanel } from '@/src/components/auth/MfaSetupPanel';
 import { PurnaKasLogo } from '@/src/components/auth/PurnaKasLogo';
-import { QuickFillAccountList } from '@/src/components/auth/QuickFillAccountList';
+import { useSession } from '@/src/context/SessionContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { PLATFORM_INFO } from '@/src/data/accounts';
-import type { UserAccount } from '@/src/types/auth';
+import { supabase } from '@/src/services/supabaseClient';
+import type { BranchId, BranchInfo } from '@/src/types/auth';
+import { extractAuthErrorMessage } from '@/src/utils/authErrors';
 
-interface LoginPageProps {
-  onLoginSuccess: (user: UserAccount) => void;
-}
+type LoginTab = 'owner' | 'activation';
+type OwnerPhase = 'credentials' | 'mfa_verify' | 'mfa_setup' | 'pick_branch';
 
-export function LoginPage({ onLoginSuccess }: LoginPageProps) {
-  const { allUsers } = useSettings();
+export function LoginPage() {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  const {
+    findStoreByAuthOwner,
+    linkAuthUserToDemoStore,
+    getStoreProfileById,
+    registerBoundDevice,
+    redeemActivationCode,
+    switchActiveStore,
+    activeBranches,
+  } = useSettings();
+  const { bindDevice } = useSession();
   const { showToast } = useUiFeedback();
-  const [username, setUsername] = useState('');
+
+  const [tab, setTab] = useState<LoginTab>('owner');
+  const [phase, setPhase] = useState<OwnerPhase>('credentials');
+  const [errorMessage, setErrorMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Supabase User & MFA
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [mfaFactorId, setMfaFactorId] = useState<string>('');
+
+  // Tab Owner
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [deviceNameInput, setDeviceNameInput] = useState('');
+  const [resolvedStore, setResolvedStore] = useState<{
+    storeId: string;
+    storeName: string;
+    ownerName: string;
+  } | null>(null);
+  const [selectedBranchId, setSelectedBranchId] = useState<BranchId>('');
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  // Tab Kode Aktivasi
+  const [activationCode, setActivationCode] = useState('');
+  const [activationDeviceName, setActivationDeviceName] = useState('');
 
-    const trimmedIdentifier = username.trim().toLowerCase();
-    if (!trimmedIdentifier || !password) {
-      const msg = 'Username/email dan password wajib diisi.';
-      setErrorMessage(msg);
-      showToast('error', msg);
-      return;
-    }
-
-    const matchedUser = allUsers.find(
-      (account) =>
-        (account.username.toLowerCase() === trimmedIdentifier ||
-          account.email?.toLowerCase() === trimmedIdentifier) &&
-        account.password === password
+  const completeDeviceBinding = (params: {
+    storeId: string;
+    branchId: BranchId;
+    branchName: string;
+    ownerName: string;
+    customDeviceName?: string;
+  }) => {
+    const device = registerBoundDevice({
+      storeId: params.storeId,
+      branchId: params.branchId,
+      deviceName:
+        params.customDeviceName?.trim() || `Perangkat ${params.branchName}`,
+      boundByLabel: `Login Owner (${params.ownerName})`,
+    });
+    bindDevice({
+      deviceId: device.id,
+      storeId: params.storeId,
+      branchId: params.branchId,
+      deviceName: device.name,
+      boundAt: device.boundAt,
+    });
+    showToast(
+      'success',
+      `Perangkat terhubung ke ${params.branchName}. Silakan masuk dengan akun cabang.`
     );
+    navigate('/account-login', { replace: true });
+  };
 
-    if (!matchedUser) {
-      const msg = 'Username/email atau password salah. Silakan periksa kembali.';
-      setErrorMessage(msg);
-      showToast('error', msg);
+  const resolveOwnerStoreAndProceed = (user: User) => {
+    const primaryEmail = user.email ?? email.trim();
+    const meta = user.user_metadata ?? {};
+    const fullName =
+      (typeof meta.full_name === 'string' && meta.full_name) ||
+      (typeof meta.name === 'string' && meta.name) ||
+      null;
+
+    const matched =
+      findStoreByAuthOwner(user.id, primaryEmail) ??
+      linkAuthUserToDemoStore(user.id, primaryEmail, fullName);
+
+    switchActiveStore(matched.storeId);
+    const profile = getStoreProfileById(matched.storeId);
+    const storeName = profile?.storeName ?? 'Toko Anda';
+
+    setResolvedStore({
+      storeId: matched.storeId,
+      storeName,
+      ownerName: matched.owner.fullName,
+    });
+
+    // Jika toko hanya punya 1 cabang aktif, otomatis lewati pemilihan cabang
+    if (activeBranches.length === 1) {
+      const singleBranch = activeBranches[0];
+      completeDeviceBinding({
+        storeId: matched.storeId,
+        branchId: singleBranch.id,
+        branchName: singleBranch.name,
+        ownerName: matched.owner.fullName,
+        customDeviceName: deviceNameInput,
+      });
       return;
     }
 
-    if (!matchedUser.isActive) {
-      const msg =
-        'Akun ini sedang dinonaktifkan oleh Admin. Hubungi pemilik toko.';
+    setSelectedBranchId(activeBranches[0]?.id ?? '');
+    setPhase('pick_branch');
+  };
+
+  const evaluateMfaAndProceed = async (user: User) => {
+    setAuthUser(user);
+    const [{ data: aalData }, { data: factorsData }] = await Promise.all([
+      supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+      supabase.auth.mfa.listFactors(),
+    ]);
+
+    if (aalData?.currentLevel === 'aal2') {
+      resolveOwnerStoreAndProceed(user);
+      return;
+    }
+
+    const verifiedTotp = factorsData?.totp?.find(
+      (f) => f.status === 'verified'
+    );
+    if (verifiedTotp) {
+      setMfaFactorId(verifiedTotp.id);
+      setPhase('mfa_verify');
+      showToast(
+        'info',
+        'Masukkan 6 digit kode OTP dari aplikasi Authenticator Anda.'
+      );
+      return;
+    }
+
+    setPhase('mfa_setup');
+  };
+
+  // Tangani kembalinya Google OAuth (/login?sso=1)
+  useEffect(() => {
+    if (searchParams.get('sso') !== '1') return;
+    if (phase !== 'credentials') return;
+
+    void supabase.auth.getUser().then(({ data }) => {
+      if (data.user) {
+        void evaluateMfaAndProceed(data.user);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
+  const handleGoogleLogin = async () => {
+    setErrorMessage('');
+    setIsSubmitting(true);
+    try {
+      await supabase.auth.signOut().catch(() => {});
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/sso-callback?intent=login`,
+        },
+      });
+      if (error) {
+        const msg = extractAuthErrorMessage(
+          error,
+          'Gagal memulai login dengan Google.'
+        );
+        setErrorMessage(msg);
+        showToast('error', msg);
+      }
+    } catch (err) {
+      const msg = extractAuthErrorMessage(
+        err,
+        'Gagal memulai login dengan Google.'
+      );
+      setErrorMessage(msg);
+      showToast('error', msg);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleOwnerCredentialsSubmit = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !password) {
+      const msg = 'Email dan password Owner wajib diisi.';
       setErrorMessage(msg);
       showToast('error', msg);
       return;
     }
 
     setErrorMessage('');
-    showToast('success', `Selamat datang, ${matchedUser.fullName}.`);
-    onLoginSuccess(matchedUser);
+    setIsSubmitting(true);
+    try {
+      await supabase.auth.signOut().catch(() => {});
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+      if (error || !data.user) {
+        const msg = extractAuthErrorMessage(error);
+        setErrorMessage(msg);
+        showToast('error', msg);
+        return;
+      }
+
+      await evaluateMfaAndProceed(data.user);
+    } catch (err) {
+      const msg = extractAuthErrorMessage(err);
+      setErrorMessage(msg);
+      showToast('error', msg);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleFillDemoAccount = (account: UserAccount) => {
-    setUsername(account.username);
-    setPassword(account.password);
+  const handleVerifyMfaSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const clean = otpCode.replace(/\D/g, '').slice(0, 6);
+    if (!mfaFactorId || clean.length !== 6) {
+      setErrorMessage('Masukkan 6 digit kode OTP Authenticator.');
+      return;
+    }
+
     setErrorMessage('');
+    setIsSubmitting(true);
+    try {
+      const { error } = await supabase.auth.mfa.challengeAndVerify({
+        factorId: mfaFactorId,
+        code: clean,
+      });
+      if (error) {
+        const msg = extractAuthErrorMessage(error);
+        setErrorMessage(msg);
+        showToast('error', msg);
+        return;
+      }
+
+      const { data } = await supabase.auth.getUser();
+      const verifiedUser = data.user ?? authUser;
+      if (verifiedUser) {
+        resolveOwnerStoreAndProceed(verifiedUser);
+      }
+    } catch (err) {
+      const msg = extractAuthErrorMessage(err);
+      setErrorMessage(msg);
+      showToast('error', msg);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const activeUsersForQuickFill = allUsers.filter((u) => u.isActive);
+  const handleConfirmBranchBinding = () => {
+    if (!resolvedStore || !selectedBranchId) return;
+    const branch: BranchInfo | undefined = activeBranches.find(
+      (b) => b.id === selectedBranchId
+    );
+    if (!branch) return;
+
+    completeDeviceBinding({
+      storeId: resolvedStore.storeId,
+      branchId: branch.id,
+      branchName: branch.name,
+      ownerName: resolvedStore.ownerName,
+      customDeviceName: deviceNameInput,
+    });
+  };
+
+  const handleRedeemActivation = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setErrorMessage('');
+    const res = redeemActivationCode(activationCode, activationDeviceName);
+    if (!res.ok || !res.binding) {
+      const msg = res.error ?? 'Kode aktivasi tidak valid.';
+      setErrorMessage(msg);
+      showToast('error', msg);
+      return;
+    }
+    bindDevice(res.binding);
+    showToast(
+      'success',
+      `Perangkat "${res.binding.deviceName}" berhasil diaktifkan.`
+    );
+    navigate('/account-login', { replace: true });
+  };
 
   return (
     <main className="min-h-screen w-full bg-[#F6F5F0] flex items-center justify-center p-4 sm:p-6">
       <section
         aria-label="Halaman Login"
-        className="w-full max-w-[440px] bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] shadow-[0_14px_34px_-14px_rgba(28,52,44,0.12)] p-6 sm:p-8"
+        className={`w-full bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] shadow-[0_14px_34px_-14px_rgba(28,52,44,0.12)] p-6 sm:p-8 transition-[max-width] duration-150 ${
+          tab === 'owner' && phase === 'mfa_setup'
+            ? 'max-w-[600px]'
+            : 'max-w-[460px]'
+        }`}
       >
-        <div className="flex flex-col items-center text-center mb-7">
-          <PurnaKasLogo className="w-12 h-12 mb-3.5" />
+        <div className="flex flex-col items-center text-center mb-6">
+          <PurnaKasLogo className="w-12 h-12 mb-3" />
           <h1 className="text-2xl font-bold tracking-tight text-[#1C342C]">
             {PLATFORM_INFO.name}
           </h1>
@@ -82,38 +336,427 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           </p>
         </div>
 
-        <LoginForm
-          username={username}
-          password={password}
-          showPassword={showPassword}
-          errorMessage={errorMessage}
-          onUsernameChange={(value) => {
-            setUsername(value);
-            if (errorMessage) setErrorMessage('');
-          }}
-          onPasswordChange={(value) => {
-            setPassword(value);
-            if (errorMessage) setErrorMessage('');
-          }}
-          onToggleShowPassword={() => setShowPassword((prev) => !prev)}
-          onSubmit={handleSubmit}
-        />
+        {/* Tab Switcher: Login Owner vs Kode Aktivasi Perangkat */}
+        {phase === 'credentials' && (
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F6F5F0] border border-[#DFE5DC] mb-6">
+            <button
+              type="button"
+              onClick={() => {
+                setTab('owner');
+                setErrorMessage('');
+              }}
+              className={`min-h-[40px] px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                tab === 'owner'
+                  ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
+                  : 'text-[#435B4D] hover:text-[#1C342C]'
+              }`}
+            >
+              Login Owner
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('activation');
+                setErrorMessage('');
+              }}
+              className={`min-h-[40px] px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                tab === 'activation'
+                  ? 'bg-[#1C342C] text-[#FCFBF8] shadow-sm'
+                  : 'text-[#435B4D] hover:text-[#1C342C]'
+              }`}
+            >
+              Kode Aktivasi Perangkat
+            </button>
+          </div>
+        )}
 
-        <div className="mt-5 text-center text-sm text-[#526B65]">
-          Belum punya toko?{' '}
+        {/* TAB 1: LOGIN OWNER */}
+        {tab === 'owner' && phase === 'credentials' && (
+          <div className="space-y-4">
+            <GoogleAuthButton
+              label="Masuk dengan Google"
+              disabled={isSubmitting}
+              onClick={() => void handleGoogleLogin()}
+            />
+
+            <div className="flex items-center gap-3 text-[11px] font-semibold text-[#6F866C]">
+              <span className="h-px flex-1 bg-[#DFE5DC]" />
+              <span>atau masuk dengan Email Owner</span>
+              <span className="h-px flex-1 bg-[#DFE5DC]" />
+            </div>
+
+            <form
+              onSubmit={(e) => void handleOwnerCredentialsSubmit(e)}
+              className="space-y-4"
+              noValidate
+            >
+              <div>
+                <label
+                  htmlFor="owner-login-email"
+                  className="block text-sm font-medium text-[#435B4D] mb-1.5"
+                >
+                  Email Owner
+                </label>
+                <div className="relative">
+                  <Mail
+                    className="w-4 h-4 text-[#6F866C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="owner-login-email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (errorMessage) setErrorMessage('');
+                    }}
+                    placeholder="owner@tokoanda.id"
+                    className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    htmlFor="owner-login-password"
+                    className="block text-sm font-medium text-[#435B4D]"
+                  >
+                    Password Owner
+                  </label>
+                  <Link
+                    to="/forgot-password"
+                    className="text-xs font-semibold text-[#506F57] hover:text-[#1C342C] hover:underline"
+                  >
+                    Lupa Password?
+                  </Link>
+                </div>
+                <div className="relative">
+                  <Lock
+                    className="w-4 h-4 text-[#6F866C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="owner-login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (errorMessage) setErrorMessage('');
+                    }}
+                    placeholder="Masukkan password"
+                    className="w-full min-h-[44px] pl-10 pr-12 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={
+                      showPassword ? 'Sembunyikan password' : 'Lihat password'
+                    }
+                    className="absolute inset-y-0 right-0 w-11 flex items-center justify-center text-[#526B65] hover:text-[#1C342C] cursor-pointer"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-xl bg-red-50 border border-red-200 px-3.5 py-3 text-sm text-red-700"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full min-h-[46px] bg-[#506F57] hover:bg-[#435B4D] text-[#FCFBF8] font-semibold text-sm rounded-xl shadow-[0_6px_16px_-6px_rgba(28,52,44,0.35)] transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {isSubmitting ? 'Memeriksa...' : 'Lanjut Verifikasi MFA'}
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* PHASE: VERIFIKASI MFA OTP */}
+        {tab === 'owner' && phase === 'mfa_verify' && (
+          <form
+            onSubmit={(e) => void handleVerifyMfaSubmit(e)}
+            className="space-y-4"
+          >
+            <div className="rounded-xl border border-[#A9CD9E] bg-[#EAF3E7] p-3.5 flex items-start gap-2.5">
+              <ShieldCheck className="w-5 h-5 text-[#506F57] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs font-bold text-[#1C342C]">
+                  Verifikasi Dua Langkah (MFA)
+                </p>
+                <p className="text-[11px] text-[#435B4D] mt-0.5">
+                  Masukkan 6 digit kode OTP dari aplikasi Authenticator Anda.
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="login-mfa-otp"
+                className="block text-sm font-medium text-[#435B4D] mb-1.5"
+              >
+                Kode OTP Authenticator (6 Digit)
+              </label>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-[#6F866C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="login-mfa-otp"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => {
+                    setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    if (errorMessage) setErrorMessage('');
+                  }}
+                  placeholder="000000"
+                  className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] font-mono tracking-[0.25em] text-center text-base font-bold placeholder:tracking-normal placeholder:font-sans placeholder:font-normal"
+                />
+              </div>
+            </div>
+
+            {errorMessage && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-xl bg-red-50 border border-red-200 px-3.5 py-3 text-sm text-red-700"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setPhase('credentials');
+                  setOtpCode('');
+                  setErrorMessage('');
+                }}
+                className="min-h-[46px] px-4 rounded-xl border border-[#DFE5DC] bg-[#F6F5F0] text-[#435B4D] text-sm font-semibold cursor-pointer"
+              >
+                Kembali
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting || otpCode.length < 6}
+                className="flex-1 min-h-[46px] rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-sm font-bold disabled:opacity-50 cursor-pointer"
+              >
+                {isSubmitting ? 'Memverifikasi...' : 'Verifikasi & Lanjut'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* PHASE: SETUP MFA JIKA BELUM AKTIF */}
+        {tab === 'owner' && phase === 'mfa_setup' && authUser && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-[#A9CD9E] bg-[#EAF3E7] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+              <span className="text-[#1C342C] truncate">
+                Akun Owner aktif: <strong>{authUser.email ?? email}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  void supabase.auth.signOut().catch(() => {});
+                  setAuthUser(null);
+                  setPhase('credentials');
+                  setErrorMessage('');
+                }}
+                className="font-bold text-[#435B4D] hover:text-red-700 shrink-0 cursor-pointer"
+              >
+                Ganti Akun
+              </button>
+            </div>
+
+            <MfaSetupPanel
+              title="Wajib Aktifkan MFA Terlebih Dahulu"
+              subtitle="Akun Owner Anda belum mengaktifkan Authenticator. Pindai QR Code berikut sebelum mengikat perangkat."
+              completeLabel="Lanjutkan ke Pemilihan Cabang"
+              onVerified={() => resolveOwnerStoreAndProceed(authUser)}
+            />
+          </div>
+        )}
+
+        {/* PHASE: PILIH CABANG UNTUK PENGIKATAN PERANGKAT */}
+        {tab === 'owner' && phase === 'pick_branch' && resolvedStore && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-[#A9CD9E] bg-[#EAF3E7] p-3.5 flex items-start gap-2.5">
+              <Building2 className="w-5 h-5 text-[#506F57] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs font-bold text-[#1C342C]">
+                  Ikat Perangkat ke Cabang ({resolvedStore.storeName})
+                </p>
+                <p className="text-[11px] text-[#435B4D] mt-0.5">
+                  Pilih cabang untuk perangkat ini agar ke depannya tidak perlu mengulang login Owner.
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="device-name-input"
+                className="block text-xs font-semibold text-[#435B4D] mb-1.5"
+              >
+                Nama Perangkat (Opsional)
+              </label>
+              <input
+                id="device-name-input"
+                type="text"
+                value={deviceNameInput}
+                onChange={(e) => setDeviceNameInput(e.target.value)}
+                placeholder="Contoh: PC Kasir Depan"
+                className="w-full min-h-[42px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C]"
+              />
+            </div>
+
+            <div className="space-y-2 max-h-[240px] overflow-y-auto pr-0.5">
+              {activeBranches.map((branch) => {
+                const isSelected = selectedBranchId === branch.id;
+                return (
+                  <button
+                    key={branch.id}
+                    type="button"
+                    onClick={() => setSelectedBranchId(branch.id)}
+                    className={`w-full p-3 rounded-xl border text-left flex items-start gap-3 transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#EAF3E7] border-[#506F57]'
+                        : 'bg-[#F6F5F0] border-[#DFE5DC] hover:bg-[#EAF3E7]/60'
+                    }`}
+                  >
+                    <span className="w-9 h-9 rounded-lg bg-[#1C342C] text-[#FCFBF8] text-xs font-extrabold flex items-center justify-center shrink-0">
+                      {branch.shortCode}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#1C342C] truncate">
+                        {branch.name}
+                      </p>
+                      <p className="text-[11px] text-[#526B65] flex items-center gap-1 mt-0.5">
+                        <MapPin className="w-3 h-3 shrink-0 text-[#506F57]" />
+                        <span className="truncate">{branch.address}</span>
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              disabled={!selectedBranchId}
+              onClick={handleConfirmBranchBinding}
+              className="w-full min-h-[46px] rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-sm font-bold disabled:opacity-50 cursor-pointer"
+            >
+              Ikat Perangkat &amp; Lanjutkan
+            </button>
+          </div>
+        )}
+
+        {/* TAB 2: KODE AKTIVASI PERANGKAT */}
+        {tab === 'activation' && (
+          <form
+            onSubmit={handleRedeemActivation}
+            className="space-y-4"
+            noValidate
+          >
+            <div className="rounded-xl border border-[#DFE5DC] bg-[#F6F5F0] p-3.5 flex items-start gap-2.5">
+              <Smartphone className="w-5 h-5 text-[#506F57] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs font-bold text-[#1C342C]">
+                  Aktivasi Tanpa Login Owner
+                </p>
+                <p className="text-[11px] text-[#526B65] mt-0.5">
+                  Masukkan kode aktivasi sekali pakai (berlaku 10 menit) yang dibuat Owner di Pengaturan → Manajemen Perangkat.
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="activation-code-input"
+                className="block text-sm font-medium text-[#435B4D] mb-1.5"
+              >
+                Kode Aktivasi
+              </label>
+              <input
+                id="activation-code-input"
+                type="text"
+                value={activationCode}
+                onChange={(e) => {
+                  setActivationCode(e.target.value.toUpperCase());
+                  if (errorMessage) setErrorMessage('');
+                }}
+                placeholder="Contoh: PK-A7K9M2"
+                className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] font-mono tracking-widest text-center text-base font-bold uppercase placeholder:tracking-normal placeholder:font-sans placeholder:font-normal placeholder:normal-case"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="activation-device-name"
+                className="block text-sm font-medium text-[#435B4D] mb-1.5"
+              >
+                Nama Perangkat (Opsional)
+              </label>
+              <input
+                id="activation-device-name"
+                type="text"
+                value={activationDeviceName}
+                onChange={(e) => setActivationDeviceName(e.target.value)}
+                placeholder="Contoh: Tablet Kasir Cabang 2"
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm"
+              />
+            </div>
+
+            {errorMessage && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-xl bg-red-50 border border-red-200 px-3.5 py-3 text-sm text-red-700"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="w-full min-h-[46px] rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-bold text-sm cursor-pointer transition-colors"
+            >
+              Aktifkan Perangkat
+            </button>
+          </form>
+        )}
+
+        <div className="mt-6 pt-4 border-t border-[#E8ECE5] flex items-center justify-between text-xs">
+          <Link
+            to="/welcome"
+            className="inline-flex items-center gap-1 font-semibold text-[#526B65] hover:text-[#1C342C]"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Halaman Awal</span>
+          </Link>
           <Link
             to="/register"
-            className="font-bold text-[#1C342C] hover:text-[#506F57] hover:underline transition-colors"
+            className="font-bold text-[#1C342C] hover:text-[#506F57] hover:underline"
           >
-            Daftar Sekarang
+            Register Toko Baru
           </Link>
         </div>
-
-        <QuickFillAccountList
-          accounts={activeUsersForQuickFill}
-          selectedUsername={username}
-          onSelectAccount={handleFillDemoAccount}
-        />
       </section>
     </main>
   );
