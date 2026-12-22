@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   Building2,
+  Crown,
   Eye,
   EyeOff,
   KeyRound,
@@ -35,11 +36,14 @@ export function AccountLoginPage() {
     deviceBinding.branchId
   );
 
+  const isOwnerPersonalDevice = deviceBinding.deviceType === 'owner_personal';
+
   const eligibleAccounts = allUsers.filter((u) =>
     canAccountLoginOnBranchDevice(
       u,
       deviceBinding.storeId,
-      deviceBinding.branchId
+      deviceBinding.branchId,
+      deviceBinding.deviceType
     )
   );
 
@@ -79,10 +83,13 @@ export function AccountLoginPage() {
       !canAccountLoginOnBranchDevice(
         storeAccount,
         deviceBinding.storeId,
-        deviceBinding.branchId
+        deviceBinding.branchId,
+        deviceBinding.deviceType
       )
     ) {
-      const msg = `Akun Kasir ini terdaftar untuk cabang lain, tidak dapat masuk di ${boundBranch.name}.`;
+      const msg = isOwnerPersonalDevice
+        ? 'Perangkat ini terdaftar sebagai Perangkat Pribadi Owner. Hanya akun Owner yang dapat masuk.'
+        : `Akun Kasir ini terdaftar untuk cabang lain, tidak dapat masuk di ${boundBranch.name}.`;
       setErrorMessage(msg);
       showToast('error', msg);
       return;
@@ -145,10 +152,17 @@ export function AccountLoginPage() {
             {storeProfile?.storeName ?? 'Toko PurnaKas'}
           </h1>
           <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-1.5">
-            <span className="px-2.5 py-1 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-xs font-bold inline-flex items-center gap-1">
-              <Building2 className="w-3.5 h-3.5 text-[#506F57]" />
-              <span>{boundBranch.name}</span>
-            </span>
+            {isOwnerPersonalDevice ? (
+              <span className="px-2.5 py-1 rounded-full bg-[#1C342C] text-[#FCFBF8] text-xs font-bold inline-flex items-center gap-1.5">
+                <Crown className="w-3.5 h-3.5 text-[#A9CD9E]" />
+                <span>Perangkat Pribadi Owner</span>
+              </span>
+            ) : (
+              <span className="px-2.5 py-1 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-xs font-bold inline-flex items-center gap-1">
+                <Building2 className="w-3.5 h-3.5 text-[#506F57]" />
+                <span>{boundBranch.name}</span>
+              </span>
+            )}
           </div>
           <p className="mt-1.5 text-[11px] text-[#6F866C]">
             Perangkat: {deviceBinding.deviceName}

@@ -71,7 +71,11 @@ function hydrateDeviceBinding(): LocalDeviceBinding | null {
     typeof saved.storeId === 'string' &&
     typeof saved.branchId === 'string'
   ) {
-    return saved;
+    return {
+      ...saved,
+      deviceType:
+        saved.deviceType === 'owner_personal' ? 'owner_personal' : 'branch_pos',
+    };
   }
   return null;
 }
@@ -156,7 +160,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         canAccountLoginOnBranchDevice(
           u,
           deviceBinding.storeId,
-          deviceBinding.branchId
+          deviceBinding.branchId,
+          deviceBinding.deviceType
         )
     );
     return found ?? null;

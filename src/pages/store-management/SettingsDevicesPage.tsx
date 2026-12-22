@@ -3,6 +3,7 @@ import {
   Building2,
   Clock,
   Copy,
+  Crown,
   KeyRound,
   MonitorSmartphone,
   Plus,
@@ -17,7 +18,10 @@ import { SelectDropdown } from '@/src/components/SelectDropdown';
 import { useSession } from '@/src/context/SessionContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import { isActivationCodeValid } from '@/src/domain/rbac';
+import {
+  isActivationCodeValid,
+  OWNER_PERSONAL_DEVICE_LIMIT,
+} from '@/src/domain/rbac';
 import type { BoundDevice, BranchId } from '@/src/types/auth';
 
 function formatCountdown(msRemaining: number): string {
@@ -70,13 +74,18 @@ export function SettingsDevicesPage() {
     [activationCodes, now]
   );
 
-  const filteredDevices = useMemo(
-    () =>
-      branchFilter === 'ALL'
-        ? devices
-        : devices.filter((d) => d.branchId === branchFilter),
-    [devices, branchFilter]
+  const ownerPersonalCount = useMemo(
+    () => devices.filter((d) => d.deviceType === 'owner_personal').length,
+    [devices]
   );
+
+  const filteredDevices = useMemo(() => {
+    if (branchFilter === 'ALL') return devices;
+    if (branchFilter === 'OWNER_PERSONAL') {
+      return devices.filter((d) => d.deviceType === 'owner_personal');
+    }
+    return devices.filter((d) => d.branchId === branchFilter);
+  }, [devices, branchFilter]);
 
   const handleGenerateCode = () => {
     if (!currentUser) return;
@@ -136,10 +145,17 @@ export function SettingsDevicesPage() {
         header: 'Perangkat',
         renderCell: (d) => {
           const isCurrent = deviceBinding?.deviceId === d.id;
+          const isOwnerPersonal = d.deviceType === 'owner_personal';
           return (
             <div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <p className="font-bold text-[#1C342C]">{d.name}</p>
+                {isOwnerPersonal && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-[10px] font-bold inline-flex items-center gap-1">
+                    <Crown className="w-3 h-3 text-[#506F57]" />
+                    <span>Pribadi Owner</span>
+                  </span>
+                )}
                 {isCurrent && (
                   <span className="px-2 py-0.5 rounded-full bg-[#1C342C] text-[#FCFBF8] text-[10px] font-bold">
                     Perangkat Ini
@@ -157,7 +173,10 @@ export function SettingsDevicesPage() {
         id: 'branch',
         header: 'Cabang',
         cellClassName: 'text-xs font-semibold text-[#435B4D] whitespace-nowrap',
-        renderCell: (d) => getBranchInfo(d.branchId).name,
+        renderCell: (d) =>
+          d.deviceType === 'owner_personal'
+            ? `Semua Cabang (${getBranchInfo(d.branchId).shortCode})`
+            : getBranchInfo(d.branchId).name,
       },
       {
         id: 'lastActive',
@@ -346,11 +365,18 @@ export function SettingsDevicesPage() {
       {/* Section 2: Daftar Perangkat Aktif */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <MonitorSmartphone className="w-5 h-5 text-[#506F57]" />
             <h2 className="text-base font-bold text-[#1C342C]">
               Daftar Perangkat Terikat ({filteredDevices.length})
             </h2>
+            <span className="px-2.5 py-0.5 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-xs font-bold inline-flex items-center gap-1">
+              <Crown className="w-3.5 h-3.5 text-[#506F57]" />
+              <span>
+                Perangkat Pribadi Owner: {ownerPersonalCount}/
+                {OWNER_PERSONAL_DEVICE_LIMIT}
+              </span>
+            </span>
           </div>
 
           <SelectDropdown<string>
@@ -360,14 +386,15 @@ export function SettingsDevicesPage() {
             variant="surface"
             size="sm"
             options={[
-              { value: 'ALL', label: 'Semua Cabang' },
+              { value: 'ALL', label: 'Semua Perangkat' },
+              { value: 'OWNER_PERSONAL', label: 'Perangkat Pribadi Owner' },
               ...activeBranches.map((b) => ({
                 value: b.id,
                 label: b.name,
               })),
             ]}
-            className="w-full sm:w-[220px]"
-            menuClassName="w-full sm:w-[220px]"
+            className="w-full sm:w-[230px]"
+            menuClassName="w-full sm:w-[230px]"
           />
         </div>
 

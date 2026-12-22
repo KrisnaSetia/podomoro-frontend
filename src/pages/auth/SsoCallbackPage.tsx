@@ -1,25 +1,28 @@
-import { useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { PurnaKasLogo } from '@/src/components/auth/PurnaKasLogo';
-import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import { supabase } from '@/src/services/supabaseClient';
+import { useEffect } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { PurnaKasLogo } from "@/src/components/auth/PurnaKasLogo";
+import { useUiFeedback } from "@/src/context/UiFeedbackContext";
+import { supabase } from "@/src/services/supabaseClient";
 
 export function SsoCallbackPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { showToast } = useUiFeedback();
+  const storedIntent = window.sessionStorage.getItem("purnakas_oauth_intent");
   const intent =
-    searchParams.get('intent') === 'register' ? 'register' : 'login';
+    searchParams.get("intent") === "register" || storedIntent === "register"
+      ? "register"
+      : "login";
 
   useEffect(() => {
     let active = true;
     const targetPath =
-      intent === 'register' ? '/register?sso=1' : '/login?sso=1';
+      intent === "register" ? "/register?sso=1" : "/login?sso=1";
 
-    const errorParam = searchParams.get('error_description');
+    const errorParam = searchParams.get("error_description");
     if (errorParam) {
-      showToast('error', errorParam);
-      navigate(intent === 'register' ? '/register' : '/login', {
+      showToast("error", errorParam);
+      navigate(intent === "register" ? "/register" : "/login", {
         replace: true,
       });
       return;
@@ -45,10 +48,10 @@ export function SsoCallbackPage() {
     const timeout = window.setTimeout(() => {
       if (!active) return;
       showToast(
-        'error',
-        'Sesi Google OAuth tidak ditemukan. Silakan coba masuk kembali.'
+        "error",
+        "Sesi Google OAuth tidak ditemukan. Silakan coba masuk kembali.",
       );
-      navigate('/login', { replace: true });
+      navigate("/login", { replace: true });
     }, 6000);
 
     return () => {

@@ -19,6 +19,7 @@ import type {
   BranchId,
   BranchInfo,
   DeviceActivationCode,
+  DeviceType,
   LocalDeviceBinding,
   PosBranchLock,
   UserAccount,
@@ -162,7 +163,12 @@ function hydrateAllUsers(): UserAccount[] {
 
 function hydrateAllDevices(): BoundDevice[] {
   const saved = readLocalJson<BoundDevice[]>(WORKSPACE_STORAGE_KEYS.DEVICES);
-  return Array.isArray(saved) ? saved : [];
+  if (!Array.isArray(saved)) return [];
+  return saved.map((d) => ({
+    ...d,
+    deviceType:
+      d.deviceType === 'owner_personal' ? 'owner_personal' : 'branch_pos',
+  }));
 }
 
 function hydrateAllActivationCodes(): DeviceActivationCode[] {
@@ -261,9 +267,11 @@ export interface SettingsContextValue {
   registerBoundDevice: (params: {
     storeId: string;
     branchId: BranchId;
+    deviceType?: DeviceType;
     deviceName: string;
     boundByLabel: string;
   }) => BoundDevice;
+  getOwnerPersonalDeviceCount: (storeId?: string) => number;
   touchBoundDevice: (deviceId: string, activeUser?: UserAccount | null) => void;
   revokeBoundDevice: (deviceId: string) => { ok: boolean; error?: string };
   isDeviceRevoked: (deviceId: string) => boolean;
@@ -1156,15 +1164,22 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     (params: {
       storeId: string;
       branchId: BranchId;
+      deviceType?: DeviceType;
       deviceName: string;
       boundByLabel: string;
     }): BoundDevice => {
       const now = new Date().toISOString();
+      const deviceType: DeviceType = params.deviceType ?? 'branch_pos';
       const created: BoundDevice = {
         id: `dev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         storeId: params.storeId,
         branchId: params.branchId,
-        name: params.deviceName.trim() || `Perangkat ${params.branchId}`,
+        deviceType,
+        name:
+          params.deviceName.trim() ||
+          (deviceType === 'owner_personal'
+            ? 'Perangkat Pribadi Owner'
+            : `Perangkat ${params.branchId}`),
         boundAt: now,
         lastActiveAt: now,
         boundByLabel: params.boundByLabel,
@@ -1181,6 +1196,20 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       return created;
     },
     []
+  );
+
+  const getOwnerPersonalDeviceCount = useCallback(
+    (storeId?: string): number => {
+      const targetStoreId = storeId ?? activeStoreId;
+      const latest = hydrateAllDevices();
+      return latest.filter(
+        (d) =>
+          d.storeId === targetStoreId &&
+          !d.revokedAt &&
+          d.deviceType === 'owner_personal'
+      ).length;
+    },
+    [activeStoreId]
   );
 
   const touchBoundDevice = useCallback(
@@ -1291,6 +1320,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const device = registerBoundDevice({
         storeId: target.storeId,
         branchId: target.branchId,
+        deviceType: 'branch_pos',
         deviceName: finalName,
         boundByLabel: `Kode Aktivasi (${target.createdByName})`,
       });
@@ -1312,6 +1342,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         deviceId: device.id,
         storeId: target.storeId,
         branchId: target.branchId,
+        deviceType: 'branch_pos',
         deviceName: device.name,
         boundAt: device.boundAt,
       };
@@ -1527,6 +1558,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         cancelActivationCode,
         redeemActivationCode,
         registerBoundDevice,
+        getOwnerPersonalDeviceCount,
         touchBoundDevice,
         revokeBoundDevice,
         isDeviceRevoked,

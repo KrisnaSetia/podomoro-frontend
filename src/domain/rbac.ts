@@ -1,6 +1,7 @@
 import type {
   BranchId,
   DeviceActivationCode,
+  DeviceType,
   PosBranchLock,
   UserAccount,
   UserRole,
@@ -8,6 +9,7 @@ import type {
 
 export const POS_LOCK_STALE_MS = 45_000;
 export const ACTIVATION_CODE_TTL_MS = 10 * 60 * 1000;
+export const OWNER_PERSONAL_DEVICE_LIMIT = 2;
 
 export function getRoleLabel(role: UserRole): string {
   if (role === 'owner') return 'Owner';
@@ -34,10 +36,14 @@ export function hasUnlimitedDiscount(role: UserRole): boolean {
 export function canAccountLoginOnBranchDevice(
   account: UserAccount,
   storeId: string,
-  branchId: BranchId
+  branchId: BranchId,
+  deviceType: DeviceType = 'branch_pos'
 ): boolean {
   if (!account.isActive || account.storeId !== storeId) {
     return false;
+  }
+  if (deviceType === 'owner_personal') {
+    return account.role === 'owner';
   }
   if (account.role === 'owner' || account.role === 'admin') {
     return true;

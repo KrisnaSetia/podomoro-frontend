@@ -1,5 +1,7 @@
 export type UserRole = 'owner' | 'admin' | 'kasir';
 
+export type DeviceType = 'owner_personal' | 'branch_pos';
+
 export type BranchId = string;
 
 export interface BranchInfo {
@@ -34,6 +36,7 @@ export interface BoundDevice {
   id: string;
   storeId: string;
   branchId: BranchId;
+  deviceType: DeviceType;
   name: string;
   boundAt: string;
   lastActiveAt: string;
@@ -60,6 +63,7 @@ export interface LocalDeviceBinding {
   deviceId: string;
   storeId: string;
   branchId: BranchId;
+  deviceType: DeviceType;
   deviceName: string;
   boundAt: string;
 }
