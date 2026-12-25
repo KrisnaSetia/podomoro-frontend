@@ -1,8 +1,9 @@
-import { Building2, ChevronRight, Lock, MapPin, X } from 'lucide-react';
-import { useSession } from '@/src/context/SessionContext';
-import { useSettings } from '@/src/context/SettingsContext';
-import { getRoleLabel } from '@/src/domain/rbac';
-import type { BranchId } from '@/src/types/auth';
+import { Building2, ChevronRight, Lock, MapPin, X } from "lucide-react";
+import { useSession } from "@/src/context/SessionContext";
+import { useSettings } from "@/src/context/SettingsContext";
+import { getRoleLabel } from "@/src/domain/rbac";
+import type { BranchId } from "@/src/types/auth";
+import { useEffect } from "react";
 
 interface BranchSelectorModalProps {
   defaultBranchId?: BranchId | null;
@@ -18,7 +19,11 @@ export function BranchSelectorModal({
   onClose,
 }: BranchSelectorModalProps) {
   const { activeBranches } = useSettings();
-  const { getBranchPosLock, isBranchPosLockedByOther } = useSession();
+  const { getBranchPosLock, isBranchPosLockedByOther, refreshPosLocks } =
+    useSession();
+  useEffect(() => {
+    void refreshPosLocks();
+  }, [refreshPosLocks]);
 
   return (
     <div
@@ -70,10 +75,10 @@ export function BranchSelectorModal({
                 onClick={() => onSelectBranch(branch.id)}
                 className={`group w-full min-h-[72px] px-3 sm:px-5 py-3 sm:py-4 rounded-2xl border text-left flex items-center justify-between gap-2 sm:gap-4 transition-colors duration-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#506F57] ${
                   isLockedByOther
-                    ? 'border-[#D6DDD7] bg-[#ECEEE9] opacity-80 cursor-not-allowed'
+                    ? "border-[#D6DDD7] bg-[#ECEEE9] opacity-80 cursor-not-allowed"
                     : isCurrent
-                      ? 'border-[#506F57] bg-[#EAF3E7] cursor-pointer'
-                      : 'border-[#DFE5DC] bg-[#F6F5F0] hover:bg-[#EAF3E7] hover:border-[#506F57] cursor-pointer'
+                      ? "border-[#506F57] bg-[#EAF3E7] cursor-pointer"
+                      : "border-[#DFE5DC] bg-[#F6F5F0] hover:bg-[#EAF3E7] hover:border-[#506F57] cursor-pointer"
                 }`}
               >
                 <div className="flex items-start gap-3.5 min-w-0">

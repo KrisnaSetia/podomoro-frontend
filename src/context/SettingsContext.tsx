@@ -6,14 +6,17 @@ import {
   useMemo,
   useState,
   type ReactNode,
-} from 'react';
-import { DEMO_STORE_ID, getBranchById } from '@/src/data/accounts';
+} from "react";
+import { DEMO_STORE_ID, getBranchById } from "@/src/data/accounts";
 import {
   ACTIVATION_CODE_TTL_MS,
   isActivationCodeValid,
-} from '@/src/domain/rbac';
-import { authService, type CreateUserInput } from '@/src/services/authService';
-import { settingsService } from '@/src/services/settingsService';
+} from "@/src/domain/rbac";
+import { authService, type CreateUserInput } from "@/src/services/authService";
+import {
+  settingsService,
+  resolveReviewFlagApi,
+} from "@/src/services/settingsService";
 import type {
   BoundDevice,
   BranchId,
@@ -24,15 +27,15 @@ import type {
   PosBranchLock,
   UserAccount,
   UserRole,
-} from '@/src/types/auth';
+} from "@/src/types/auth";
 import type {
   AdminReviewFlag,
   BranchSettings,
   DiscountPreset,
   ReceiptPaperSize,
   StoreProfile,
-} from '@/src/types/pos';
-import { formatCurrentTimestamp } from '@/src/utils/posHelpers';
+} from "@/src/types/pos";
+import { formatCurrentTimestamp } from "@/src/utils/posHelpers";
 import {
   broadcastWorkspaceSync,
   readLocalJson,
@@ -42,7 +45,7 @@ import {
   writeLocalJson,
   writeLocalString,
   type PersistedSessionData,
-} from '@/src/utils/workspaceStorage';
+} from "@/src/utils/workspaceStorage";
 
 export interface BranchInput {
   code?: string;
@@ -92,23 +95,23 @@ interface StoreSettingsWorkspace {
 }
 
 const DEFAULT_BRANCH_SETTINGS: BranchSettings = {
-  receiptPaperSize: '58mm',
+  receiptPaperSize: "58mm",
   printerConnected: true,
   scannerConnected: true,
-  receiptHeaderNote: '',
-  receiptFooterNote: 'Terima kasih telah berbelanja',
+  receiptHeaderNote: "",
+  receiptFooterNote: "Terima kasih telah berbelanja",
 };
 
 const INITIAL_REVIEW_FLAGS: AdminReviewFlag[] = [
   {
-    id: 'rev-trf-init-004',
-    createdAt: '19 Nov 2026, 16:40',
-    branchId: 'C2',
-    category: 'transfer_shortage',
-    title: 'Catatan Stok Cabang 2',
-    detail: 'Contoh catatan tinjauan admin operasional cabang.',
-    actorName: 'Siti Rahmawati',
-    reference: 'REV-001',
+    id: "rev-trf-init-004",
+    createdAt: "19 Nov 2026, 16:40",
+    branchId: "C2",
+    category: "transfer_shortage",
+    title: "Catatan Stok Cabang 2",
+    detail: "Contoh catatan tinjauan admin operasional cabang.",
+    actorName: "Siti Rahmawati",
+    reference: "REV-001",
     resolved: false,
   },
 ];
@@ -125,14 +128,14 @@ function createDemoSettingsWorkspace(): StoreSettingsWorkspace {
 }
 
 function normalizeStoreNameKey(rawName: string): string {
-  return rawName.trim().replace(/\s+/g, ' ').toLowerCase();
+  return rawName.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 function hydrateSettingsWorkspaces(): Record<string, StoreSettingsWorkspace> {
   const saved = readLocalJson<Record<string, StoreSettingsWorkspace>>(
-    WORKSPACE_STORAGE_KEYS.SETTINGS_WORKSPACES
+    WORKSPACE_STORAGE_KEYS.SETTINGS_WORKSPACES,
   );
-  if (saved && typeof saved === 'object') {
+  if (saved && typeof saved === "object") {
     return {
       ...saved,
       [DEMO_STORE_ID]: saved[DEMO_STORE_ID] ?? createDemoSettingsWorkspace(),
@@ -149,8 +152,8 @@ function hydrateAllUsers(): UserAccount[] {
   if (Array.isArray(saved) && saved.length > 0) {
     // Migrasi data lama: pastikan akun Owner demo tetap ber-role 'owner' dan akun Admin demo tersedia
     const migrated = saved.map((u) => {
-      if (u.id === 'usr-ahmad' && u.role === 'admin') {
-        return { ...u, role: 'owner' as const, demoLabel: 'Owner PODOMORO TK' };
+      if (u.id === "usr-ahmad" && u.role === "admin") {
+        return { ...u, role: "owner" as const, demoLabel: "Owner PODOMORO TK" };
       }
       return u;
     });
@@ -167,21 +170,21 @@ function hydrateAllDevices(): BoundDevice[] {
   return saved.map((d) => ({
     ...d,
     deviceType:
-      d.deviceType === 'owner_personal' ? 'owner_personal' : 'branch_pos',
+      d.deviceType === "owner_personal" ? "owner_personal" : "branch_pos",
   }));
 }
 
 function hydrateAllActivationCodes(): DeviceActivationCode[] {
   const saved = readLocalJson<DeviceActivationCode[]>(
-    WORKSPACE_STORAGE_KEYS.ACTIVATION_CODES
+    WORKSPACE_STORAGE_KEYS.ACTIVATION_CODES,
   );
   return Array.isArray(saved) ? saved : [];
 }
 
-const ACTIVATION_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const ACTIVATION_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 function generateActivationCodeString(): string {
-  let token = '';
+  let token = "";
   for (let i = 0; i < 6; i += 1) {
     token +=
       ACTIVATION_CODE_CHARS[
@@ -193,14 +196,14 @@ function generateActivationCodeString(): string {
 
 function hydrateInitialActiveStoreId(
   workspaces: Record<string, StoreSettingsWorkspace>,
-  users: UserAccount[]
+  users: UserAccount[],
 ): string {
   const savedSession = readLocalJson<PersistedSessionData>(
-    WORKSPACE_STORAGE_KEYS.SESSION
+    WORKSPACE_STORAGE_KEYS.SESSION,
   );
   if (savedSession?.userId) {
     const sessionUser = users.find(
-      (u) => u.id === savedSession.userId && u.isActive
+      (u) => u.id === savedSession.userId && u.isActive,
     );
     if (sessionUser && workspaces[sessionUser.storeId]) {
       return sessionUser.storeId;
@@ -221,24 +224,32 @@ export interface SettingsContextValue {
   switchActiveStore: (storeId: string) => void;
   getStoreProfileById: (storeId: string) => StoreProfile | undefined;
   getStoreBranchInfo: (storeId: string, branchId: BranchId) => BranchInfo;
-  isStoreNameRegistered: (storeName: string, excludeStoreId?: string) => boolean;
+  isStoreNameRegistered: (
+    storeName: string,
+    excludeStoreId?: string,
+  ) => boolean;
 
   storeProfile: StoreProfile;
   updateStoreProfile: (patch: Partial<StoreProfile>) => void;
   branches: BranchInfo[];
   activeBranches: BranchInfo[];
   getBranchInfo: (branchId: BranchId) => BranchInfo;
-  addBranch: (
-    input: BranchInput
-  ) => { ok: boolean; error?: string; branch?: BranchInfo };
+  addBranch: (input: BranchInput) => {
+    ok: boolean;
+    error?: string;
+    branch?: BranchInfo;
+  };
   updateBranch: (
     branchId: BranchId,
-    patch: Partial<BranchInput>
+    patch: Partial<BranchInput>,
   ) => { ok: boolean; error?: string };
   deleteBranch: (branchId: BranchId) => { ok: boolean; error?: string };
-  registerNewStore: (
-    payload: RegisterNewStorePayload
-  ) => { ok: boolean; error?: string; user?: UserAccount; mainBranchId?: BranchId };
+  registerNewStore: (payload: RegisterNewStorePayload) => {
+    ok: boolean;
+    error?: string;
+    user?: UserAccount;
+    mainBranchId?: BranchId;
+  };
 
   users: UserAccount[];
   allUsers: UserAccount[];
@@ -247,22 +258,22 @@ export interface SettingsContextValue {
   activationCodes: DeviceActivationCode[];
   findStoreByAuthOwner: (
     authUserId?: string | null,
-    email?: string | null
+    email?: string | null,
   ) => { storeId: string; owner: UserAccount } | null;
   linkAuthUserToDemoStore: (
     authUserId: string,
     email: string,
-    fullName?: string | null
+    fullName?: string | null,
   ) => { storeId: string; owner: UserAccount };
   createActivationCode: (
     branchId: BranchId,
     createdByName: string,
-    deviceLabel?: string
+    deviceLabel?: string,
   ) => { ok: boolean; code?: DeviceActivationCode; error?: string };
   cancelActivationCode: (codeId: string) => void;
   redeemActivationCode: (
     rawCode: string,
-    customDeviceName?: string
+    customDeviceName?: string,
   ) => { ok: boolean; binding?: LocalDeviceBinding; error?: string };
   registerBoundDevice: (params: {
     storeId: string;
@@ -279,46 +290,56 @@ export interface SettingsContextValue {
   maxCustomAmount: number;
   discountPresets: DiscountPreset[];
   reviewFlags: AdminReviewFlag[];
-  addUser: (
-    input: CreateUserInput & { email?: string }
-  ) => { ok: boolean; error?: string; user?: UserAccount };
+  addUser: (input: CreateUserInput & { email?: string }) => {
+    ok: boolean;
+    error?: string;
+    user?: UserAccount;
+  };
   updateUser: (
     userId: string,
-    patch: UpdateUserInput
+    patch: UpdateUserInput,
   ) => { ok: boolean; error?: string };
   deleteUser: (
     userId: string,
-    currentActorId?: string
+    currentActorId?: string,
   ) => { ok: boolean; error?: string };
   toggleUserActive: (userId: string) => { ok: boolean; error?: string };
   changeUserPassword: (
     userId: string,
     currentPassword: string,
-    newPassword: string
+    newPassword: string,
   ) => { ok: boolean; error?: string };
   resetPasswordByIdentifier: (
     identifier: string,
-    newPassword: string
+    newPassword: string,
   ) => { ok: boolean; error?: string; user?: UserAccount };
   findActiveUserByPin: (
     pin: string,
     branchId?: BranchId,
-    loggedInUser?: UserAccount | null
+    loggedInUser?: UserAccount | null,
   ) => UserAccount | null;
   updateBranchPaperSize: (
     branchId: BranchId,
-    paperSize: ReceiptPaperSize
+    paperSize: ReceiptPaperSize,
   ) => void;
+  hydrateSettingsFromApi: (payload: {
+    storeId: string;
+    storeProfile?: StoreProfile;
+    branches?: BranchInfo[];
+    users?: UserAccount[];
+    discountPresets?: DiscountPreset[];
+    reviewFlags?: AdminReviewFlag[];
+  }) => void;
   updateBranchDeviceSettings: (
     branchId: BranchId,
-    patch: Partial<BranchSettings>
+    patch: Partial<BranchSettings>,
   ) => void;
   updateMaxCustomAmount: (amount: number) => void;
-  addDiscountPreset: (preset: Omit<DiscountPreset, 'id' | 'isActive'>) => void;
+  addDiscountPreset: (preset: Omit<DiscountPreset, "id" | "isActive">) => void;
   toggleDiscountPreset: (presetId: string) => void;
   deleteDiscountPreset: (presetId: string) => void;
   addReviewFlag: (
-    flag: Omit<AdminReviewFlag, 'id' | 'createdAt' | 'resolved'>
+    flag: Omit<AdminReviewFlag, "id" | "createdAt" | "resolved">,
   ) => void;
   appendReviewFlags: (flags: AdminReviewFlag[]) => void;
   resolveReviewFlag: (flagId: string) => void;
@@ -332,11 +353,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   >(() => hydrateSettingsWorkspaces());
 
   const [allUsers, setAllUsers] = useState<UserAccount[]>(() =>
-    hydrateAllUsers()
+    hydrateAllUsers(),
   );
 
   const [allDevices, setAllDevices] = useState<BoundDevice[]>(() =>
-    hydrateAllDevices()
+    hydrateAllDevices(),
   );
 
   const [allActivationCodes, setAllActivationCodes] = useState<
@@ -344,7 +365,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   >(() => hydrateAllActivationCodes());
 
   const [activeStoreIdState, setActiveStoreIdState] = useState<string>(() =>
-    hydrateInitialActiveStoreId(workspacesByStoreId, allUsers)
+    hydrateInitialActiveStoreId(workspacesByStoreId, allUsers),
   );
 
   const activeStoreId = workspacesByStoreId[activeStoreIdState]
@@ -355,7 +376,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     writeLocalJson(
       WORKSPACE_STORAGE_KEYS.SETTINGS_WORKSPACES,
-      workspacesByStoreId
+      workspacesByStoreId,
     );
   }, [workspacesByStoreId]);
 
@@ -368,10 +389,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, [allDevices]);
 
   useEffect(() => {
-    writeLocalJson(
-      WORKSPACE_STORAGE_KEYS.ACTIVATION_CODES,
-      allActivationCodes
-    );
+    writeLocalJson(WORKSPACE_STORAGE_KEYS.ACTIVATION_CODES, allActivationCodes);
   }, [allActivationCodes]);
 
   useEffect(() => {
@@ -380,10 +398,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   // Sinkronkan state perangkat, kode aktivasi, dan pengguna antar tab secara real-time
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === "undefined") return;
 
     const reloadDevices = () => setAllDevices(hydrateAllDevices());
-    const reloadCodes = () => setAllActivationCodes(hydrateAllActivationCodes());
+    const reloadCodes = () =>
+      setAllActivationCodes(hydrateAllActivationCodes());
     const reloadUsers = () => setAllUsers(hydrateAllUsers());
 
     const handleStorage = (e: StorageEvent) => {
@@ -392,20 +411,20 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       if (e.key === WORKSPACE_STORAGE_KEYS.ALL_USERS) reloadUsers();
     };
 
-    window.addEventListener('storage', handleStorage);
+    window.addEventListener("storage", handleStorage);
 
     let channel: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== 'undefined') {
+    if (typeof BroadcastChannel !== "undefined") {
       channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
       channel.onmessage = (event: MessageEvent<{ topic?: string }>) => {
-        if (event.data?.topic === 'devices') reloadDevices();
-        if (event.data?.topic === 'activation_codes') reloadCodes();
-        if (event.data?.topic === 'users') reloadUsers();
+        if (event.data?.topic === "devices") reloadDevices();
+        if (event.data?.topic === "activation_codes") reloadCodes();
+        if (event.data?.topic === "users") reloadUsers();
       };
     }
 
     return () => {
-      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener("storage", handleStorage);
       channel?.close();
     };
   }, []);
@@ -430,16 +449,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const getStoreProfileById = useCallback(
     (storeId: string): StoreProfile | undefined =>
       workspacesByStoreId[storeId]?.storeProfile,
-    [workspacesByStoreId]
+    [workspacesByStoreId],
   );
 
   const getStoreBranchInfo = useCallback(
     (storeId: string, branchId: BranchId): BranchInfo => {
-      const targetBranches =
-        workspacesByStoreId[storeId]?.branches ?? branches;
+      const targetBranches = workspacesByStoreId[storeId]?.branches ?? branches;
       return getBranchById(branchId, targetBranches);
     },
-    [workspacesByStoreId, branches]
+    [workspacesByStoreId, branches],
   );
 
   const isStoreNameRegistered = useCallback(
@@ -450,12 +468,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         if (excludeStoreId && ws.storeProfile.storeId === excludeStoreId) {
           return false;
         }
-        return (
-          normalizeStoreNameKey(ws.storeProfile.storeName) === normalized
-        );
+        return normalizeStoreNameKey(ws.storeProfile.storeName) === normalized;
       });
     },
-    [workspacesByStoreId]
+    [workspacesByStoreId],
   );
 
   const updateCurrentWorkspace = useCallback(
@@ -469,35 +485,32 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         };
       });
     },
-    [activeStoreId]
+    [activeStoreId],
   );
 
   const users = useMemo(
     () => allUsers.filter((u) => u.storeId === activeStoreId),
-    [allUsers, activeStoreId]
+    [allUsers, activeStoreId],
   );
 
   const devices = useMemo(
-    () =>
-      allDevices.filter(
-        (d) => d.storeId === activeStoreId && !d.revokedAt
-      ),
-    [allDevices, activeStoreId]
+    () => allDevices.filter((d) => d.storeId === activeStoreId && !d.revokedAt),
+    [allDevices, activeStoreId],
   );
 
   const activationCodes = useMemo(
     () => allActivationCodes.filter((c) => c.storeId === activeStoreId),
-    [allActivationCodes, activeStoreId]
+    [allActivationCodes, activeStoreId],
   );
 
   const activeBranches = useMemo(
     () => branches.filter((b) => b.isActive !== false),
-    [branches]
+    [branches],
   );
 
   const getBranchInfo = useCallback(
     (branchId: BranchId): BranchInfo => getBranchById(branchId, branches),
-    [branches]
+    [branches],
   );
 
   const updateStoreProfile = useCallback(
@@ -512,7 +525,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         return { ...ws, storeProfile: next };
       });
     },
-    [updateCurrentWorkspace]
+    [updateCurrentWorkspace],
   );
 
   const addBranch = useCallback(
@@ -520,13 +533,13 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const cleanName = input.name.trim();
       const cleanAddress = input.address.trim();
       if (!cleanName || !cleanAddress) {
-        return { ok: false, error: 'Nama cabang dan alamat wajib diisi.' };
+        return { ok: false, error: "Nama cabang dan alamat wajib diisi." };
       }
 
       const nextIndex = branches.length + 1;
       const rawCode = (input.code?.trim() || `C${nextIndex}`)
         .toUpperCase()
-        .replace(/\s+/g, '-');
+        .replace(/\s+/g, "-");
       if (branches.some((b) => b.code.toUpperCase() === rawCode)) {
         return {
           ok: false,
@@ -563,22 +576,22 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
       return { ok: true, branch: created };
     },
-    [branches, updateCurrentWorkspace]
+    [branches, updateCurrentWorkspace],
   );
 
   const updateBranch = useCallback(
     (branchId: BranchId, patch: Partial<BranchInput>) => {
       const target = branches.find((b) => b.id === branchId);
-      if (!target) return { ok: false, error: 'Cabang tidak ditemukan.' };
+      if (!target) return { ok: false, error: "Cabang tidak ditemukan." };
 
       if (patch.isActive === false && target.isActive) {
         const otherActive = branches.some(
-          (b) => b.id !== branchId && b.isActive
+          (b) => b.id !== branchId && b.isActive,
         );
         if (!otherActive) {
           return {
             ok: false,
-            error: 'Minimal harus tersisa 1 cabang aktif.',
+            error: "Minimal harus tersisa 1 cabang aktif.",
           };
         }
       }
@@ -615,21 +628,21 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
       return { ok: true };
     },
-    [branches, updateCurrentWorkspace]
+    [branches, updateCurrentWorkspace],
   );
 
   const deleteBranch = useCallback(
     (branchId: BranchId) => {
       const target = branches.find((b) => b.id === branchId);
-      if (!target) return { ok: false, error: 'Cabang tidak ditemukan.' };
+      if (!target) return { ok: false, error: "Cabang tidak ditemukan." };
 
       const remainingActive = branches.filter(
-        (b) => b.id !== branchId && b.isActive
+        (b) => b.id !== branchId && b.isActive,
       );
       if (remainingActive.length === 0) {
         return {
           ok: false,
-          error: 'Minimal harus tersisa 1 cabang aktif di toko Anda.',
+          error: "Minimal harus tersisa 1 cabang aktif di toko Anda.",
         };
       }
 
@@ -638,7 +651,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         const normalized =
           target.isMainBranch && filtered.length > 0
             ? filtered.map((b, idx) =>
-                idx === 0 ? { ...b, isMainBranch: true } : b
+                idx === 0 ? { ...b, isMainBranch: true } : b,
               )
             : filtered;
         return { ...ws, branches: normalized };
@@ -646,7 +659,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
       return { ok: true };
     },
-    [branches, updateCurrentWorkspace]
+    [branches, updateCurrentWorkspace],
   );
 
   const registerNewStore = useCallback(
@@ -654,10 +667,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const cleanUsername = payload.username.trim().toLowerCase();
       const cleanEmail = payload.email.trim().toLowerCase();
       const cleanOwnerName = payload.ownerName.trim();
-      const cleanStoreName = payload.storeName.trim().replace(/\s+/g, ' ');
+      const cleanStoreName = payload.storeName.trim().replace(/\s+/g, " ");
 
       if (!cleanUsername || !cleanEmail || !cleanOwnerName || !cleanStoreName) {
-        return { ok: false, error: 'Lengkapi seluruh data pendaftaran wajib.' };
+        return { ok: false, error: "Lengkapi seluruh data pendaftaran wajib." };
       }
 
       if (isStoreNameRegistered(cleanStoreName)) {
@@ -681,12 +694,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       }
 
       const validBranches = payload.branches.filter(
-        (b) => b.name.trim() && b.address.trim()
+        (b) => b.name.trim() && b.address.trim(),
       );
       if (validBranches.length === 0) {
         return {
           ok: false,
-          error: 'Minimal 1 cabang toko wajib diisi nama dan alamatnya.',
+          error: "Minimal 1 cabang toko wajib diisi nama dan alamatnya.",
         };
       }
 
@@ -696,7 +709,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const createdBranches: BranchInfo[] = validBranches.map((b, idx) => {
         let code = (b.code?.trim() || `C${idx + 1}`)
           .toUpperCase()
-          .replace(/\s+/g, '-');
+          .replace(/\s+/g, "-");
         if (usedCodes.has(code)) {
           code = `C${idx + 1}`;
         }
@@ -717,7 +730,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const nextProfile: StoreProfile = {
         storeId: newStoreId,
         storeName: cleanStoreName,
-        logoUrl: payload.logoUrl || '',
+        logoUrl: payload.logoUrl || "",
         ownerName: cleanOwnerName,
         ownerEmail: payload.ownerEmail.trim().toLowerCase() || cleanEmail,
         ownerPhone: payload.ownerPhone?.trim() || undefined,
@@ -729,7 +742,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       }
 
       const firstName = cleanOwnerName.split(/\s+/)[0] || cleanOwnerName;
-      const cleanPin = (payload.pin ?? '123456').replace(/\D/g, '') || '123456';
+      const cleanPin = (payload.pin ?? "123456").replace(/\D/g, "") || "123456";
       const newOwnerAccount: UserAccount = {
         id: `usr-owner-${Date.now()}`,
         storeId: newStoreId,
@@ -739,7 +752,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         password: payload.password,
         name: firstName,
         fullName: cleanOwnerName,
-        role: 'owner',
+        role: "owner",
         branchId: null,
         pin: cleanPin,
         demoLabel: `Owner ${cleanStoreName}`,
@@ -777,36 +790,36 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         mainBranchId: createdBranches[0].id,
       };
     },
-    [allUsers, isStoreNameRegistered]
+    [allUsers, isStoreNameRegistered],
   );
 
   const addUser = useCallback(
     (input: CreateUserInput & { email?: string }) => {
-      if (input.role === 'owner') {
+      if (input.role === "owner") {
         return {
           ok: false,
-          error: '1 toko hanya boleh memiliki 1 akun Owner.',
+          error: "1 toko hanya boleh memiliki 1 akun Owner.",
         };
       }
 
       const cleanFullName = input.fullName.trim();
       const cleanUsername = input.username.trim().toLowerCase();
-      const cleanPin = input.pin.replace(/\D/g, '');
+      const cleanPin = input.pin.replace(/\D/g, "");
       const assignedBranch: BranchId | null =
-        input.role === 'admin'
+        input.role === "admin"
           ? null
-          : input.branchId ?? activeBranches[0]?.id ?? 'C1';
+          : (input.branchId ?? activeBranches[0]?.id ?? "C1");
 
       if (!cleanFullName || !cleanUsername) {
-        return { ok: false, error: 'Nama lengkap dan username wajib diisi.' };
+        return { ok: false, error: "Nama lengkap dan username wajib diisi." };
       }
       if (/\s/.test(cleanUsername)) {
-        return { ok: false, error: 'Username tidak boleh mengandung spasi.' };
+        return { ok: false, error: "Username tidak boleh mengandung spasi." };
       }
       if (cleanPin.length < 4 || cleanPin.length > 6) {
         return {
           ok: false,
-          error: 'PIN harus terdiri dari 4 sampai 6 digit angka.',
+          error: "PIN harus terdiri dari 4 sampai 6 digit angka.",
         };
       }
       if (users.some((u) => u.username.toLowerCase() === cleanUsername)) {
@@ -819,9 +832,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const pinCollision = users.find((u) => {
         if (u.pin !== cleanPin) return false;
         if (
-          input.role === 'admin' ||
-          u.role === 'owner' ||
-          u.role === 'admin'
+          input.role === "admin" ||
+          u.role === "owner" ||
+          u.role === "admin"
         ) {
           return true;
         }
@@ -831,7 +844,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       if (pinCollision) {
         const scopeLabel = assignedBranch
           ? getBranchById(assignedBranch, branches).name
-          : 'semua cabang';
+          : "semua cabang";
         return {
           ok: false,
           error: `PIN ${cleanPin} sudah digunakan oleh ${pinCollision.fullName} di ${scopeLabel}. Gunakan PIN lain.`,
@@ -840,12 +853,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
       const firstName = cleanFullName.split(/\s+/)[0] || cleanFullName;
       const demoLabel =
-        input.role === 'admin'
-          ? 'Admin Pusat'
+        input.role === "admin"
+          ? "Admin Pusat"
           : `Kasir ${
-              assignedBranch
-                ? getBranchById(assignedBranch, branches).code
-                : ''
+              assignedBranch ? getBranchById(assignedBranch, branches).code : ""
             }`;
 
       const created: UserAccount = {
@@ -867,45 +878,46 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         writeLocalJson(WORKSPACE_STORAGE_KEYS.ALL_USERS, next);
         return next;
       });
-      broadcastWorkspaceSync('users');
+      broadcastWorkspaceSync("users");
       return { ok: true, user: created };
     },
-    [users, activeStoreId, activeBranches, branches]
+    [users, activeStoreId, activeBranches, branches],
   );
 
   const updateUser = useCallback(
     (userId: string, patch: UpdateUserInput) => {
       const target = users.find((u) => u.id === userId);
-      if (!target) return { ok: false, error: 'Pengguna tidak ditemukan.' };
+      if (!target) return { ok: false, error: "Pengguna tidak ditemukan." };
 
-      const nextRole = target.role === 'owner' ? 'owner' : patch.role ?? target.role;
-      if (target.role !== 'owner' && nextRole === 'owner') {
+      const nextRole =
+        target.role === "owner" ? "owner" : (patch.role ?? target.role);
+      if (target.role !== "owner" && nextRole === "owner") {
         return {
           ok: false,
-          error: '1 toko hanya boleh memiliki 1 akun Owner.',
+          error: "1 toko hanya boleh memiliki 1 akun Owner.",
         };
       }
 
       const nextBranchId =
-        nextRole === 'owner' || nextRole === 'admin'
+        nextRole === "owner" || nextRole === "admin"
           ? null
           : patch.branchId !== undefined
-          ? patch.branchId
-          : target.branchId ?? activeBranches[0]?.id ?? 'C1';
+            ? patch.branchId
+            : (target.branchId ?? activeBranches[0]?.id ?? "C1");
 
       const nextPin =
-        patch.pin !== undefined ? patch.pin.replace(/\D/g, '') : target.pin;
+        patch.pin !== undefined ? patch.pin.replace(/\D/g, "") : target.pin;
       if (nextPin.length < 4 || nextPin.length > 6) {
-        return { ok: false, error: 'PIN harus terdiri dari 4 sampai 6 digit.' };
+        return { ok: false, error: "PIN harus terdiri dari 4 sampai 6 digit." };
       }
 
       const pinCollision = users.find((u) => {
         if (u.id === userId || u.pin !== nextPin) return false;
         if (
-          nextRole === 'owner' ||
-          nextRole === 'admin' ||
-          u.role === 'owner' ||
-          u.role === 'admin'
+          nextRole === "owner" ||
+          nextRole === "admin" ||
+          u.role === "owner" ||
+          u.role === "admin"
         ) {
           return true;
         }
@@ -934,31 +946,31 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
                 branchId: nextBranchId,
                 pin: nextPin,
               }
-            : u
+            : u,
         );
         writeLocalJson(WORKSPACE_STORAGE_KEYS.ALL_USERS, next);
         return next;
       });
-      broadcastWorkspaceSync('users');
+      broadcastWorkspaceSync("users");
       return { ok: true };
     },
-    [users, activeBranches]
+    [users, activeBranches],
   );
 
   const deleteUser = useCallback(
     (userId: string, currentActorId?: string) => {
       const target = users.find((u) => u.id === userId);
-      if (!target) return { ok: false, error: 'Pengguna tidak ditemukan.' };
-      if (target.role === 'owner') {
+      if (!target) return { ok: false, error: "Pengguna tidak ditemukan." };
+      if (target.role === "owner") {
         return {
           ok: false,
-          error: 'Akun Owner tidak dapat dihapus.',
+          error: "Akun Owner tidak dapat dihapus.",
         };
       }
       if (currentActorId && userId === currentActorId) {
         return {
           ok: false,
-          error: 'Anda tidak dapat menghapus akun yang sedang digunakan.',
+          error: "Anda tidak dapat menghapus akun yang sedang digunakan.",
         };
       }
       setAllUsers((prev) => {
@@ -966,56 +978,56 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         writeLocalJson(WORKSPACE_STORAGE_KEYS.ALL_USERS, next);
         return next;
       });
-      broadcastWorkspaceSync('users');
+      broadcastWorkspaceSync("users");
       return { ok: true };
     },
-    [users]
+    [users],
   );
 
   const toggleUserActive = useCallback(
     (userId: string) => {
       const target = users.find((u) => u.id === userId);
-      if (!target) return { ok: false, error: 'Pengguna tidak ditemukan.' };
+      if (!target) return { ok: false, error: "Pengguna tidak ditemukan." };
 
-      if (target.role === 'owner') {
+      if (target.role === "owner") {
         return {
           ok: false,
-          error: 'Akun Owner tidak dapat dinonaktifkan.',
+          error: "Akun Owner tidak dapat dinonaktifkan.",
         };
       }
 
       void authService.toggleUserActive(userId, users);
       setAllUsers((prev) => {
         const next = prev.map((u) =>
-          u.id === userId ? { ...u, isActive: !u.isActive } : u
+          u.id === userId ? { ...u, isActive: !u.isActive } : u,
         );
         writeLocalJson(WORKSPACE_STORAGE_KEYS.ALL_USERS, next);
         return next;
       });
-      broadcastWorkspaceSync('users');
+      broadcastWorkspaceSync("users");
       return { ok: true };
     },
-    [users]
+    [users],
   );
 
   const changeUserPassword = useCallback(
     (userId: string, currentPassword: string, newPassword: string) => {
       const target = allUsers.find((u) => u.id === userId);
-      if (!target) return { ok: false, error: 'Akun tidak ditemukan.' };
+      if (!target) return { ok: false, error: "Akun tidak ditemukan." };
       if (target.password !== currentPassword) {
-        return { ok: false, error: 'Password saat ini tidak sesuai.' };
+        return { ok: false, error: "Password saat ini tidak sesuai." };
       }
       if (newPassword.length < 6) {
-        return { ok: false, error: 'Password baru minimal 6 karakter.' };
+        return { ok: false, error: "Password baru minimal 6 karakter." };
       }
       setAllUsers((prev) =>
         prev.map((u) =>
-          u.id === userId ? { ...u, password: newPassword } : u
-        )
+          u.id === userId ? { ...u, password: newPassword } : u,
+        ),
       );
       return { ok: true };
     },
-    [allUsers]
+    [allUsers],
   );
 
   const resetPasswordByIdentifier = useCallback(
@@ -1024,32 +1036,32 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const target = allUsers.find(
         (u) =>
           u.username.toLowerCase() === cleaned ||
-          u.email?.toLowerCase() === cleaned
+          u.email?.toLowerCase() === cleaned,
       );
       if (!target) {
         return {
           ok: false,
-          error: 'Username atau email tidak ditemukan di sistem.',
+          error: "Username atau email tidak ditemukan di sistem.",
         };
       }
       if (newPassword.length < 6) {
-        return { ok: false, error: 'Password baru minimal 6 karakter.' };
+        return { ok: false, error: "Password baru minimal 6 karakter." };
       }
       setAllUsers((prev) =>
         prev.map((u) =>
-          u.id === target.id ? { ...u, password: newPassword } : u
-        )
+          u.id === target.id ? { ...u, password: newPassword } : u,
+        ),
       );
       return { ok: true, user: target };
     },
-    [allUsers]
+    [allUsers],
   );
 
   const findActiveUserByPin = useCallback(
     (
       pin: string,
       branchId?: BranchId,
-      loggedInUser?: UserAccount | null
+      loggedInUser?: UserAccount | null,
     ): UserAccount | null => {
       const cleaned = pin.trim();
       if (cleaned.length < 4) return null;
@@ -1066,27 +1078,28 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         (u) =>
           u.isActive &&
           u.pin === cleaned &&
-          (u.role === 'owner' ||
-            u.role === 'admin' ||
+          (u.role === "owner" ||
+            u.role === "admin" ||
             !branchId ||
-            u.branchId === branchId)
+            u.branchId === branchId),
       );
       if (exactMatch) return exactMatch;
 
       return users.find((u) => u.isActive && u.pin === cleaned) ?? null;
     },
-    [users]
+    [users],
   );
 
   const findStoreByAuthOwner = useCallback(
     (
       authUserId?: string | null,
-      email?: string | null
+      email?: string | null,
     ): { storeId: string; owner: UserAccount } | null => {
       const normalizedEmail = email?.trim().toLowerCase();
       if (authUserId) {
         const byAuthId = allUsers.find(
-          (u) => u.role === 'owner' && u.isActive && u.authUserId === authUserId
+          (u) =>
+            u.role === "owner" && u.isActive && u.authUserId === authUserId,
         );
         if (byAuthId && workspacesByStoreId[byAuthId.storeId]) {
           return { storeId: byAuthId.storeId, owner: byAuthId };
@@ -1095,9 +1108,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       if (normalizedEmail) {
         const byEmail = allUsers.find(
           (u) =>
-            u.role === 'owner' &&
+            u.role === "owner" &&
             u.isActive &&
-            u.email?.toLowerCase() === normalizedEmail
+            u.email?.toLowerCase() === normalizedEmail,
         );
         if (byEmail && workspacesByStoreId[byEmail.storeId]) {
           return { storeId: byEmail.storeId, owner: byEmail };
@@ -1105,20 +1118,21 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       }
       return null;
     },
-    [allUsers, workspacesByStoreId]
+    [allUsers, workspacesByStoreId],
   );
 
   const linkAuthUserToDemoStore = useCallback(
     (
       authUserId: string,
       email: string,
-      fullName?: string | null
+      fullName?: string | null,
     ): { storeId: string; owner: UserAccount } => {
       const cleanEmail = email.trim().toLowerCase();
       const existingDemoOwner = allUsers.find(
-        (u) => u.storeId === DEMO_STORE_ID && u.role === 'owner'
+        (u) => u.storeId === DEMO_STORE_ID && u.role === "owner",
       );
-      const nextOwnerName = fullName?.trim() || existingDemoOwner?.fullName || 'Owner PODOMORO TK';
+      const nextOwnerName =
+        fullName?.trim() || existingDemoOwner?.fullName || "Owner PODOMORO TK";
       const firstName = nextOwnerName.split(/\s+/)[0] || nextOwnerName;
 
       const updatedOwner: UserAccount = existingDemoOwner
@@ -1131,17 +1145,17 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
             isActive: true,
           }
         : {
-            id: 'usr-ahmad',
+            id: "usr-ahmad",
             storeId: DEMO_STORE_ID,
             authUserId,
-            username: 'ahmad',
+            username: "ahmad",
             email: cleanEmail,
             name: firstName,
             fullName: nextOwnerName,
-            role: 'owner',
+            role: "owner",
             branchId: null,
-            pin: '123456',
-            demoLabel: 'Owner PODOMORO TK',
+            pin: "123456",
+            demoLabel: "Owner PODOMORO TK",
             isActive: true,
           };
 
@@ -1153,11 +1167,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         writeLocalJson(WORKSPACE_STORAGE_KEYS.ALL_USERS, next);
         return next;
       });
-      broadcastWorkspaceSync('users');
+      broadcastWorkspaceSync("users");
 
       return { storeId: DEMO_STORE_ID, owner: updatedOwner };
     },
-    [allUsers]
+    [allUsers],
   );
 
   const registerBoundDevice = useCallback(
@@ -1169,7 +1183,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       boundByLabel: string;
     }): BoundDevice => {
       const now = new Date().toISOString();
-      const deviceType: DeviceType = params.deviceType ?? 'branch_pos';
+      const deviceType: DeviceType = params.deviceType ?? "branch_pos";
       const created: BoundDevice = {
         id: `dev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         storeId: params.storeId,
@@ -1177,8 +1191,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         deviceType,
         name:
           params.deviceName.trim() ||
-          (deviceType === 'owner_personal'
-            ? 'Perangkat Pribadi Owner'
+          (deviceType === "owner_personal"
+            ? "Perangkat Pribadi Owner"
             : `Perangkat ${params.branchId}`),
         boundAt: now,
         lastActiveAt: now,
@@ -1192,10 +1206,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         writeLocalJson(WORKSPACE_STORAGE_KEYS.DEVICES, next);
         return next;
       });
-      broadcastWorkspaceSync('devices');
+      broadcastWorkspaceSync("devices");
       return created;
     },
-    []
+    [],
   );
 
   const getOwnerPersonalDeviceCount = useCallback(
@@ -1206,10 +1220,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         (d) =>
           d.storeId === targetStoreId &&
           !d.revokedAt &&
-          d.deviceType === 'owner_personal'
+          d.deviceType === "owner_personal",
       ).length;
     },
-    [activeStoreId]
+    [activeStoreId],
   );
 
   const touchBoundDevice = useCallback(
@@ -1227,26 +1241,26 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
                 activeUserId:
                   activeUser === undefined
                     ? d.activeUserId
-                    : activeUser?.id ?? null,
+                    : (activeUser?.id ?? null),
                 activeUserName:
                   activeUser === undefined
                     ? d.activeUserName
-                    : activeUser?.fullName ?? null,
+                    : (activeUser?.fullName ?? null),
               }
-            : d
+            : d,
         );
         writeLocalJson(WORKSPACE_STORAGE_KEYS.DEVICES, next);
         return next;
       });
     },
-    []
+    [],
   );
 
   const createActivationCode = useCallback(
     (branchId: BranchId, createdByName: string, deviceLabel?: string) => {
       const branchExists = activeBranches.some((b) => b.id === branchId);
       if (!branchExists) {
-        return { ok: false, error: 'Cabang tujuan tidak ditemukan.' };
+        return { ok: false, error: "Cabang tujuan tidak ditemukan." };
       }
 
       const now = Date.now();
@@ -1267,10 +1281,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         writeLocalJson(WORKSPACE_STORAGE_KEYS.ACTIVATION_CODES, next);
         return next;
       });
-      broadcastWorkspaceSync('activation_codes');
+      broadcastWorkspaceSync("activation_codes");
       return { ok: true, code: created };
     },
-    [activeBranches, activeStoreId]
+    [activeBranches, activeStoreId],
   );
 
   const cancelActivationCode = useCallback((codeId: string) => {
@@ -1279,24 +1293,25 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       writeLocalJson(WORKSPACE_STORAGE_KEYS.ACTIVATION_CODES, next);
       return next;
     });
-    broadcastWorkspaceSync('activation_codes');
+    broadcastWorkspaceSync("activation_codes");
   }, []);
 
   const redeemActivationCode = useCallback(
     (rawCode: string, customDeviceName?: string) => {
       const normalized = rawCode.trim().toUpperCase();
       if (!normalized) {
-        return { ok: false, error: 'Masukkan kode aktivasi terlebih dahulu.' };
+        return { ok: false, error: "Masukkan kode aktivasi terlebih dahulu." };
       }
 
       const latestCodes = hydrateAllActivationCodes();
       const target = latestCodes.find(
-        (c) => c.code.toUpperCase() === normalized
+        (c) => c.code.toUpperCase() === normalized,
       );
       if (!target) {
         return {
           ok: false,
-          error: 'Kode aktivasi tidak ditemukan. Periksa kembali kode dari Owner.',
+          error:
+            "Kode aktivasi tidak ditemukan. Periksa kembali kode dari Owner.",
         };
       }
 
@@ -1305,9 +1320,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         return {
           ok: false,
           error:
-            check.reason === 'used'
-              ? 'Kode aktivasi ini sudah pernah digunakan.'
-              : 'Kode aktivasi sudah kedaluwarsa (berlaku 10 menit). Minta kode baru ke Owner.',
+            check.reason === "used"
+              ? "Kode aktivasi ini sudah pernah digunakan."
+              : "Kode aktivasi sudah kedaluwarsa (berlaku 10 menit). Minta kode baru ke Owner.",
         };
       }
 
@@ -1320,7 +1335,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const device = registerBoundDevice({
         storeId: target.storeId,
         branchId: target.branchId,
-        deviceType: 'branch_pos',
+        deviceType: "branch_pos",
         deviceName: finalName,
         boundByLabel: `Kode Aktivasi (${target.createdByName})`,
       });
@@ -1331,25 +1346,25 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         const next = base.map((c) =>
           c.id === target.id
             ? { ...c, usedAt: now, usedByDeviceId: device.id }
-            : c
+            : c,
         );
         writeLocalJson(WORKSPACE_STORAGE_KEYS.ACTIVATION_CODES, next);
         return next;
       });
-      broadcastWorkspaceSync('activation_codes');
+      broadcastWorkspaceSync("activation_codes");
 
       const binding: LocalDeviceBinding = {
         deviceId: device.id,
         storeId: target.storeId,
         branchId: target.branchId,
-        deviceType: 'branch_pos',
+        deviceType: "branch_pos",
         deviceName: device.name,
         boundAt: device.boundAt,
       };
 
       return { ok: true, binding };
     },
-    [getStoreBranchInfo, registerBoundDevice]
+    [getStoreBranchInfo, registerBoundDevice],
   );
 
   const revokeBoundDevice = useCallback((deviceId: string) => {
@@ -1373,13 +1388,13 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     });
 
     if (!found) {
-      return { ok: false, error: 'Perangkat aktif tidak ditemukan.' };
+      return { ok: false, error: "Perangkat aktif tidak ditemukan." };
     }
 
     // Hapus lock POS yang dipegang oleh perangkat yang di-revoke
     const currentLocks =
       readLocalJson<Record<string, PosBranchLock>>(
-        WORKSPACE_STORAGE_KEYS.POS_LOCKS
+        WORKSPACE_STORAGE_KEYS.POS_LOCKS,
       ) ?? {};
     let lockChanged = false;
     const nextLocks: Record<string, PosBranchLock> = {};
@@ -1392,10 +1407,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     }
     if (lockChanged) {
       writeLocalJson(WORKSPACE_STORAGE_KEYS.POS_LOCKS, nextLocks);
-      broadcastWorkspaceSync('pos_locks');
+      broadcastWorkspaceSync("pos_locks");
     }
 
-    broadcastWorkspaceSync('devices');
+    broadcastWorkspaceSync("devices");
     return { ok: true };
   }, []);
 
@@ -1405,7 +1420,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       if (!target) return false;
       return Boolean(target.revokedAt);
     },
-    [allDevices]
+    [allDevices],
   );
 
   const updateBranchPaperSize = useCallback(
@@ -1422,7 +1437,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         },
       }));
     },
-    [updateCurrentWorkspace]
+    [updateCurrentWorkspace],
   );
 
   const updateBranchDeviceSettings = useCallback(
@@ -1439,7 +1454,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         },
       }));
     },
-    [updateCurrentWorkspace]
+    [updateCurrentWorkspace],
   );
 
   const updateMaxCustomAmount = useCallback(
@@ -1451,11 +1466,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         maxCustomAmount: nextAmount,
       }));
     },
-    [updateCurrentWorkspace]
+    [updateCurrentWorkspace],
   );
 
   const addDiscountPreset = useCallback(
-    (preset: Omit<DiscountPreset, 'id' | 'isActive'>) => {
+    (preset: Omit<DiscountPreset, "id" | "isActive">) => {
       const created: DiscountPreset = {
         ...preset,
         id: `disc-${Date.now()}`,
@@ -1466,7 +1481,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         discountPresets: [...ws.discountPresets, created],
       }));
     },
-    [updateCurrentWorkspace]
+    [updateCurrentWorkspace],
   );
 
   const toggleDiscountPreset = useCallback(
@@ -1474,11 +1489,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       updateCurrentWorkspace((ws) => ({
         ...ws,
         discountPresets: ws.discountPresets.map((d) =>
-          d.id === presetId ? { ...d, isActive: !d.isActive } : d
+          d.id === presetId ? { ...d, isActive: !d.isActive } : d,
         ),
       }));
     },
-    [updateCurrentWorkspace]
+    [updateCurrentWorkspace],
   );
 
   const deleteDiscountPreset = useCallback(
@@ -1488,11 +1503,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         discountPresets: ws.discountPresets.filter((d) => d.id !== presetId),
       }));
     },
-    [updateCurrentWorkspace]
+    [updateCurrentWorkspace],
   );
 
   const addReviewFlag = useCallback(
-    (flag: Omit<AdminReviewFlag, 'id' | 'createdAt' | 'resolved'>) => {
+    (flag: Omit<AdminReviewFlag, "id" | "createdAt" | "resolved">) => {
       const next: AdminReviewFlag = {
         ...flag,
         id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -1504,7 +1519,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         reviewFlags: [next, ...ws.reviewFlags],
       }));
     },
-    [updateCurrentWorkspace]
+    [updateCurrentWorkspace],
   );
 
   const appendReviewFlags = useCallback(
@@ -1515,19 +1530,75 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         reviewFlags: [...flags, ...ws.reviewFlags],
       }));
     },
-    [updateCurrentWorkspace]
+    [updateCurrentWorkspace],
   );
 
   const resolveReviewFlag = useCallback(
     (flagId: string) => {
+      void resolveReviewFlagApi(flagId).catch(() => {});
       updateCurrentWorkspace((ws) => ({
         ...ws,
         reviewFlags: ws.reviewFlags.map((f) =>
-          f.id === flagId ? { ...f, resolved: true } : f
+          f.id === flagId ? { ...f, resolved: true } : f,
         ),
       }));
     },
-    [updateCurrentWorkspace]
+    [updateCurrentWorkspace],
+  );
+
+  const hydrateSettingsFromApi = useCallback(
+    (payload: {
+      storeId: string;
+      storeProfile?: StoreProfile;
+      branches?: BranchInfo[];
+      users?: UserAccount[];
+      discountPresets?: DiscountPreset[];
+      reviewFlags?: AdminReviewFlag[];
+    }) => {
+      const targetId = payload.storeId;
+      if (!targetId) return;
+
+      setWorkspacesByStoreId((prev) => {
+        const base: StoreSettingsWorkspace = prev[targetId] ?? {
+          storeProfile: payload.storeProfile ?? {
+            storeId: targetId,
+            storeName: "Toko PurnaKas",
+            ownerName: "",
+            ownerEmail: "",
+          },
+          branches: payload.branches ?? [],
+          branchSettings: {},
+          maxCustomAmount: 50_000,
+          discountPresets: payload.discountPresets ?? [],
+          reviewFlags: payload.reviewFlags ?? [],
+        };
+
+        return {
+          ...prev,
+          [targetId]: {
+            ...base,
+            ...(payload.storeProfile
+              ? { storeProfile: payload.storeProfile }
+              : {}),
+            ...(payload.branches ? { branches: payload.branches } : {}),
+            ...(payload.discountPresets
+              ? { discountPresets: payload.discountPresets }
+              : {}),
+            ...(payload.reviewFlags
+              ? { reviewFlags: payload.reviewFlags }
+              : {}),
+          },
+        };
+      });
+
+      if (payload.users) {
+        setAllUsers((prev) => {
+          const otherStoreUsers = prev.filter((u) => u.storeId !== targetId);
+          return [...otherStoreUsers, ...payload.users!];
+        });
+      }
+    },
+    [],
   );
 
   return (
@@ -1582,6 +1653,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         addReviewFlag,
         appendReviewFlags,
         resolveReviewFlag,
+        hydrateSettingsFromApi,
       }}
     >
       {children}
@@ -1592,7 +1664,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 export function useSettings(): SettingsContextValue {
   const ctx = useContext(SettingsContext);
   if (!ctx) {
-    throw new Error('useSettings harus digunakan di dalam SettingsProvider');
+    throw new Error("useSettings harus digunakan di dalam SettingsProvider");
   }
   return ctx;
 }

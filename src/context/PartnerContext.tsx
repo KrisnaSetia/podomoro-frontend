@@ -5,24 +5,30 @@ import {
   useEffect,
   useState,
   type ReactNode,
-} from 'react';
-import { useSettings } from '@/src/context/SettingsContext';
-import { DEMO_STORE_ID } from '@/src/data/accounts';
+} from "react";
+import { useSettings } from "@/src/context/SettingsContext";
 import {
-  partnerService,
+  createCustomerApi,
+  createSupplierApi,
+  createSupplierCompanyApi,
+  deleteSupplierApi,
+  deleteSupplierCompanyApi,
+  updateCustomerApi,
+  updateSupplierApi,
+  updateSupplierCompanyApi,
   type CreateCustomerInput,
-} from '@/src/services/partnerService';
+} from "@/src/services/partnerService";
 import type {
   Customer,
   ProductCategory,
   Supplier,
   SupplierCompany,
-} from '@/src/types/pos';
+} from "@/src/types/pos";
 import {
   readLocalJson,
   WORKSPACE_STORAGE_KEYS,
   writeLocalJson,
-} from '@/src/utils/workspaceStorage';
+} from "@/src/utils/workspaceStorage";
 
 interface PartnerStoreSlice {
   suppliers: Supplier[];
@@ -40,11 +46,17 @@ export interface PartnerContextValue {
   suppliers: Supplier[];
   supplierCompanies: SupplierCompany[];
   customers: Customer[];
+  hydratePartnersFromApi: (payload: {
+    storeId: string;
+    suppliers?: Supplier[];
+    supplierCompanies?: SupplierCompany[];
+    customers?: Customer[];
+  }) => void;
   addCustomer: (input: CreateCustomerInput) => Customer;
   toggleCustomerActive: (customerId: string) => void;
-  addSupplier: (supplier: Omit<Supplier, 'id'>) => Supplier;
+  addSupplier: (supplier: Omit<Supplier, "id">) => Supplier;
   addSuppliersBatch: (newSuppliers: Supplier[]) => void;
-  updateSupplier: (supplierId: string, updated: Omit<Supplier, 'id'>) => void;
+  updateSupplier: (supplierId: string, updated: Omit<Supplier, "id">) => void;
   deleteSupplier: (supplierId: string) => void;
   addSupplierCompany: (name: string) => {
     ok: boolean;
@@ -53,7 +65,7 @@ export interface PartnerContextValue {
   };
   renameSupplierCompany: (
     companyId: string,
-    newName: string
+    newName: string,
   ) => {
     ok: boolean;
     company?: SupplierCompany;
@@ -65,7 +77,7 @@ export interface PartnerContextValue {
   };
   syncSupplierCategoryRename: (
     oldName: ProductCategory,
-    newName: ProductCategory
+    newName: ProductCategory,
   ) => void;
   syncSupplierCategoryDelete: (categoryName: ProductCategory) => void;
 }
@@ -77,22 +89,11 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
 
   const [byStore, setByStore] = useState<Record<string, PartnerStoreSlice>>(
     () => {
-      const demoSlice: PartnerStoreSlice = {
-        suppliers: partnerService.getInitialSuppliers(),
-        supplierCompanies: partnerService.getInitialSupplierCompanies(),
-        customers: partnerService.getInitialCustomers(),
-      };
       const saved = readLocalJson<Record<string, PartnerStoreSlice>>(
-        WORKSPACE_STORAGE_KEYS.PARTNERS
+        WORKSPACE_STORAGE_KEYS.PARTNERS,
       );
-      if (saved && typeof saved === 'object') {
-        return {
-          ...saved,
-          [DEMO_STORE_ID]: saved[DEMO_STORE_ID] ?? demoSlice,
-        };
-      }
-      return { [DEMO_STORE_ID]: demoSlice };
-    }
+      return saved && typeof saved === "object" ? saved : {};
+    },
   );
 
   useEffect(() => {
@@ -112,55 +113,95 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
         };
       });
     },
-    [activeStoreId]
+    [activeStoreId],
+  );
+
+  const hydratePartnersFromApi = useCallback(
+    (payload: {
+      storeId: string;
+      suppliers?: Supplier[];
+      supplierCompanies?: SupplierCompany[];
+      customers?: Customer[];
+    }) => {
+      if (!payload.storeId) return;
+      setByStore((prev) => {
+        const base = prev[payload.storeId] ?? EMPTY_PARTNER_SLICE;
+        return {
+          ...prev,
+          [payload.storeId]: {
+            suppliers: payload.suppliers ?? base.suppliers,
+            supplierCompanies:
+              payload.supplierCompanies ?? base.supplierCompanies,
+            customers: payload.customers ?? base.customers,
+          },
+        };
+      });
+    },
+    [],
   );
 
   const addCustomer = useCallback(
     (input: CreateCustomerInput): Customer => {
-      const created: Customer = {
+      const tempId = `cust-${Date.now()}`;
+      const optimistic: Customer = {
         name: input.name,
         phone: input.phone,
         type: input.type,
         originBranchId: input.originBranchId,
-        id: `cust-${Date.now()}`,
-        segment: input.type === 'Grosir' ? 'Langganan' : 'Reguler',
+        id: tempId,
+        segment: input.type === "Grosir" ? "Langganan" : "Reguler",
         initialMonthlySpend: 0,
         frequentProductIds: [],
         isActive: true,
       };
-      void partnerService.createCustomer(input);
       updateCurrentSlice((slice) => ({
         ...slice,
-        customers: [created, ...slice.customers],
+        customers: [optimistic, ...slice.customers],
       }));
-      return created;
+
+      void createCustomerApi(input)
+        .then((created) => {
+          updateCurrentSlice((slice) => ({
+            ...slice,
+            customers: slice.customers.map((c) =>
+              c.id === tempId ? created : c,
+            ),
+          }));
+        })
+        .catch(() => {});
+
+      return optimistic;
     },
-    [updateCurrentSlice]
+    [updateCurrentSlice],
   );
 
   const toggleCustomerActive = useCallback(
     (customerId: string) => {
-      void partnerService.toggleCustomerActive(customerId);
+      const target = customers.find((c) => c.id === customerId);
+      const nextIsActive = target ? target.isActive === false : true;
+      void updateCustomerApi(customerId, { isActive: nextIsActive }).catch(
+        () => {},
+      );
       updateCurrentSlice((slice) => ({
         ...slice,
         customers: slice.customers.map((c) =>
-          c.id === customerId ? { ...c, isActive: c.isActive === false } : c
+          c.id === customerId ? { ...c, isActive: nextIsActive } : c,
         ),
       }));
     },
-    [updateCurrentSlice]
+    [customers, updateCurrentSlice],
   );
 
   const addSupplierCompany = useCallback(
     (
-      name: string
+      name: string,
     ): { ok: boolean; company?: SupplierCompany; error?: string } => {
       const cleaned = name.trim();
       if (!cleaned) {
-        return { ok: false, error: 'Nama perusahaan tidak boleh kosong.' };
+        return { ok: false, error: "Nama perusahaan tidak boleh kosong." };
       }
       const existing = supplierCompanies.find(
-        (c) => c.name.toLowerCase() === cleaned.toLowerCase()
+        (c) => c.name.toLowerCase() === cleaned.toLowerCase(),
       );
       if (existing) {
         return {
@@ -168,35 +209,45 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
           error: `Perusahaan "${existing.name}" sudah terdaftar.`,
         };
       }
-      const created: SupplierCompany = {
-        id: `comp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-        name: cleaned,
-      };
+      const tempId = `comp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+      const optimistic: SupplierCompany = { id: tempId, name: cleaned };
       updateCurrentSlice((slice) => ({
         ...slice,
-        supplierCompanies: [...slice.supplierCompanies, created],
+        supplierCompanies: [...slice.supplierCompanies, optimistic],
       }));
-      return { ok: true, company: created };
+
+      void createSupplierCompanyApi(cleaned)
+        .then((created) => {
+          updateCurrentSlice((slice) => ({
+            ...slice,
+            supplierCompanies: slice.supplierCompanies.map((c) =>
+              c.id === tempId ? created : c,
+            ),
+          }));
+        })
+        .catch(() => {});
+
+      return { ok: true, company: optimistic };
     },
-    [supplierCompanies, updateCurrentSlice]
+    [supplierCompanies, updateCurrentSlice],
   );
 
   const renameSupplierCompany = useCallback(
     (
       companyId: string,
-      newName: string
+      newName: string,
     ): { ok: boolean; company?: SupplierCompany; error?: string } => {
-      const cleaned = newName.trim().replace(/\s+/g, ' ');
+      const cleaned = newName.trim().replace(/\s+/g, " ");
       if (!cleaned) {
-        return { ok: false, error: 'Nama perusahaan tidak boleh kosong.' };
+        return { ok: false, error: "Nama perusahaan tidak boleh kosong." };
       }
       const target = supplierCompanies.find((c) => c.id === companyId);
       if (!target) {
-        return { ok: false, error: 'Perusahaan tidak ditemukan.' };
+        return { ok: false, error: "Perusahaan tidak ditemukan." };
       }
       const duplicate = supplierCompanies.find(
         (c) =>
-          c.id !== companyId && c.name.toLowerCase() === cleaned.toLowerCase()
+          c.id !== companyId && c.name.toLowerCase() === cleaned.toLowerCase(),
       );
       if (duplicate) {
         return {
@@ -205,33 +256,34 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
         };
       }
       const updatedCompany: SupplierCompany = { ...target, name: cleaned };
+      void updateSupplierCompanyApi(companyId, cleaned).catch(() => {});
       updateCurrentSlice((slice) => ({
         ...slice,
         supplierCompanies: slice.supplierCompanies.map((c) =>
-          c.id === companyId ? updatedCompany : c
+          c.id === companyId ? updatedCompany : c,
         ),
         suppliers: slice.suppliers.map((sup) =>
           sup.companyId === companyId ||
           sup.companyName.toLowerCase() === target.name.toLowerCase()
             ? { ...sup, companyId, companyName: cleaned }
-            : sup
+            : sup,
         ),
       }));
       return { ok: true, company: updatedCompany };
     },
-    [supplierCompanies, updateCurrentSlice]
+    [supplierCompanies, updateCurrentSlice],
   );
 
   const deleteSupplierCompany = useCallback(
     (companyId: string): { ok: boolean; error?: string } => {
       const target = supplierCompanies.find((c) => c.id === companyId);
       if (!target) {
-        return { ok: false, error: 'Perusahaan tidak ditemukan.' };
+        return { ok: false, error: "Perusahaan tidak ditemukan." };
       }
       const linkedSales = suppliers.filter(
         (sup) =>
           sup.companyId === companyId ||
-          sup.companyName.toLowerCase() === target.name.toLowerCase()
+          sup.companyName.toLowerCase() === target.name.toLowerCase(),
       );
       if (linkedSales.length > 0) {
         return {
@@ -239,31 +291,41 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
           error: `Perusahaan "${target.name}" masih terhubung dengan ${linkedSales.length} kontak sales. Hapus atau pindahkan kontak sales terkait terlebih dahulu.`,
         };
       }
+      void deleteSupplierCompanyApi(companyId).catch(() => {});
       updateCurrentSlice((slice) => ({
         ...slice,
         supplierCompanies: slice.supplierCompanies.filter(
-          (c) => c.id !== companyId
+          (c) => c.id !== companyId,
         ),
       }));
       return { ok: true };
     },
-    [supplierCompanies, suppliers, updateCurrentSlice]
+    [supplierCompanies, suppliers, updateCurrentSlice],
   );
 
   const addSupplier = useCallback(
-    (supplierInput: Omit<Supplier, 'id'>): Supplier => {
-      const created: Supplier = {
-        ...supplierInput,
-        id: `sup-${Date.now()}`,
-      };
-      void partnerService.createSupplier(supplierInput);
+    (supplierInput: Omit<Supplier, "id">): Supplier => {
+      const tempId = `sup-${Date.now()}`;
+      const optimistic: Supplier = { ...supplierInput, id: tempId };
       updateCurrentSlice((slice) => ({
         ...slice,
-        suppliers: [created, ...slice.suppliers],
+        suppliers: [optimistic, ...slice.suppliers],
       }));
-      return created;
+
+      void createSupplierApi(supplierInput)
+        .then((created) => {
+          updateCurrentSlice((slice) => ({
+            ...slice,
+            suppliers: slice.suppliers.map((s) =>
+              s.id === tempId ? created : s,
+            ),
+          }));
+        })
+        .catch(() => {});
+
+      return optimistic;
     },
-    [updateCurrentSlice]
+    [updateCurrentSlice],
   );
 
   const addSuppliersBatch = useCallback(
@@ -274,31 +336,31 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
         suppliers: [...newSuppliers, ...slice.suppliers],
       }));
     },
-    [updateCurrentSlice]
+    [updateCurrentSlice],
   );
 
   const updateSupplier = useCallback(
-    (supplierId: string, updated: Omit<Supplier, 'id'>) => {
-      void partnerService.updateSupplier(supplierId, updated);
+    (supplierId: string, updated: Omit<Supplier, "id">) => {
+      void updateSupplierApi(supplierId, updated).catch(() => {});
       updateCurrentSlice((slice) => ({
         ...slice,
         suppliers: slice.suppliers.map((sup) =>
-          sup.id === supplierId ? { ...updated, id: supplierId } : sup
+          sup.id === supplierId ? { ...updated, id: supplierId } : sup,
         ),
       }));
     },
-    [updateCurrentSlice]
+    [updateCurrentSlice],
   );
 
   const deleteSupplier = useCallback(
     (supplierId: string) => {
-      void partnerService.deleteSupplier(supplierId);
+      void deleteSupplierApi(supplierId).catch(() => {});
       updateCurrentSlice((slice) => ({
         ...slice,
         suppliers: slice.suppliers.filter((sup) => sup.id !== supplierId),
       }));
     },
-    [updateCurrentSlice]
+    [updateCurrentSlice],
   );
 
   const syncSupplierCategoryRename = useCallback(
@@ -311,7 +373,7 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
         })),
       }));
     },
-    [updateCurrentSlice]
+    [updateCurrentSlice],
   );
 
   const syncSupplierCategoryDelete = useCallback(
@@ -324,7 +386,7 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
         })),
       }));
     },
-    [updateCurrentSlice]
+    [updateCurrentSlice],
   );
 
   return (
@@ -333,6 +395,7 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
         suppliers,
         supplierCompanies,
         customers,
+        hydratePartnersFromApi,
         addCustomer,
         toggleCustomerActive,
         addSupplier,
@@ -354,7 +417,7 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
 export function usePartners(): PartnerContextValue {
   const ctx = useContext(PartnerContext);
   if (!ctx) {
-    throw new Error('usePartners harus digunakan di dalam PartnerProvider');
+    throw new Error("usePartners harus digunakan di dalam PartnerProvider");
   }
   return ctx;
 }

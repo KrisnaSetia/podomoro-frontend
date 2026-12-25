@@ -1,15 +1,24 @@
-export type DataSourceMode = 'mock' | 'api';
+import { supabase } from "@/src/services/supabaseClient";
+
+// TODO(transisi): hapus DataSourceMode & DATA_SOURCE_MODE setelah semua service (M2–M7) pindah penuh ke API
+export type DataSourceMode = "mock" | "api";
 
 const rawBaseUrl =
-  typeof import.meta !== 'undefined' && import.meta.env
+  typeof import.meta !== "undefined" && import.meta.env
     ? (import.meta.env.VITE_API_BASE_URL as string | undefined)
     : undefined;
 
-export const API_BASE_URL = (rawBaseUrl ?? '').replace(/\/+$/, '');
+export const API_BASE_URL = (rawBaseUrl ?? "http://localhost:4000").replace(
+  /\/+$/,
+  "",
+);
 
-export const DATA_SOURCE_MODE: DataSourceMode = API_BASE_URL ? 'api' : 'mock';
+export const DATA_SOURCE_MODE: DataSourceMode = API_BASE_URL ? "api" : "mock";
 
-const AUTH_TOKEN_KEY = 'podomoro_auth_token';
+const APP_TOKEN_KEY = "podomoro_auth_token";
+const DEVICE_TOKEN_KEY = "purnakas_device_token";
+
+export type ApiAuthMode = "app" | "device" | "supabase" | "none";
 
 export class ApiClientError extends Error {
   status: number;
@@ -20,10 +29,10 @@ export class ApiClientError extends Error {
     message: string,
     status: number,
     code?: string,
-    details?: unknown
+    details?: unknown,
   ) {
     super(message);
-    this.name = 'ApiClientError';
+    this.name = "ApiClientError";
     this.status = status;
     this.code = code;
     this.details = details;
@@ -32,7 +41,7 @@ export class ApiClientError extends Error {
 
 export function getAuthToken(): string | null {
   try {
-    return window.sessionStorage.getItem(AUTH_TOKEN_KEY);
+    return window.sessionStorage.getItem(APP_TOKEN_KEY);
   } catch {
     return null;
   }
@@ -41,36 +50,63 @@ export function getAuthToken(): string | null {
 export function setAuthToken(token: string | null): void {
   try {
     if (token) {
-      window.sessionStorage.setItem(AUTH_TOKEN_KEY, token);
+      window.sessionStorage.setItem(APP_TOKEN_KEY, token);
     } else {
-      window.sessionStorage.removeItem(AUTH_TOKEN_KEY);
+      window.sessionStorage.removeItem(APP_TOKEN_KEY);
     }
   } catch {
     // Abaikan jika storage tidak tersedia
   }
 }
 
+export function getDeviceToken(): string | null {
+  try {
+    return window.localStorage.getItem(DEVICE_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setDeviceToken(token: string | null): void {
+  try {
+    if (token) {
+      window.localStorage.setItem(DEVICE_TOKEN_KEY, token);
+    } else {
+      window.localStorage.removeItem(DEVICE_TOKEN_KEY);
+    }
+  } catch {
+    // Abaikan jika storage tidak tersedia
+  }
+}
+
+type AuthErrorListener = (code: "DEVICE_REVOKED" | "UNAUTHORIZED") => void;
+let authErrorListener: AuthErrorListener | null = null;
+
+export function registerAuthErrorHandler(
+  listener: AuthErrorListener | null,
+): void {
+  authErrorListener = listener;
+}
+
 export interface ApiRequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  // TODO(transisi): hapus 'PUT' setelah M4 & M7 beralih ke 'PATCH'
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined | null>;
   headers?: Record<string, string>;
+  authMode?: ApiAuthMode;
   timeoutMs?: number;
   signal?: AbortSignal;
 }
 
-function buildUrl(
-  path: string,
-  query?: ApiRequestOptions['query']
-): string {
-  const base = API_BASE_URL || '';
-  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  let url = `${base}${normalizedPath}`;
+function buildUrl(path: string, query?: ApiRequestOptions["query"]): string {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  let url = `${API_BASE_URL}${normalizedPath}`;
 
   if (query) {
     const params = new URLSearchParams();
     for (const [key, val] of Object.entries(query)) {
-      if (val !== undefined && val !== null && val !== '') {
+      if (val !== undefined && val !== null && val !== "") {
         params.set(key, String(val));
       }
     }
@@ -82,85 +118,125 @@ function buildUrl(
 
 export async function apiRequest<TResponse>(
   path: string,
-  options: ApiRequestOptions = {}
+  options: ApiRequestOptions = {},
 ): Promise<TResponse> {
   const {
-    method = 'GET',
+    method = "GET",
     body,
     query,
     headers = {},
+    authMode = "app",
     timeoutMs = 15_000,
     signal,
   } = options;
 
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
-
   const onExternalAbort = () => controller.abort();
-  signal?.addEventListener('abort', onExternalAbort);
+  signal?.addEventListener("abort", onExternalAbort);
 
   try {
-    const token = getAuthToken();
+    const isFormData =
+      typeof FormData !== "undefined" && body instanceof FormData;
     const mergedHeaders: Record<string, string> = {
-      Accept: 'application/json',
+      Accept: "application/json",
       ...headers,
     };
 
-    if (body !== undefined) {
-      mergedHeaders['Content-Type'] = 'application/json';
+    if (body !== undefined && !isFormData) {
+      mergedHeaders["Content-Type"] = "application/json";
     }
-    if (token) {
-      mergedHeaders.Authorization = `Bearer ${token}`;
+
+    if (authMode === "app") {
+      const token = getAuthToken();
+      if (token) mergedHeaders.Authorization = `Bearer ${token}`;
+    } else if (authMode === "device") {
+      const deviceToken = getDeviceToken();
+      if (deviceToken) mergedHeaders["X-Device-Token"] = deviceToken;
+    } else if (authMode === "supabase") {
+      const { data } = await supabase.auth.getSession();
+      const accessToken = data.session?.access_token;
+      if (accessToken) mergedHeaders.Authorization = `Bearer ${accessToken}`;
     }
 
     const response = await fetch(buildUrl(path, query), {
       method,
       headers: mergedHeaders,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body:
+        body === undefined
+          ? undefined
+          : isFormData
+            ? body
+            : JSON.stringify(body),
       signal: controller.signal,
     });
 
     const isJson = response.headers
-      .get('content-type')
-      ?.includes('application/json');
+      .get("content-type")
+      ?.includes("application/json");
     const payload = isJson ? await response.json() : await response.text();
 
     if (!response.ok) {
-      const message =
-        typeof payload === 'object' &&
-        payload !== null &&
-        'message' in payload &&
-        typeof (payload as { message?: unknown }).message === 'string'
-          ? (payload as { message: string }).message
-          : `Permintaan API gagal (${response.status})`;
-      const code =
-        typeof payload === 'object' &&
-        payload !== null &&
-        'code' in payload &&
-        typeof (payload as { code?: unknown }).code === 'string'
-          ? (payload as { code: string }).code
+      const errObj =
+        typeof payload === "object" && payload !== null && "error" in payload
+          ? (
+              payload as {
+                error?: { code?: string; message?: string; details?: unknown };
+              }
+            ).error
           : undefined;
-      throw new ApiClientError(message, response.status, code, payload);
+      const code = errObj?.code;
+      const message =
+        errObj?.message ?? `Permintaan API gagal (${response.status})`;
+
+      if (response.status === 401 && code === "DEVICE_REVOKED") {
+        setAuthToken(null);
+        setDeviceToken(null);
+        authErrorListener?.("DEVICE_REVOKED");
+      } else if (
+        response.status === 401 &&
+        authMode === "app" &&
+        code === "UNAUTHORIZED"
+      ) {
+        setAuthToken(null);
+        authErrorListener?.("UNAUTHORIZED");
+      }
+
+      throw new ApiClientError(
+        message,
+        response.status,
+        code,
+        errObj?.details ?? payload,
+      );
+    }
+
+    if (
+      typeof payload === "object" &&
+      payload !== null &&
+      "ok" in payload &&
+      "data" in payload
+    ) {
+      return (payload as { ok: true; data: TResponse }).data;
     }
 
     return payload as TResponse;
   } catch (error) {
     if (error instanceof ApiClientError) throw error;
-    if (error instanceof DOMException && error.name === 'AbortError') {
+    if (error instanceof DOMException && error.name === "AbortError") {
       throw new ApiClientError(
-        'Koneksi ke server melebihi batas waktu (timeout).',
+        "Koneksi ke server melebihi batas waktu (timeout).",
         408,
-        'TIMEOUT'
+        "TIMEOUT",
       );
     }
     throw new ApiClientError(
-      'Tidak dapat terhubung ke server backend.',
+      "Tidak dapat terhubung ke server backend.",
       0,
-      'NETWORK_ERROR',
-      error
+      "NETWORK_ERROR",
+      error,
     );
   } finally {
     window.clearTimeout(timer);
-    signal?.removeEventListener('abort', onExternalAbort);
+    signal?.removeEventListener("abort", onExternalAbort);
   }
 }

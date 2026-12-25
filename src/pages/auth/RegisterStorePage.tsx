@@ -20,7 +20,10 @@ import { GoogleAuthButton } from "@/src/components/auth/GoogleAuthButton";
 import { MfaSetupPanel } from "@/src/components/auth/MfaSetupPanel";
 import { PurnaKasLogo } from "@/src/components/auth/PurnaKasLogo";
 import { useSession } from "@/src/context/SessionContext";
-import { useSettings } from "@/src/context/SettingsContext";
+import {
+  mapApiUserToUserAccount,
+  registerStoreApi,
+} from "@/src/services/authService";
 import { useUiFeedback } from "@/src/context/UiFeedbackContext";
 import { PLATFORM_INFO } from "@/src/data/accounts";
 import { OWNER_PERSONAL_DEVICE_LIMIT } from "@/src/domain/rbac";
@@ -51,12 +54,7 @@ const STEP_LABELS = [
 
 export function RegisterStorePage() {
   const [searchParams] = useSearchParams();
-  const {
-    allUsers,
-    isStoreNameRegistered,
-    registerNewStore,
-    registerBoundDevice,
-  } = useSettings();
+  const [isFinishing, setIsFinishing] = useState(false);
   const { bindDevice, login, setActivePosBranchId } = useSession();
   const { showToast } = useUiFeedback();
   const navigate = useNavigate();
@@ -100,21 +98,6 @@ export function RegisterStorePage() {
 
   const isFromSso = searchParams.get("sso") === "1";
 
-  const allUsersRef = useRef(allUsers);
-  allUsersRef.current = allUsers;
-
-  const isAlreadyRegisteredOwner = (
-    authId?: string | null,
-    candidateEmail?: string | null,
-  ): boolean => {
-    const normalizedEmail = candidateEmail?.trim().toLowerCase();
-    return allUsersRef.current.some(
-      (u) =>
-        (authId && u.authUserId === authId) ||
-        (normalizedEmail && u.email?.toLowerCase() === normalizedEmail),
-    );
-  };
-
   const syncUserAndMfaStatus = async (user: User | null) => {
     if (!user) {
       setAuthUser(null);
@@ -123,16 +106,6 @@ export function RegisterStorePage() {
     }
 
     const primaryEmail = user.email?.trim().toLowerCase() ?? "";
-    if (isAlreadyRegisteredOwner(user.id, primaryEmail)) {
-      await supabase.auth.signOut().catch(() => {});
-      setAuthUser(null);
-      setIsMfaDone(false);
-      setStep(1);
-      const msg = `Email "${primaryEmail || "Google ini"}" sudah terdaftar untuk sebuah toko. Silakan masuk melalui halaman Login.`;
-      setErrorMessage(msg);
-      showToast("error", msg);
-      return;
-    }
 
     setAuthUser(user);
 
@@ -217,22 +190,12 @@ export function RegisterStorePage() {
       setErrorMessage("Username tidak boleh mengandung spasi.");
       return;
     }
-    if (allUsers.some((u) => u.username.toLowerCase() === cleanUsername)) {
-      setErrorMessage(
-        `Username "${cleanUsername}" sudah digunakan. Pilih username lain.`,
-      );
-      return;
-    }
     if (cleanPin.length < 4 || cleanPin.length > 6) {
       setErrorMessage("PIN Owner wajib diisi 4 sampai 6 digit angka.");
       return;
     }
     if (!cleanEmail || !cleanEmail.includes("@")) {
       setErrorMessage("Email Owner wajib diisi dengan format yang valid.");
-      return;
-    }
-    if (allUsers.some((u) => u.email?.toLowerCase() === cleanEmail)) {
-      setErrorMessage(`Email "${cleanEmail}" sudah terdaftar di sistem.`);
       return;
     }
     if (password.trim().length < 8) {
@@ -297,12 +260,6 @@ export function RegisterStorePage() {
       );
       return;
     }
-    if (isAlreadyRegisteredOwner(authUser.id, authUser.email)) {
-      const msg = `Email "${authUser.email ?? ""}" sudah terdaftar untuk sebuah toko. Silakan masuk melalui halaman Login.`;
-      setErrorMessage(msg);
-      showToast("error", msg);
-      return;
-    }
     if (!isMfaDone) {
       setErrorMessage(
         "Selesaikan verifikasi QR Code MFA (6 digit OTP Authenticator) sebelum melanjutkan.",
@@ -355,10 +312,6 @@ export function RegisterStorePage() {
       setErrorMessage("Username Owner minimal 3 karakter dan tanpa spasi.");
       return;
     }
-    if (allUsers.some((u) => u.username.toLowerCase() === cleanUsername)) {
-      setErrorMessage(`Username "${cleanUsername}" sudah digunakan.`);
-      return;
-    }
     if (cleanPin.length < 4 || cleanPin.length > 6) {
       setErrorMessage("PIN Owner wajib diisi 4 sampai 6 digit angka.");
       return;
@@ -373,12 +326,6 @@ export function RegisterStorePage() {
     }
     if (!storeName.trim()) {
       setErrorMessage("Nama toko wajib diisi.");
-      return;
-    }
-    if (isStoreNameRegistered(storeName)) {
-      setErrorMessage(
-        `Toko "${storeName.trim()}" sudah terdaftar. Pendaftaran cukup dilakukan 1 kali per toko — silakan masuk melalui halaman Login.`,
-      );
       return;
     }
     setErrorMessage("");
@@ -415,7 +362,7 @@ export function RegisterStorePage() {
     setBranchDrafts((prev) => prev.filter((row) => row.id !== id));
   };
 
-  const handleFinishRegistration = () => {
+  const handleFinishRegistration = async () => {
     const invalidBranch = branchDrafts.find(
       (b) => !b.name.trim() || !b.address.trim(),
     );
@@ -424,58 +371,61 @@ export function RegisterStorePage() {
       return;
     }
 
-    const result = registerNewStore({
-      authUserId: authUser?.id,
-      username,
-      email: ownerEmail || email,
-      pin,
-      ownerName,
-      ownerEmail,
-      ownerPhone: ownerPhone.trim() || undefined,
-      storeName,
-      logoUrl,
-      branches: branchDrafts.map((b, idx) => ({
-        name: b.name.trim(),
-        code: b.code.trim() || `C${idx + 1}`,
-        address: b.address.trim(),
-        phone: b.phone.trim() || undefined,
-        isMainBranch: idx === 0,
-      })),
-    });
+    const cleanUsername = username.trim().toLowerCase();
+    const cleanPin = pin.replace(/\D/g, "");
+    const cleanEmail = (ownerEmail || email).trim().toLowerCase();
+    const firstBranchName = branchDrafts[0]?.name.trim() || "Cabang Utama";
 
-    if (!result.ok || !result.user || !result.mainBranchId) {
-      const msg = result.error ?? "Gagal mendaftarkan toko baru.";
+    setErrorMessage("");
+    setIsFinishing(true);
+    try {
+      const res = await registerStoreApi({
+        username: cleanUsername,
+        pin: cleanPin,
+        ownerName: ownerName.trim(),
+        ownerEmail: cleanEmail,
+        ownerPhone: ownerPhone.trim() || undefined,
+        storeName: storeName.trim(),
+        // Data URL base64 tidak dikirim ke field URL; upload logo ke Supabase Storage disambungkan di M4
+        logoUrl:
+          logoUrl && !logoUrl.startsWith("data:") ? logoUrl : undefined,
+        deviceType: registerDeviceType,
+        deviceName:
+          registerDeviceType === "owner_personal"
+            ? "Perangkat Pribadi Owner"
+            : `Perangkat ${firstBranchName}`,
+        branches: branchDrafts.map((b, idx) => ({
+          name: b.name.trim(),
+          code: b.code.trim() || `C${idx + 1}`,
+          address: b.address.trim(),
+          phone: b.phone.trim() || undefined,
+        })),
+      });
+
+      bindDevice({
+        deviceId: res.device.id,
+        storeId: res.device.storeId,
+        branchId: res.device.branchId,
+        deviceType: res.device.deviceType,
+        deviceName: res.device.name,
+        boundAt: res.device.boundAt,
+      });
+      login(mapApiUserToUserAccount(res.owner));
+      setActivePosBranchId(res.device.branchId);
+
+      showToast(
+        "success",
+        `Toko "${storeName.trim()}" berhasil didaftarkan! Selamat datang, ${ownerName.trim()}.`,
+      );
+      navigate("/admin/dashboard", { replace: true });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Gagal mendaftarkan toko baru.";
       setErrorMessage(msg);
       showToast("error", msg);
-      return;
+    } finally {
+      setIsFinishing(false);
     }
-
-    const boundDevice = registerBoundDevice({
-      storeId: result.user.storeId,
-      branchId: result.mainBranchId,
-      deviceType: registerDeviceType,
-      deviceName:
-        registerDeviceType === "owner_personal"
-          ? "Perangkat Pribadi Owner"
-          : `Perangkat Utama (${result.mainBranchId})`,
-      boundByLabel: `Registrasi Owner (${result.user.fullName})`,
-    });
-
-    bindDevice({
-      deviceId: boundDevice.id,
-      storeId: result.user.storeId,
-      branchId: result.mainBranchId,
-      deviceType: registerDeviceType,
-      deviceName: boundDevice.name,
-      boundAt: boundDevice.boundAt,
-    });
-    login(result.user);
-    setActivePosBranchId(result.mainBranchId);
-    showToast(
-      "success",
-      `Toko "${storeName.trim()}" berhasil didaftarkan! Selamat datang, ${ownerName.trim()}.`,
-    );
-    navigate("/admin/dashboard", { replace: true });
   };
 
   const showUsernamePinInStep2 = isFromSso || !username.trim() || !pin.trim();
@@ -1120,11 +1070,16 @@ export function RegisterStorePage() {
           {step === 3 && (
             <button
               type="button"
-              onClick={handleFinishRegistration}
-              className="min-h-[46px] px-5 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-bold text-sm inline-flex items-center gap-2 cursor-pointer shadow-[0_6px_16px_-6px_rgba(28,52,44,0.35)]"
+              disabled={isFinishing}
+              onClick={() => void handleFinishRegistration()}
+              className="min-h-[46px] px-5 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-bold text-sm inline-flex items-center gap-2 disabled:opacity-50 cursor-pointer shadow-[0_6px_16px_-6px_rgba(28,52,44,0.35)]"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Selesai &amp; Masuk Dashboard</span>
+              <span>
+                {isFinishing
+                  ? "Mendaftarkan Toko..."
+                  : "Selesai & Masuk Dashboard"}
+              </span>
             </button>
           )}
         </div>

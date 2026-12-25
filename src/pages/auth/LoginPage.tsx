@@ -19,10 +19,15 @@ import { GoogleAuthButton } from "@/src/components/auth/GoogleAuthButton";
 import { MfaSetupPanel } from "@/src/components/auth/MfaSetupPanel";
 import { PurnaKasLogo } from "@/src/components/auth/PurnaKasLogo";
 import { useSession } from "@/src/context/SessionContext";
-import { useSettings } from "@/src/context/SettingsContext";
 import { useUiFeedback } from "@/src/context/UiFeedbackContext";
 import { PLATFORM_INFO } from "@/src/data/accounts";
 import { OWNER_PERSONAL_DEVICE_LIMIT } from "@/src/domain/rbac";
+import { ApiClientError } from "@/src/services/apiClient";
+import {
+  activateDeviceApi,
+  bindOwnerDeviceApi,
+  getOwnerContextApi,
+} from "@/src/services/authService";
 import { supabase } from "@/src/services/supabaseClient";
 import type { BranchId, BranchInfo, DeviceType } from "@/src/types/auth";
 import { extractAuthErrorMessage } from "@/src/utils/authErrors";
@@ -30,20 +35,19 @@ import { extractAuthErrorMessage } from "@/src/utils/authErrors";
 type LoginTab = "owner" | "activation";
 type OwnerPhase = "credentials" | "mfa_verify" | "mfa_setup" | "pick_branch";
 
+interface ResolvedOwnerContext {
+  storeId: string;
+  storeName: string;
+  ownerName: string;
+  branches: BranchInfo[];
+  ownerPersonalDevicesActive: number;
+  ownerPersonalDevicesLimit: number;
+}
+
 export function LoginPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const {
-    findStoreByAuthOwner,
-    linkAuthUserToDemoStore,
-    getStoreProfileById,
-    registerBoundDevice,
-    getOwnerPersonalDeviceCount,
-    redeemActivationCode,
-    switchActiveStore,
-    activeBranches,
-  } = useSettings();
   const { bindDevice } = useSession();
   const { showToast } = useUiFeedback();
 
@@ -62,11 +66,9 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [deviceNameInput, setDeviceNameInput] = useState("");
-  const [resolvedStore, setResolvedStore] = useState<{
-    storeId: string;
-    storeName: string;
-    ownerName: string;
-  } | null>(null);
+  const [ownerContext, setOwnerContext] = useState<ResolvedOwnerContext | null>(
+    null,
+  );
   const [bindingMode, setBindingMode] = useState<DeviceType>("branch_pos");
   const [selectedBranchId, setSelectedBranchId] = useState<BranchId>("");
 
@@ -74,69 +76,51 @@ export function LoginPage() {
   const [activationCode, setActivationCode] = useState("");
   const [activationDeviceName, setActivationDeviceName] = useState("");
 
-  const completeDeviceBinding = (params: {
-    storeId: string;
-    branchId: BranchId;
-    branchName: string;
-    ownerName: string;
-    deviceType: DeviceType;
-    customDeviceName?: string;
-  }) => {
-    const defaultName =
-      params.deviceType === "owner_personal"
-        ? "Perangkat Pribadi Owner"
-        : `Perangkat ${params.branchName}`;
-    const device = registerBoundDevice({
-      storeId: params.storeId,
-      branchId: params.branchId,
-      deviceType: params.deviceType,
-      deviceName: params.customDeviceName?.trim() || defaultName,
-      boundByLabel: `Login Owner (${params.ownerName})`,
-    });
-    bindDevice({
-      deviceId: device.id,
-      storeId: params.storeId,
-      branchId: params.branchId,
-      deviceType: params.deviceType,
-      deviceName: device.name,
-      boundAt: device.boundAt,
-    });
-    showToast(
-      "success",
-      params.deviceType === "owner_personal"
-        ? "Perangkat diikat sebagai Perangkat Pribadi Owner. Silakan masuk dengan PIN Owner."
-        : `Perangkat terhubung ke ${params.branchName}. Silakan masuk dengan akun cabang.`,
-    );
-    navigate("/account-login", { replace: true });
-  };
+  const resolveOwnerStoreAndProceed = async (_user: User) => {
+    setErrorMessage("");
+    setIsSubmitting(true);
+    try {
+      const ctx = await getOwnerContextApi();
+      const activeBranches = ctx.branches.filter((b) => b.isActive !== false);
+      const mainBranch =
+        activeBranches.find((b) => b.isMainBranch) ?? activeBranches[0];
 
-  const resolveOwnerStoreAndProceed = (user: User) => {
-    const primaryEmail = user.email ?? email.trim();
-    const meta = user.user_metadata ?? {};
-    const fullName =
-      (typeof meta.full_name === "string" && meta.full_name) ||
-      (typeof meta.name === "string" && meta.name) ||
-      null;
-
-    const matched =
-      findStoreByAuthOwner(user.id, primaryEmail) ??
-      linkAuthUserToDemoStore(user.id, primaryEmail, fullName);
-
-    switchActiveStore(matched.storeId);
-    const profile = getStoreProfileById(matched.storeId);
-    const storeName = profile?.storeName ?? "Toko Anda";
-
-    setResolvedStore({
-      storeId: matched.storeId,
-      storeName,
-      ownerName: matched.owner.fullName,
-    });
-
-    const mainBranch =
-      activeBranches.find((b) => b.isMainBranch) ?? activeBranches[0];
-    setSelectedBranchId(mainBranch?.id ?? "");
-    setBindingMode("branch_pos");
-    setPhase("pick_branch");
+      setOwnerContext({
+        storeId: ctx.store.storeId ?? ctx.store.id ?? "",
+        storeName: ctx.store.storeName,
+        ownerName: ctx.owner.fullName,
+        branches: activeBranches,
+        ownerPersonalDevicesActive: ctx.ownerPersonalDevicesActive,
+        ownerPersonalDevicesLimit:
+          ctx.ownerPersonalDevicesLimit || OWNER_PERSONAL_DEVICE_LIMIT,
+      });
+      setSelectedBranchId(mainBranch?.id ?? "");
+      setBindingMode("branch_pos");
+      setPhase("pick_branch");
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        if (err.status === 404 || err.code === "NOT_FOUND") {
+          showToast(
+            "info",
+            "Akun Owner ini belum memiliki toko. Silakan lengkapi pendaftaran toko terlebih dahulu.",
+          );
+          navigate("/register?sso=1", { replace: true });
+          return;
+        }
+        if (err.status === 401 && err.code === "MFA_REQUIRED") {
+          setPhase("mfa_setup");
+          return;
+        }
+      }
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Gagal mengambil data toko Owner dari server.";
+      setErrorMessage(msg);
+      showToast("error", msg);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const evaluateMfaAndProceed = async (user: User) => {
@@ -285,67 +269,105 @@ export function LoginPage() {
     }
   };
 
-  const handleConfirmBranchBinding = () => {
-    if (!resolvedStore) return;
+  const handleConfirmBranchBinding = async () => {
+    if (!ownerContext) return;
 
-    if (bindingMode === "owner_personal") {
-      const activeOwnerDevices = getOwnerPersonalDeviceCount(
-        resolvedStore.storeId,
-      );
-      if (activeOwnerDevices >= OWNER_PERSONAL_DEVICE_LIMIT) {
-        const msg = `Kuota Perangkat Pribadi Owner sudah penuh (${OWNER_PERSONAL_DEVICE_LIMIT}/${OWNER_PERSONAL_DEVICE_LIMIT}). Putus perangkat lama terlebih dahulu di Manajemen Perangkat.`;
-        setErrorMessage(msg);
-        showToast("error", msg);
-        return;
-      }
+    const mainBranch =
+      ownerContext.branches.find((b) => b.isMainBranch) ??
+      ownerContext.branches[0];
 
-      const mainBranch =
-        activeBranches.find((b) => b.isMainBranch) ?? activeBranches[0];
-      if (!mainBranch) return;
+    const targetBranch =
+      bindingMode === "owner_personal"
+        ? mainBranch
+        : ownerContext.branches.find((b) => b.id === selectedBranchId);
 
-      completeDeviceBinding({
-        storeId: resolvedStore.storeId,
-        branchId: mainBranch.id,
-        branchName: mainBranch.name,
-        ownerName: resolvedStore.ownerName,
-        deviceType: "owner_personal",
-        customDeviceName: deviceNameInput,
-      });
+    if (!targetBranch) {
+      setErrorMessage("Pilih cabang tujuan terlebih dahulu.");
       return;
     }
 
-    if (!selectedBranchId) return;
-    const branch: BranchInfo | undefined = activeBranches.find(
-      (b) => b.id === selectedBranchId,
-    );
-    if (!branch) return;
+    const defaultName =
+      bindingMode === "owner_personal"
+        ? "Perangkat Pribadi Owner"
+        : `Perangkat ${targetBranch.name}`;
 
-    completeDeviceBinding({
-      storeId: resolvedStore.storeId,
-      branchId: branch.id,
-      branchName: branch.name,
-      ownerName: resolvedStore.ownerName,
-      deviceType: "branch_pos",
-      customDeviceName: deviceNameInput,
-    });
+    setErrorMessage("");
+    setIsSubmitting(true);
+    try {
+      const res = await bindOwnerDeviceApi({
+        branchId: targetBranch.id,
+        deviceType: bindingMode,
+        deviceName: deviceNameInput.trim() || defaultName,
+      });
+
+      bindDevice({
+        deviceId: res.device.id,
+        storeId: ownerContext.storeId,
+        branchId: res.device.branchId,
+        deviceType: res.device.deviceType,
+        deviceName: res.device.name,
+        boundAt: res.device.boundAt,
+      });
+
+      showToast(
+        "success",
+        res.device.deviceType === "owner_personal"
+          ? "Perangkat diikat sebagai Perangkat Pribadi Owner. Silakan masuk dengan PIN Owner."
+          : `Perangkat terhubung ke ${targetBranch.name}. Silakan masuk dengan akun cabang.`,
+      );
+      navigate("/account-login", { replace: true });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Gagal mengikat perangkat ke server.";
+      setErrorMessage(msg);
+      showToast("error", msg);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleRedeemActivation = (event: FormEvent<HTMLFormElement>) => {
+  const handleRedeemActivation = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setErrorMessage("");
-    const res = redeemActivationCode(activationCode, activationDeviceName);
-    if (!res.ok || !res.binding) {
-      const msg = res.error ?? "Kode aktivasi tidak valid.";
+    const cleanCode = activationCode.trim().toUpperCase();
+    if (!cleanCode) {
+      const msg = "Masukkan kode aktivasi perangkat terlebih dahulu.";
       setErrorMessage(msg);
       showToast("error", msg);
       return;
     }
-    bindDevice(res.binding);
-    showToast(
-      "success",
-      `Perangkat "${res.binding.deviceName}" berhasil diaktifkan.`,
-    );
-    navigate("/account-login", { replace: true });
+
+    setErrorMessage("");
+    setIsSubmitting(true);
+    try {
+      const res = await activateDeviceApi({
+        code: cleanCode,
+        deviceName: activationDeviceName.trim() || undefined,
+      });
+
+      bindDevice({
+        deviceId: res.device.id,
+        storeId: res.device.storeId,
+        branchId: res.device.branchId,
+        deviceType: "branch_pos",
+        deviceName: res.device.name,
+        boundAt: res.device.boundAt,
+      });
+
+      showToast(
+        "success",
+        `Perangkat "${res.device.name}" berhasil diaktifkan untuk ${res.branch.name}.`,
+      );
+      navigate("/account-login", { replace: true });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Kode aktivasi tidak valid.";
+      setErrorMessage(msg);
+      showToast("error", msg);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -626,13 +648,13 @@ export function LoginPage() {
         {/* PHASE: PILIH TIPE PERANGKAT & CABANG UNTUK PENGIKATAN */}
         {tab === "owner" &&
           phase === "pick_branch" &&
-          resolvedStore &&
+          ownerContext &&
           (() => {
-            const ownerPersonalCount = getOwnerPersonalDeviceCount(
-              resolvedStore.storeId,
-            );
+            const ownerPersonalCount = ownerContext.ownerPersonalDevicesActive;
+            const ownerPersonalLimit = ownerContext.ownerPersonalDevicesLimit;
             const isOwnerPersonalFull =
-              ownerPersonalCount >= OWNER_PERSONAL_DEVICE_LIMIT;
+              ownerPersonalCount >= ownerPersonalLimit;
+            const activeBranches = ownerContext.branches;
             const mainBranch =
               activeBranches.find((b) => b.isMainBranch) ?? activeBranches[0];
 
@@ -642,7 +664,7 @@ export function LoginPage() {
                   <Building2 className="w-5 h-5 text-[#506F57] shrink-0 mt-0.5" />
                   <div>
                     <p className="text-xs font-bold text-[#1C342C]">
-                      Ikat Perangkat ({resolvedStore.storeName})
+                      Ikat Perangkat ({ownerContext.storeName})
                     </p>
                     <p className="text-[11px] text-[#435B4D] mt-0.5">
                       Pilih tipe pengikatan perangkat ini agar ke depannya cukup
@@ -695,8 +717,8 @@ export function LoginPage() {
                           }`}
                         >
                           {isOwnerPersonalFull
-                            ? `Penuh (${ownerPersonalCount}/${OWNER_PERSONAL_DEVICE_LIMIT})`
-                            : `${ownerPersonalCount}/${OWNER_PERSONAL_DEVICE_LIMIT} terpakai`}
+                            ? `Penuh (${ownerPersonalCount}/${ownerPersonalLimit})`
+                            : `${ownerPersonalCount}/${ownerPersonalLimit} terpakai`}
                         </span>
                       </div>
                       <p className="text-[11px] text-[#526B65] mt-0.5">
@@ -813,16 +835,19 @@ export function LoginPage() {
                 <button
                   type="button"
                   disabled={
-                    bindingMode === "owner_personal"
+                    isSubmitting ||
+                    (bindingMode === "owner_personal"
                       ? isOwnerPersonalFull
-                      : !selectedBranchId
+                      : !selectedBranchId)
                   }
-                  onClick={handleConfirmBranchBinding}
+                  onClick={() => void handleConfirmBranchBinding()}
                   className="w-full min-h-[46px] rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-sm font-bold disabled:opacity-50 cursor-pointer"
                 >
-                  {bindingMode === "owner_personal"
-                    ? "Ikat sebagai Perangkat Owner & Lanjutkan"
-                    : "Ikat Perangkat Cabang & Lanjutkan"}
+                  {isSubmitting
+                    ? "Mengikat Perangkat..."
+                    : bindingMode === "owner_personal"
+                      ? "Ikat sebagai Perangkat Owner & Lanjutkan"
+                      : "Ikat Perangkat Cabang & Lanjutkan"}
                 </button>
               </div>
             );
@@ -830,11 +855,7 @@ export function LoginPage() {
 
         {/* TAB 2: KODE AKTIVASI PERANGKAT */}
         {tab === "activation" && (
-          <form
-            onSubmit={handleRedeemActivation}
-            className="space-y-4"
-            noValidate
-          >
+          <form onSubmit={(e) => void handleRedeemActivation(e)}>
             <div className="rounded-xl border border-[#DFE5DC] bg-[#F6F5F0] p-3.5 flex items-start gap-2.5">
               <Smartphone className="w-5 h-5 text-[#506F57] shrink-0 mt-0.5" />
               <div>
@@ -897,9 +918,10 @@ export function LoginPage() {
 
             <button
               type="submit"
-              className="w-full min-h-[46px] rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-bold text-sm cursor-pointer transition-colors"
+              disabled={isSubmitting}
+              className="w-full min-h-[46px] rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-bold text-sm disabled:opacity-50 cursor-pointer transition-colors"
             >
-              Aktifkan Perangkat
+              {isSubmitting ? "Mengaktifkan..." : "Aktifkan Perangkat"}
             </button>
           </form>
         )}
