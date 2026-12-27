@@ -1,8 +1,3 @@
-import {
-  INITIAL_CUSTOMERS,
-  INITIAL_SUPPLIER_COMPANIES,
-  INITIAL_SUPPLIERS,
-} from "@/src/data/posData";
 import { apiRequest } from "@/src/services/apiClient";
 import { API_ENDPOINTS } from "@/src/services/endpoints";
 import type { Customer, Supplier, SupplierCompany } from "@/src/types/pos";
@@ -57,7 +52,12 @@ export async function listSuppliersApi(): Promise<Supplier[]> {
     API_ENDPOINTS.partners.suppliers,
     { method: "GET", authMode: "app" },
   );
-  return res.suppliers;
+  return res.suppliers.map((s) => ({
+    ...s,
+    whatsapp: s.whatsapp ?? "",
+    visitDays: s.visitDays ?? "",
+    categories: s.categories ?? [],
+  }));
 }
 
 export async function createSupplierApi(
@@ -93,7 +93,7 @@ export async function listCustomersApi(): Promise<Customer[]> {
     API_ENDPOINTS.partners.customers,
     { method: "GET", authMode: "app" },
   );
-  return res.customers;
+  return res.customers.map(normalizeCustomer);
 }
 
 export async function createCustomerApi(
@@ -118,7 +118,7 @@ export async function createCustomerApi(
       },
     },
   );
-  return res.customer;
+  return normalizeCustomer(res.customer);
 }
 
 export async function updateCustomerApi(
@@ -134,26 +134,14 @@ export async function updateCustomerApi(
     API_ENDPOINTS.partners.customerById(customerId),
     { method: "PATCH", authMode: "app", body: patch },
   );
-  return res.customer;
+  return normalizeCustomer(res.customer);
 }
 
-// ============================================================================
-// Facade Kompatibilitas Sementara (sampai PartnerContext di M4B)
-// ============================================================================
-
-export const partnerService = {
-  getInitialSuppliers: () => INITIAL_SUPPLIERS,
-  getInitialSupplierCompanies: () => INITIAL_SUPPLIER_COMPANIES,
-  getInitialCustomers: () => INITIAL_CUSTOMERS,
-
-  createSupplier: (input: Omit<Supplier, "id">) => createSupplierApi(input),
-  updateSupplier: (supplierId: string, input: Omit<Supplier, "id">) =>
-    updateSupplierApi(supplierId, input),
-  deleteSupplier: (supplierId: string) => deleteSupplierApi(supplierId),
-  createCustomer: (input: CreateCustomerInput) => createCustomerApi(input),
-  async toggleCustomerActive(customerId: string, nextIsActive?: boolean) {
-    if (typeof nextIsActive === "boolean") {
-      await updateCustomerApi(customerId, { isActive: nextIsActive });
-    }
-  },
-};
+function normalizeCustomer(c: Customer): Customer {
+  return {
+    ...c,
+    phone: c.phone ?? "",
+    initialMonthlySpend: Number(c.initialMonthlySpend),
+    frequentProductIds: c.frequentProductIds ?? [],
+  };
+}

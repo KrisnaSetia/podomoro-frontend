@@ -1,4 +1,7 @@
-import { useMemo, useState } from 'react';
+import { fetchAnalytics, type AnalyticsSummary } from '@/src/services/analyticsService';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
+import { OperationalSettings } from '@/src/components/store-management/dashboard/OperationalSettings';
+import { useEffect, useMemo, useState } from 'react';
 import type { DatePresetId } from '@/src/components/DateRangeFilterBar';
 import {
   BranchComparisonCard,
@@ -15,17 +18,21 @@ import { useCatalog } from '@/src/context/CatalogContext';
 import { useSales } from '@/src/context/SalesContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import type { BranchId } from '@/src/types/auth';
-import type { Transaction } from '@/src/types/pos';
-import {
-  getMonthStartIsoDate,
-  getTodayIsoDate,
-  matchesDateRange,
-  parseTransactionDateIso,
-} from '@/src/utils/posHelpers';
+import { getMonthStartIsoDate, getTodayIsoDate } from '@/src/utils/posHelpers';
 
 const SHORT_MONTHS_ID = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
 ];
 
 function parseLocalIsoDate(iso: string): Date | null {
@@ -53,47 +60,6 @@ function formatFullDateLabel(iso: string): string {
   return `${String(d.getDate()).padStart(2, '0')} ${SHORT_MONTHS_ID[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-function extractTransactionHour(createdAt: string): number {
-  const match = createdAt.match(/,\s*(\d{1,2}):\d{2}/);
-  if (!match) return 12;
-  const hour = Number(match[1]);
-  return Number.isFinite(hour) && hour >= 0 && hour <= 23 ? hour : 12;
-}
-
-// Strictly separates Penjualan Custom from product Laba Bersih,
-// with proportional transaction discount allocation & exact return/HPP deduction per FR-DSH-02.
-function computeTransactionBreakdown(trx: Transaction) {
-  let trxRegularRev = 0;
-  let trxRegularCost = 0;
-  let trxCustomRev = 0;
-
-  for (const item of trx.items) {
-    if (item.returnedQty) continue;
-    const lineRevenue = Math.round(item.qty * item.unitPrice);
-    if (item.isCustom) {
-      trxCustomRev += lineRevenue;
-    } else {
-      trxRegularRev += lineRevenue;
-      trxRegularCost += Math.round(item.qty * item.internalUnitCost);
-    }
-  }
-
-  const trxActiveSubtotal = trxRegularRev + trxCustomRev;
-  const regularDiscountShare =
-    trxActiveSubtotal > 0
-      ? Math.round((trxRegularRev / trxActiveSubtotal) * trx.discountAmount)
-      : 0;
-
-  return {
-    regularOmzet: Math.max(0, trxRegularRev - regularDiscountShare),
-    customSalesTotal: trxCustomRev,
-    netProductProfit: Math.max(
-      0,
-      trxRegularRev - regularDiscountShare - trxRegularCost
-    ),
-  };
-}
-
 export function DashboardPage() {
   const { products } = useCatalog();
   const { transactions } = useSales();
@@ -108,70 +74,52 @@ export function DashboardPage() {
     startDate: getMonthStartIsoDate(),
     endDate: getTodayIsoDate(),
   }));
-  const [branchChartMetric, setBranchChartMetric] = useState<'omzet' | 'profit'>(
-    'omzet'
-  );
+  const [branchChartMetric, setBranchChartMetric] = useState<'omzet' | 'profit'>('omzet');
   const [topMetric, setTopMetric] = useState<'qty' | 'omzet'>('omzet');
 
   const effectiveBranchFilter: DashboardBranchFilter = useMemo(() => {
     if (branchFilter === 'ALL') return 'ALL';
-    return activeBranches.some((b) => b.id === branchFilter)
-      ? branchFilter
-      : 'ALL';
+    return activeBranches.some((b) => b.id === branchFilter) ? branchFilter : 'ALL';
   }, [branchFilter, activeBranches]);
 
-  const filteredTransactions = useMemo(() => {
-    const activeBranchIdSet = new Set(activeBranches.map((b) => b.id));
-    return transactions.filter((trx) => {
-      if (!activeBranchIdSet.has(trx.branchId)) return false;
-      const branchOk =
-        effectiveBranchFilter === 'ALL' || trx.branchId === effectiveBranchFilter;
-      const dateOk = matchesDateRange(
-        trx,
-        dateRange.startDate,
-        dateRange.endDate
-      );
-      return branchOk && dateOk;
-    });
-  }, [transactions, activeBranches, effectiveBranchFilter, dateRange]);
-
-  const activeTransactions = useMemo(
-    () => filteredTransactions.filter((t) => t.status !== 'void'),
-    [filteredTransactions]
-  );
-
-  const kpi = useMemo(() => {
-    let totalOmzet = 0;
-    let regularOmzet = 0;
-    let customSalesTotal = 0;
-    let netProductProfit = 0;
-
-    for (const trx of activeTransactions) {
-      totalOmzet += trx.total;
-      const breakdown = computeTransactionBreakdown(trx);
-      regularOmzet += breakdown.regularOmzet;
-      customSalesTotal += breakdown.customSalesTotal;
-      netProductProfit += breakdown.netProductProfit;
-    }
-
-    const trxCount = activeTransactions.length;
-    const avgBasket = trxCount > 0 ? Math.round(totalOmzet / trxCount) : 0;
-
-    return {
-      totalOmzet,
-      regularOmzet,
-      customSalesTotal,
-      netProductProfit,
-      trxCount,
-      avgBasket,
-    };
-  }, [activeTransactions]);
-
+  const { showToast } = useUiFeedback();
+  const [report, setReport] = useState<AnalyticsSummary | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    setFailed(false);
+    setReport(null);
+    void fetchAnalytics(
+      dateRange.startDate,
+      dateRange.endDate,
+      effectiveBranchFilter,
+      topMetric,
+      controller.signal
+    )
+      .then((result) => {
+        if (!controller.signal.aborted) setReport(result);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) {
+          setFailed(true);
+          showToast('error', e.message);
+        }
+      });
+    return () => controller.abort();
+  }, [
+    dateRange.startDate,
+    dateRange.endDate,
+    effectiveBranchFilter,
+    topMetric,
+    transactions,
+    retry,
+    showToast,
+  ]);
+  const kpi = report?.kpi;
   const branchAnalytics = useMemo(() => {
     const visibleBranchIds: BranchId[] =
-      effectiveBranchFilter === 'ALL'
-        ? activeBranches.map((b) => b.id)
-        : [effectiveBranchFilter];
+      effectiveBranchFilter === 'ALL' ? activeBranches.map((b) => b.id) : [effectiveBranchFilter];
 
     const createEmptyPoint = (
       key: string,
@@ -191,28 +139,19 @@ export function DashboardPage() {
     let granularity: 'hour' | 'day' | 'month' = 'day';
     const seriesData: BranchTimeSeriesPoint[] = [];
 
-    if (
-      dateRange.startDate &&
-      dateRange.endDate &&
-      dateRange.startDate === dateRange.endDate
-    ) {
+    if (dateRange.startDate && dateRange.endDate && dateRange.startDate === dateRange.endDate) {
       granularity = 'hour';
-      const hoursInData = activeTransactions.map((t) =>
-        extractTransactionHour(t.createdAt)
-      );
+      const hoursInData = report?.series.map((t) => new Date(t.at).getHours()) ?? [];
       const minHour = Math.min(8, ...hoursInData);
       const maxHour = Math.max(21, ...hoursInData);
       const dayLabel = formatFullDateLabel(dateRange.startDate);
 
       for (let h = minHour; h <= maxHour; h++) {
         const hh = String(h).padStart(2, '0');
-        seriesData.push(
-          createEmptyPoint(hh, `${hh}:00`, `${dayLabel} · ${hh}:00`)
-        );
+        seriesData.push(createEmptyPoint(hh, `${hh}:00`, `${dayLabel} · ${hh}:00`));
       }
     } else if (startObj && endObj && startObj <= endObj) {
-      const diffDays =
-        Math.floor((endObj.getTime() - startObj.getTime()) / 86_400_000) + 1;
+      const diffDays = Math.floor((endObj.getTime() - startObj.getTime()) / 86_400_000) + 1;
 
       if (diffDays <= 31) {
         granularity = 'day';
@@ -220,11 +159,7 @@ export function DashboardPage() {
         while (cursor <= endObj) {
           const iso = toIsoDate(cursor);
           seriesData.push(
-            createEmptyPoint(
-              iso,
-              formatShortDateLabel(iso),
-              formatFullDateLabel(iso)
-            )
+            createEmptyPoint(iso, formatShortDateLabel(iso), formatFullDateLabel(iso))
           );
           cursor.setDate(cursor.getDate() + 1);
         }
@@ -256,16 +191,10 @@ export function DashboardPage() {
     } else {
       granularity = 'day';
       const uniqueDates = Array.from(
-        new Set(activeTransactions.map((t) => parseTransactionDateIso(t)))
+        new Set(report?.series.map((t) => toIsoDate(new Date(t.at))))
       ).sort();
       for (const iso of uniqueDates) {
-        seriesData.push(
-          createEmptyPoint(
-            iso,
-            formatShortDateLabel(iso),
-            formatFullDateLabel(iso)
-          )
-        );
+        seriesData.push(createEmptyPoint(iso, formatShortDateLabel(iso), formatFullDateLabel(iso)));
       }
     }
 
@@ -286,82 +215,47 @@ export function DashboardPage() {
       });
     }
 
-    for (const trx of activeTransactions) {
-      const breakdown = computeTransactionBreakdown(trx);
-      const summary = summaryMap.get(trx.branchId);
-      if (summary) {
-        summary.trxCount += 1;
-        summary.omzet += trx.total;
-        summary.profit += breakdown.netProductProfit;
-        summary.custom += breakdown.customSalesTotal;
-      }
-
-      let bucketKey = '';
-      if (granularity === 'hour') {
-        bucketKey = String(extractTransactionHour(trx.createdAt)).padStart(2, '0');
-      } else if (granularity === 'day') {
-        bucketKey = parseTransactionDateIso(trx);
-      } else {
-        bucketKey = parseTransactionDateIso(trx).slice(0, 7);
-      }
-
-      const bucket = bucketMap.get(bucketKey);
-      if (bucket) {
-        const prevVal = Number(bucket[trx.branchId] ?? 0);
-        bucket[trx.branchId] =
-          prevVal +
-          (branchChartMetric === 'omzet'
-            ? trx.total
-            : breakdown.netProductProfit);
-      }
+    for (const row of report?.branchComparison ?? []) {
+      const target = summaryMap.get(row.branchId);
+      if (target)
+        Object.assign(target, {
+          trxCount: row.transactionCount,
+          omzet: row.totalRevenue,
+          profit: row.netProfit,
+          custom: row.customRevenue,
+        });
     }
-
+    for (const sale of report?.series ?? []) {
+      const date = new Date(sale.at);
+      const bucketKey =
+        granularity === 'hour'
+          ? String(date.getHours()).padStart(2, '0')
+          : toIsoDate(date).slice(0, granularity === 'day' ? 10 : 7);
+      const bucket = bucketMap.get(bucketKey);
+      if (bucket)
+        bucket[sale.branchId] =
+          Number(bucket[sale.branchId] ?? 0) +
+          (branchChartMetric === 'omzet' ? sale.revenue : sale.profit);
+    }
     return {
       visibleBranchIds,
       granularity,
       seriesData,
       rows: Array.from(summaryMap.values()),
     };
-  }, [
-    activeTransactions,
-    activeBranches,
-    effectiveBranchFilter,
-    dateRange,
-    branchChartMetric,
-  ]);
+  }, [report, activeBranches, effectiveBranchFilter, dateRange, branchChartMetric]);
 
-  // Top 5 Best-Selling Products
-  const topProducts = useMemo(() => {
-    const agg = new Map<
-      string,
-      { name: string; category: string; qtyBase: number; qtyLabel: string; omzet: number }
-    >();
-
-    for (const trx of activeTransactions) {
-      for (const item of trx.items) {
-        if (item.isCustom || !item.productId || item.returnedQty) continue;
-        const prod = products.find((p) => p.id === item.productId);
-        const existing = agg.get(item.productId) ?? {
-          name: prod?.name ?? item.name,
-          category: prod?.category ?? '-',
-          qtyBase: 0,
-          qtyLabel: prod?.isBulk ? 'kg' : prod?.units[0]?.shortLabel ?? 'pcs',
-          omzet: 0,
-        };
-        const unitsSold = item.isBulk
-          ? item.qty
-          : Math.round(item.qty * item.baseUnitsPerQty);
-        existing.qtyBase += unitsSold;
-        existing.omzet += Math.round(item.qty * item.unitPrice);
-        agg.set(item.productId, existing);
-      }
-    }
-
-    const sorted = Array.from(agg.values()).sort((a, b) =>
-      topMetric === 'qty' ? b.qtyBase - a.qtyBase : b.omzet - a.omzet
-    );
-    return sorted.slice(0, 5);
-  }, [activeTransactions, products, topMetric]);
+  const topProducts = (report?.topProducts ?? []).slice(0, 5).map((row) => {
+    const product = products.find((p) => p.id === row.productId);
+    const scale = product?.isBulk ? 1000 : product?.units[0]?.conversion || 1;
+    return {
+      name: product?.name ?? row.itemName,
+      category: product?.category ?? '-',
+      qtyBase: row.qtyBase / scale,
+      qtyLabel: product?.isBulk ? 'kg' : (product?.units[0]?.shortLabel ?? 'pcs'),
+      omzet: row.totalRevenue,
+    };
+  });
 
   return (
     <div className="space-y-6">
@@ -372,31 +266,44 @@ export function DashboardPage() {
         onDateRangeChange={setDateRange}
       />
 
-      <DashboardKpiCards
-        totalOmzet={kpi.totalOmzet}
-        regularOmzet={kpi.regularOmzet}
-        customSalesTotal={kpi.customSalesTotal}
-        netProductProfit={kpi.netProductProfit}
-        trxCount={kpi.trxCount}
-        avgBasket={kpi.avgBasket}
-      />
+      {kpi ? (
+        <>
+          <DashboardKpiCards
+            totalOmzet={kpi.totalRevenue}
+            regularOmzet={kpi.regularRevenue}
+            customSalesTotal={kpi.customRevenue}
+            netProductProfit={kpi.netProfit}
+            trxCount={kpi.totalTransactions}
+            avgBasket={
+              kpi.totalTransactions ? Math.round(kpi.totalRevenue / kpi.totalTransactions) : 0
+            }
+          />
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        <BranchComparisonCard
-          rows={branchAnalytics.rows}
-          seriesData={branchAnalytics.seriesData}
-          visibleBranchIds={branchAnalytics.visibleBranchIds}
-          metric={branchChartMetric}
-          onMetricChange={setBranchChartMetric}
-          granularity={branchAnalytics.granularity}
-        />
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+            <BranchComparisonCard
+              rows={branchAnalytics.rows}
+              seriesData={branchAnalytics.seriesData}
+              visibleBranchIds={branchAnalytics.visibleBranchIds}
+              metric={branchChartMetric}
+              onMetricChange={setBranchChartMetric}
+              granularity={branchAnalytics.granularity}
+            />
 
-        <TopProductsCard
-          topProducts={topProducts}
-          topMetric={topMetric}
-          onChangeTopMetric={setTopMetric}
-        />
-      </div>
+            <TopProductsCard
+              topProducts={topProducts}
+              topMetric={topMetric}
+              onChangeTopMetric={setTopMetric}
+            />
+          </div>
+        </>
+      ) : failed ? (
+        <button onClick={() => setRetry((n) => n + 1)} className="font-semibold text-[#506F57]">
+          Muat ulang laporan
+        </button>
+      ) : (
+        <p role="status">Memuat laporan…</p>
+      )}
+      <OperationalSettings />
     </div>
   );
 }

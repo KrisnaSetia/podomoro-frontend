@@ -34,11 +34,16 @@ export function MfaSetupPanel({
   const [isLoadingQr, setIsLoadingQr] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [isVerifiedStep, setIsVerifiedStep] = useState(false);
+  const [hasAuthenticator, setHasAuthenticator] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const initTotp = async () => {
     setIsLoadingQr(true);
     setErrorMsg('');
+    setOtpCode('');
+    setFactorId('');
+    setQrDataUrl('');
+    setSecretKey('');
     try {
       const { data: factorsData, error: listErr } =
         await supabase.auth.mfa.listFactors();
@@ -56,8 +61,16 @@ export function MfaSetupPanel({
         (f) => f.status === 'verified'
       );
       if (verifiedTotp) {
-        setIsVerifiedStep(true);
-        onVerified();
+        const { data: level, error } =
+          await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (error) throw error;
+        if (level.currentLevel === 'aal2') {
+          setIsVerifiedStep(true);
+          onVerified();
+        } else {
+          setHasAuthenticator(true);
+          setFactorId(verifiedTotp.id);
+        }
         return;
       }
 
@@ -112,7 +125,8 @@ export function MfaSetupPanel({
   };
 
   useEffect(() => {
-    void initTotp();
+    const timer = window.setTimeout(() => void initTotp(), 0);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -141,7 +155,14 @@ export function MfaSetupPanel({
       }
 
       setIsVerifiedStep(true);
-      showToast('success', 'Autentikator MFA berhasil diaktifkan.');
+      setSecretKey('');
+      setQrDataUrl('');
+      showToast(
+        'success',
+        hasAuthenticator
+          ? 'Kode berhasil diverifikasi.'
+          : 'Autentikator MFA berhasil diaktifkan.'
+      );
       onVerified();
     } catch (err) {
       const msg = extractAuthErrorMessage(
@@ -196,42 +217,52 @@ export function MfaSetupPanel({
         <div className="flex items-start gap-2.5">
           <ShieldCheck className="w-5 h-5 text-[#506F57] shrink-0 mt-0.5" />
           <div>
-            <h2 className="text-sm font-bold text-[#1C342C]">{title}</h2>
-            <p className="text-xs text-[#526B65] mt-0.5">{subtitle}</p>
+            <h2 className="text-sm font-bold text-[#1C342C]">
+              {hasAuthenticator ? 'Verifikasi autentikator' : title}
+            </h2>
+            <p className="text-xs text-[#526B65] mt-0.5">
+              {hasAuthenticator
+                ? 'Masukkan 6 digit kode dari aplikasi autentikator yang sudah terhubung.'
+                : subtitle}
+            </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => void initTotp()}
-          disabled={isLoadingQr}
-          title="Muat ulang QR Code"
-          className="min-h-[34px] px-2.5 rounded-lg border border-[#DFE5DC] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#435B4D] text-xs font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
-        >
-          <RefreshCw
-            className={`w-3.5 h-3.5 ${isLoadingQr ? 'animate-spin' : ''}`}
-          />
-          <span className="hidden sm:inline">Muat Ulang</span>
-        </button>
+        {!hasAuthenticator && (
+          <button
+            type="button"
+            onClick={() => void initTotp()}
+            disabled={isLoadingQr || isVerifying}
+            title="Muat ulang QR Code"
+            className="min-h-[34px] px-2.5 rounded-lg border border-[#DFE5DC] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#435B4D] text-xs font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${isLoadingQr ? 'animate-spin' : ''}`}
+            />
+            <span className="hidden sm:inline">Muat Ulang</span>
+          </button>
+        )}
       </div>
 
       <div className="flex flex-col sm:flex-row items-center gap-4">
-        <div className="w-[180px] h-[180px] rounded-2xl border border-[#DFE5DC] bg-[#FCFBF8] flex items-center justify-center p-2 shrink-0">
-          {isLoadingQr ? (
-            <span className="text-xs font-medium text-[#6F866C]">
-              Membuat QR...
-            </span>
-          ) : qrDataUrl ? (
-            <img
-              src={qrDataUrl}
-              alt="QR Code MFA Authenticator"
-              className="w-full h-full object-contain rounded-xl"
-            />
-          ) : (
-            <span className="text-xs text-center text-[#6F866C] px-2">
-              QR belum tersedia
-            </span>
-          )}
-        </div>
+        {!hasAuthenticator && (
+          <div className="w-[180px] h-[180px] rounded-2xl border border-[#DFE5DC] bg-[#FCFBF8] flex items-center justify-center p-2 shrink-0">
+            {isLoadingQr ? (
+              <span className="text-xs font-medium text-[#6F866C]">
+                Membuat QR...
+              </span>
+            ) : qrDataUrl ? (
+              <img
+                src={qrDataUrl}
+                alt="QR Code MFA Authenticator"
+                className="w-full h-full object-contain rounded-xl"
+              />
+            ) : (
+              <span className="text-xs text-center text-[#6F866C] px-2">
+                QR belum tersedia
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="flex-1 min-w-0 w-full space-y-3">
           {secretKey && (

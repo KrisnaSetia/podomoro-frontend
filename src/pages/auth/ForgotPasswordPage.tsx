@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { PurnaKasLogo } from '@/src/components/auth/PurnaKasLogo';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import { PLATFORM_INFO } from '@/src/data/accounts';
+import { PLATFORM_INFO } from '@/src/data/uiConstants';
 import { supabase } from '@/src/services/supabaseClient';
 import { extractAuthErrorMessage } from '@/src/utils/authErrors';
 

@@ -153,11 +153,10 @@ function PosRoute() {
     getBranchPosLock,
     isBranchPosLockedByOther,
   } = useSession();
-  const { getBranchInfo } = useSettings();
   const { showToast } = useUiFeedback();
   const navigate = useNavigate();
   const location = useLocation();
-  const [lockReady, setLockReady] = useState(false);
+  const [lockedBranch, setLockedBranch] = useState<string>();
 
   const effectiveBranchId =
     currentUser && !canSwitchPosBranch(currentUser.role) && deviceBinding
@@ -167,12 +166,12 @@ function PosRoute() {
   useEffect(() => {
     if (!currentUser || !deviceBinding) return;
     let active = true;
-    setLockReady(false);
+
 
     void acquirePosLock(effectiveBranchId).then((res) => {
       if (!active) return;
       if (!res.ok) {
-        const branchName = getBranchInfo(effectiveBranchId).name;
+        const branchName = "cabang ini";
         showToast(
           "warning",
           res.error ??
@@ -182,7 +181,7 @@ function PosRoute() {
         navigate("/", { replace: true });
         return;
       }
-      setLockReady(true);
+      setLockedBranch(effectiveBranchId);
     });
 
     return () => {
@@ -193,7 +192,6 @@ function PosRoute() {
     deviceBinding,
     effectiveBranchId,
     acquirePosLock,
-    getBranchInfo,
     showToast,
     navigate,
   ]);
@@ -204,7 +202,7 @@ function PosRoute() {
     };
   }, [releasePosLock]);
 
-  if (!currentUser || !deviceBinding || !lockReady) return null;
+  if (!currentUser || !deviceBinding || lockedBranch !== effectiveBranchId) return null;
 
   const activeView: "cashier" | "history" =
     location.pathname === "/pos/history" ? "history" : "cashier";

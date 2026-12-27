@@ -68,7 +68,7 @@ export function LowStockAlarmModal({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="px-2 py-0.5 rounded bg-[#1C342C] text-[#FCFBF8] text-[11px] font-bold">
-                      {alert.branchId}
+                      {getBranchInfo(alert.branchId).shortCode || '—'}
                     </span>
                     <p className="text-sm font-bold text-[#1C342C] truncate">
                       {alert.productName}

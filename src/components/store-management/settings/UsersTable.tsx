@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react';
-import { Crown, Eye, EyeOff, Pencil, ShieldCheck, Trash2 } from 'lucide-react';
+import { Crown, Pencil, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   DataTable,
   type DataTableColumn,
@@ -11,9 +11,7 @@ import type { UserAccount } from '@/src/types/auth';
 interface UsersTableProps {
   users: UserAccount[];
   currentUserId?: string;
-  revealedPinIds: Record<string, boolean>;
   selectedUserId?: string | null;
-  onToggleRevealPin: (userId: string) => void;
   onToggleUser: (userId: string) => void;
   onEditUser: (user: UserAccount) => void;
   onDeleteUser: (user: UserAccount) => void;
@@ -22,9 +20,7 @@ interface UsersTableProps {
 export const UsersTable = memo(function UsersTable({
   users,
   currentUserId,
-  revealedPinIds,
   selectedUserId,
-  onToggleRevealPin,
   onToggleUser,
   onEditUser,
   onDeleteUser,
@@ -82,33 +78,6 @@ export const UsersTable = memo(function UsersTable({
               : 'Lintas Cabang',
       },
       {
-        id: 'pin',
-        header: 'PIN',
-        cellClassName: 'whitespace-nowrap',
-        renderCell: (u) => {
-          const pinVisible = Boolean(revealedPinIds[u.id]);
-          return (
-            <div className="inline-flex items-center gap-1.5">
-              <span className="font-mono text-xs font-bold text-[#1C342C] tracking-widest">
-                {pinVisible ? u.pin : '••••••'.slice(0, u.pin.length)}
-              </span>
-              <button
-                type="button"
-                onClick={() => onToggleRevealPin(u.id)}
-                aria-label={pinVisible ? 'Sembunyikan PIN' : 'Lihat PIN'}
-                className="p-1.5 rounded-lg text-[#526B65] hover:bg-[#EFEFE8] cursor-pointer"
-              >
-                {pinVisible ? (
-                  <EyeOff className="w-3.5 h-3.5" />
-                ) : (
-                  <Eye className="w-3.5 h-3.5" />
-                )}
-              </button>
-            </div>
-          );
-        },
-      },
-      {
         id: 'status',
         header: 'Status',
         cellClassName: 'whitespace-nowrap',
@@ -138,10 +107,10 @@ export const UsersTable = memo(function UsersTable({
             <div className="inline-flex items-center justify-end gap-1.5">
               <button
                 type="button"
-                onClick={() => onEditUser(u)}
-                title="Edit pengguna"
+                disabled={isOwner} onClick={() => onEditUser(u)}
+                title={isOwner ? "Akun Owner dilindungi" : "Edit pengguna"}
                 aria-label={`Edit ${u.fullName}`}
-                className="min-h-[36px] px-2.5 rounded-lg border border-[#DFE5DC] bg-[#FCFBF8] hover:bg-[#EAF3E7] hover:border-[#A9CD9E] text-[#1C342C] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                className="disabled:opacity-40 disabled:cursor-not-allowed min-h-[36px] px-2.5 rounded-lg border border-[#DFE5DC] bg-[#FCFBF8] hover:bg-[#EAF3E7] hover:border-[#A9CD9E] text-[#1C342C] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Pencil className="w-3.5 h-3.5" />
                 <span>Edit</span>
@@ -195,8 +164,6 @@ export const UsersTable = memo(function UsersTable({
     [
       currentUserId,
       getBranchInfo,
-      revealedPinIds,
-      onToggleRevealPin,
       onToggleUser,
       onEditUser,
       onDeleteUser,

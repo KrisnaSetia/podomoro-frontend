@@ -10,7 +10,7 @@ interface CustomerModalProps {
   selectedCustomer: Customer | null;
   onClose: () => void;
   onSelectCustomer: (customer: Customer | null) => void;
-  onAddCustomer: (customer: Pick<Customer, 'name' | 'phone' | 'type'>) => Customer;
+  onAddCustomer: (customer: Pick<Customer, 'name' | 'phone' | 'type'>) => Promise<Customer | null>;
 }
 
 export function CustomerModal({
@@ -43,7 +43,7 @@ export function CustomerModal({
     );
   });
 
-  const handleCreateSubmit = (e: FormEvent) => {
+  const handleCreateSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!fullName.trim()) {
       const msg = 'Nama lengkap wajib diisi.';
@@ -54,11 +54,12 @@ export function CustomerModal({
     const digits = phoneSuffix.replace(/\D/g, '');
     const formattedPhone = digits.length > 0 ? `+62 ${digits}` : '-';
 
-    const created = onAddCustomer({
+    const created = await onAddCustomer({
       name: fullName.trim(),
       phone: formattedPhone,
       type: customerType,
     });
+    if(!created)return;
     onSelectCustomer(created);
     onClose();
   };

@@ -1,7 +1,8 @@
-import { DEMO_ACCOUNTS } from "@/src/data/accounts";
+import { rememberShift } from "@/src/services/offlinePin";
 import {
   apiRequest,
   setAuthToken,
+  getAuthToken,
   setDeviceToken,
 } from "@/src/services/apiClient";
 import { API_ENDPOINTS } from "@/src/services/endpoints";
@@ -36,7 +37,8 @@ export interface ApiUserPayload {
 export interface ApiStorePayload {
   id?: string;
   storeId?: string;
-  storeName: string;
+  name: string;
+  maxCustomAmount?: string;
   logoUrl?: string | null;
   ownerName: string;
   ownerEmail: string;
@@ -188,7 +190,7 @@ export function mapApiUserToUserAccount(u: ApiUserPayload): UserAccount {
 export function mapApiStoreToStoreProfile(s: ApiStorePayload): StoreProfile {
   return {
     storeId: s.storeId ?? s.id ?? "",
-    storeName: s.storeName,
+    storeName: s.name,
     logoUrl: s.logoUrl ?? undefined,
     ownerName: s.ownerName,
     ownerEmail: s.ownerEmail,
@@ -211,6 +213,7 @@ export async function registerStoreApi(
       body: input,
     },
   );
+  await rememberShift(res.owner.id, input.pin);
   setDeviceToken(res.deviceToken);
   setAuthToken(res.appToken);
   return res;
@@ -274,6 +277,7 @@ export async function accountLoginApi(
       },
     },
   );
+  await rememberShift(res.user.id, input.pin);
   setAuthToken(res.appToken);
   return {
     appToken: res.appToken,
@@ -297,6 +301,7 @@ export async function verifyPinApi(
 }
 
 export async function logoutApi(): Promise<void> {
+  const previous = getAuthToken();
   try {
     await apiRequest<{ loggedOut: boolean }>(API_ENDPOINTS.auth.logout, {
       method: "POST",
@@ -304,7 +309,7 @@ export async function logoutApi(): Promise<void> {
     });
   } finally {
     // Hanya bersihkan App JWT — jangan hapus deviceToken!
-    setAuthToken(null);
+    if (getAuthToken() === previous) setAuthToken(null);
   }
 }
 
@@ -446,83 +451,3 @@ export async function deleteUserApi(userId: string): Promise<void> {
     authMode: "app",
   });
 }
-
-// ============================================================================
-// Facade Kompatibilitas Sementara (akan dihapus setelah SettingsContext M4)
-// ============================================================================
-
-export const authService = {
-  getInitialUsers: (): UserAccount[] => DEMO_ACCOUNTS,
-
-  async createUser(
-    input: CreateUserInput,
-    _currentUsers: UserAccount[],
-  ): Promise<{ ok: boolean; error?: string; user?: UserAccount }> {
-    try {
-      const user = await createUserApi({
-        fullName: input.fullName,
-        username: input.username,
-        role: input.role === "owner" ? "admin" : input.role,
-        branchId: input.branchId,
-        pin: input.pin,
-      });
-      return { ok: true, user };
-    } catch (err) {
-      return {
-        ok: false,
-        error: err instanceof Error ? err.message : "Gagal membuat akun.",
-      };
-    }
-  },
-
-  async toggleUserActive(
-    userId: string,
-    currentUsers: UserAccount[],
-  ): Promise<{ ok: boolean; error?: string; users?: UserAccount[] }> {
-    try {
-      const updated = await toggleUserActiveApi(userId);
-      return {
-        ok: true,
-        users: currentUsers.map((u) => (u.id === userId ? updated : u)),
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        error:
-          err instanceof Error ? err.message : "Gagal mengubah status akun.",
-      };
-    }
-  },
-
-  // TODO(transisi M5): ganti seluruh pemanggil sinkron ini dengan verifyPinApi()
-  findActiveUserByPin(
-    users: UserAccount[],
-    pin: string,
-    branchId?: BranchId,
-    loggedInUser?: UserAccount | null,
-  ): UserAccount | null {
-    const cleaned = pin.replace(/\D/g, "");
-    if (cleaned.length < 4) return null;
-    if (loggedInUser) {
-      const liveLoggedIn = users.find(
-        (u) => u.id === loggedInUser.id && u.isActive,
-      );
-      if (liveLoggedIn && liveLoggedIn.pin === cleaned) return liveLoggedIn;
-      const supervisorMatch = users.find(
-        (u) =>
-          u.isActive &&
-          (u.role === "owner" || u.role === "admin") &&
-          u.pin === cleaned,
-      );
-      return supervisorMatch ?? null;
-    }
-    return (
-      users.find(
-        (u) =>
-          u.isActive &&
-          u.pin === cleaned &&
-          (u.branchId === null || !branchId || u.branchId === branchId),
-      ) ?? null
-    );
-  },
-};

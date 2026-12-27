@@ -19,7 +19,7 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
 
   const isEdit = Boolean(editingUser);
   const isEditingOwner = editingUser?.role === 'owner';
-  const defaultBranchId = activeBranches[0]?.id ?? 'C1';
+  const defaultBranchId = activeBranches[0]?.id ?? '';
 
   const [fullName, setFullName] = useState(editingUser?.fullName ?? '');
   const [username, setUsername] = useState(editingUser?.username ?? '');
@@ -50,12 +50,12 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
     }
   }, [editingUser, defaultBranchId]);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
     if (editingUser) {
       const nextRole: UserRole = isEditingOwner ? 'owner' : role;
-      const res = updateUser(editingUser.id, {
+      const res = await updateUser(editingUser.id, {
         fullName,
         role: nextRole,
         branchId: nextRole === 'kasir' ? branchId : null,
@@ -77,7 +77,7 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
       return;
     }
 
-    const res = addUser({
+    const res = await addUser({
       fullName,
       username,
       role,
@@ -235,7 +235,8 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
             PIN Login &amp; Verifikasi (4–6 Digit Angka)
           </label>
           <input
-            type="text"
+            type="password"
+            autoComplete="new-password"
             inputMode="numeric"
             maxLength={6}
             value={pin}
@@ -243,7 +244,7 @@ export function AddUserModal({ editingUser, onClose }: AddUserModalProps) {
               setPin(e.target.value.replace(/\D/g, ''));
               setUserFormError('');
             }}
-            placeholder="Contoh: 4545"
+            placeholder={isEdit ? "Kosongkan jika PIN tetap" : "4–6 digit angka"}
             className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold tracking-[0.2em] text-[#1C342C] placeholder:tracking-normal placeholder:font-normal placeholder:text-sm"
           />
         </div>

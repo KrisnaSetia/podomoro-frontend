@@ -1,144 +1,138 @@
-import { INITIAL_TRANSACTIONS } from '@/src/data/posData';
-import { roundCostPrecision } from '@/src/domain/unitConversion';
-import { apiRequest, DATA_SOURCE_MODE } from '@/src/services/apiClient';
+import { apiRequest } from '@/src/services/apiClient';
 import { API_ENDPOINTS } from '@/src/services/endpoints';
-import {
-  offlineTransactionQueue,
-  type OfflineSyncBatchResult,
-} from '@/src/services/offlineQueue';
-import type { TransactionDto } from '@/src/types/apiDto';
-import type { Transaction } from '@/src/types/pos';
-import { generateUuidV4 } from '@/src/utils/posHelpers';
+import type {
+  CheckoutPayload,
+  CheckoutItemDto,
+  ReturnVoidPayload,
+  SaleDto,
+  TransactionDto,
+} from '@/src/types/apiDto';
+import type { CartItem, Customer, Transaction } from '@/src/types/pos';
+import { formatCurrentTimestamp, getTodayIsoDate } from '@/src/utils/posHelpers';
 
-export interface PosSubmitResult {
-  transaction: Transaction;
-  queuedOffline: boolean;
+function mapItem(i: CartItem): CheckoutItemDto {
+  return {
+    productId: i.productId,
+    unitId: i.unitId,
+    variantId: i.variantId,
+    bundleId: i.bundleId,
+    weighed: i.isBulk && i.unitLabel === 'KG',
+    itemName: i.name,
+    qty: i.qty,
+    unitPrice: i.unitPrice,
+    isCustom: i.isCustom,
+    isBundle: i.isBundle,
+    isNegotiated: i.isNegotiated,
+    negotiatedPackQty: i.negotiatedPackQty,
+    negotiatedPackPrice: i.negotiatedPackPrice,
+    transferRequest: i.transferRequest && {
+      fromBranchId: i.transferRequest.fromBranchId,
+      requestedBaseUnits: i.transferRequest.requestedBaseUnits,
+    },
+  };
 }
 
-export function mapTransactionToDto(transaction: Transaction): TransactionDto {
-  const paymentMethodDto =
-    transaction.paymentMethod === 'tunai'
-      ? 'cash'
-      : transaction.referenceNumber?.toUpperCase().startsWith('QRIS')
-      ? 'qris'
-      : 'transfer';
-
+// Explicit allowlist. PINs and internal prices must never reach IndexedDB.
+export function toSaleDto(input: CheckoutPayload, id: string): SaleDto {
+  if (input.paymentMethod !== 'tunai') throw new Error('Transfer / QRIS belum tersedia.');
   return {
-    id: transaction.id,
-    invoice_number: transaction.receiptNumber,
-    branch_id: transaction.branchId,
-    cashier_name: transaction.cashierName,
-    logged_in_cashier_name: transaction.loggedInCashierName ?? null,
-    customer_id: transaction.customer?.id ?? null,
-    subtotal: Math.round(transaction.subtotal),
-    discount_amount: Math.round(transaction.discountAmount),
-    total_amount: Math.round(transaction.total),
-    amount_paid: Math.round(transaction.amountPaid),
-    change_amount: Math.round(transaction.changeAmount),
-    payment_method: paymentMethodDto,
-    reference_number: transaction.referenceNumber ?? null,
-    status: transaction.status === 'lunas' ? 'completed' : 'returned',
-    revision_count: transaction.revisionCount,
-    offline_created_at: transaction.offlineCreatedAt ?? null,
-    synced_at: transaction.syncedAt ?? null,
-    items: transaction.items.map((item) => ({
-      id: item.id,
-      transaction_id: transaction.id,
-      product_id: item.productId,
-      unit_id: item.unitId,
-      variant_id: item.variantId ?? null,
-      item_name: item.name,
-      qty_sold: roundCostPrecision(item.qty, 4),
-      conversion_rate: roundCostPrecision(item.baseUnitsPerQty, 4),
-      qty_base_deducted: item.isCustom
-        ? 0
-        : roundCostPrecision(item.qty * item.baseUnitsPerQty, 4),
-      unit_price: Math.round(item.unitPrice),
-      cost_price_snapshot: roundCostPrecision(item.internalUnitCost, 4),
-      subtotal: Math.round(item.qty * item.unitPrice),
-      is_custom: Boolean(item.isCustom),
-      is_negotiated: Boolean(item.isNegotiated),
-      transfer_from_branch_id: item.transferRequest?.fromBranchId ?? null,
-      transfer_requested_base_units: item.transferRequest
-        ? roundCostPrecision(item.transferRequest.requestedBaseUnits, 4)
-        : 0,
+    id,
+    branchId: input.branchId,
+    customerId: input.selectedCustomer?.id,
+    paymentMethod: input.paymentMethod,
+    amountPaid: input.amountPaid,
+    discount: input.discount,
+    items: input.cartItems.filter((i) => !i.locked).map(mapItem),
+  };
+}
+
+export function normalizeTransaction(raw: TransactionDto, customers: Customer[]): Transaction {
+  const date = new Date(raw.offlineCreatedAt || raw.createdAt);
+  const dateIso = getTodayIsoDate(date);
+  return {
+    ...raw,
+    dateIso,
+    dateBucket: dateIso === getTodayIsoDate() ? 'today' : 'month',
+    createdAt: formatCurrentTimestamp(date),
+    customer: customers.find((c) => c.id === raw.customerId) ?? null,
+    subtotal: Number(raw.subtotal),
+    discountAmount: Number(raw.discountAmount),
+    totalSavings: Number(raw.totalSavings),
+    total: Number(raw.total),
+    amountPaid: Number(raw.amountPaid),
+    changeAmount: Number(raw.changeAmount),
+    items: raw.items.map((i) => ({
+      ...i,
+      name: i.itemName,
+      qty: Number(i.qty),
+      baseUnitsPerQty: Number(i.baseUnitsPerQty),
+      unitPrice: Number(i.unitPrice),
+      standardUnitPrice: Number(i.standardUnitPrice),
+      internalUnitCost: Number(i.internalUnitCost ?? 0),
+      returnedQty: Number(i.returnedQty ?? 0),
+      negotiatedPackQty: Number(i.negotiatedPackQty) || undefined,
+      negotiatedPackPrice: Number(i.negotiatedPackPrice) || undefined,
+      transferRequest: i.transferFromBranchId
+        ? {
+            fromBranchId: i.transferFromBranchId,
+            requestedQty: Number(i.qty),
+            requestedBaseUnits: Number(i.transferRequestedBaseUnits),
+            unitLabel: i.unitLabel,
+          }
+        : undefined,
+    })),
+    returns: raw.returns?.map((r) => ({
+      ...r,
+      refundAmount: Number(r.refundAmount),
+      createdAt: formatCurrentTimestamp(new Date(r.createdAt)),
     })),
   };
 }
 
-export interface IPosService {
-  getInitialTransactions: () => Transaction[];
-  createTransactionId: () => string;
-  submitTransaction: (
-    transaction: Transaction,
-    isOnline: boolean
-  ) => Promise<PosSubmitResult>;
-  syncPendingOfflineTransactions: () => Promise<OfflineSyncBatchResult>;
-  getPendingOfflineCount: () => number;
+export function listTransactionsApi(
+  query?: { beforeId: string; from?: string; to?: string; branchId?: string },
+  signal?: AbortSignal
+) {
+  return apiRequest<{ transactions: TransactionDto[]; nextCursor: string | null }>(
+    API_ENDPOINTS.pos.history,
+    { query, signal }
+  );
 }
 
-const mockPosService: IPosService = {
-  getInitialTransactions: () => INITIAL_TRANSACTIONS,
+export async function submitSaleApi(sale: SaleDto, pin: string, previous: Transaction | null) {
+  const path = previous ? API_ENDPOINTS.pos.revise(previous.id) : API_ENDPOINTS.pos.transactions;
+  const body = previous
+    ? {
+        addedItems: sale.items,
+        additionalPaymentMethod: sale.paymentMethod,
+        additionalPaid: sale.amountPaid,
+        pin,
+      }
+    : { ...sale, pin };
+  return (await apiRequest<{ transaction: TransactionDto }>(path, { method: 'POST', body }))
+    .transaction;
+}
 
-  createTransactionId: () => generateUuidV4(),
-
-  async submitTransaction(transaction, isOnline) {
-    if (!isOnline) {
-      const offlineTrx: Transaction = {
-        ...transaction,
-        offlineCreatedAt:
-          transaction.offlineCreatedAt ?? new Date().toISOString(),
-        syncedAt: null,
-      };
-      offlineTransactionQueue.enqueue(offlineTrx);
-      return { transaction: offlineTrx, queuedOffline: true };
-    }
-
-    return {
-      transaction: {
-        ...transaction,
-        syncedAt: transaction.syncedAt ?? new Date().toISOString(),
-      },
-      queuedOffline: false,
-    };
-  },
-
-  async syncPendingOfflineTransactions() {
-    return offlineTransactionQueue.flushFifo(mapTransactionToDto);
-  },
-
-  getPendingOfflineCount: () => offlineTransactionQueue.count(),
-};
-
-const apiPosService: IPosService = {
-  ...mockPosService,
-
-  async submitTransaction(transaction, isOnline) {
-    if (!isOnline) {
-      const offlineTrx: Transaction = {
-        ...transaction,
-        offlineCreatedAt:
-          transaction.offlineCreatedAt ?? new Date().toISOString(),
-        syncedAt: null,
-      };
-      offlineTransactionQueue.enqueue(offlineTrx);
-      return { transaction: offlineTrx, queuedOffline: true };
-    }
-
-    await apiRequest<TransactionDto>(API_ENDPOINTS.pos.transactions, {
+export async function returnSaleApi(trx: Transaction, input: ReturnVoidPayload) {
+  const active = trx.items.filter((i) => i.qty > (i.returnedQty ?? 0));
+  const items = active
+    .filter((i) => input.selectedItemIds.includes(i.id))
+    .map((i) => ({
+      transactionItemId: i.id,
+      returnQty: i.qty - (i.returnedQty ?? 0),
+    }));
+  if (!items.length) throw new Error('Pilih minimal satu barang untuk diretur.');
+  return apiRequest<{ transaction: TransactionDto; returnRecord: { isFullVoid: boolean } }>(
+    API_ENDPOINTS.pos.returnVoid(trx.id),
+    {
       method: 'POST',
-      body: mapTransactionToDto(transaction),
-    });
-
-    return {
-      transaction: {
-        ...transaction,
-        syncedAt: new Date().toISOString(),
+      body: {
+        reason: input.reason,
+        pin: input.pin,
+        isResellable: input.isResellable,
+        isFullVoid: items.length === active.length,
+        items,
       },
-      queuedOffline: false,
-    };
-  },
-};
-
-export const posService: IPosService =
-  DATA_SOURCE_MODE === 'api' ? apiPosService : mockPosService;
+    }
+  );
+}

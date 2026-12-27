@@ -3,7 +3,7 @@ import { PurnaKasLogo } from '@/src/components/auth/PurnaKasLogo';
 import { ModuleCard } from '@/src/components/home/ModuleCard';
 import { useSession } from '@/src/context/SessionContext';
 import { useSettings } from '@/src/context/SettingsContext';
-import { PLATFORM_INFO } from '@/src/data/accounts';
+import { PLATFORM_INFO } from '@/src/data/uiConstants';
 import {
   canAccessManagement,
   canSwitchPosBranch,

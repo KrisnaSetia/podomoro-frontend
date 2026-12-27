@@ -1,3 +1,4 @@
+import {useSales} from '@/src/context/SalesContext';
 import {
   ArrowLeft,
   Building2,
@@ -42,6 +43,7 @@ export function PosTopBar({
 }: PosTopBarProps) {
   const { branchSettings, storeProfile, activeBranches, getBranchInfo } =
     useSettings();
+  const {pendingOfflineCount,sync,syncError,syncing}=useSales();
   const deviceCfg = branchSettings[activeBranchId];
   const printerOk = deviceCfg?.printerConnected ?? true;
   const canSwitchBranch = canSwitchPosBranch(user.role);
@@ -138,6 +140,11 @@ export function PosTopBar({
         )}
 
         <div className="flex items-center gap-1.5 sm:gap-2 ml-auto sm:ml-0">
+          {pendingOfflineCount>0 && <button type="button" onClick={()=>void sync()} disabled={!isOnline||syncing}
+            title={syncError || "Sinkronkan transaksi tertunda"}
+            className="rounded-full bg-amber-100 text-amber-900 px-2 py-1 text-xs font-bold disabled:cursor-not-allowed">
+            {syncing?'Sinkron…':syncError?'Ulangi':'Tertunda'} {pendingOfflineCount}
+          </button>}
           {/* Online / Offline Status Pill */}
           <button
             type="button"

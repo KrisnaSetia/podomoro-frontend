@@ -31,7 +31,6 @@ import {
   type VariantRowDraft,
 } from '@/src/components/store-management/products/productFormHelpers';
 import { useCatalog } from '@/src/context/CatalogContext';
-import { useInventory } from '@/src/context/InventoryContext';
 import { usePartners } from '@/src/context/PartnerContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
@@ -103,8 +102,7 @@ export function ProductFormModal({
   onClose,
 }: ProductFormModalProps) {
   const { categories, addCategory, addProduct, updateProduct } = useCatalog();
-  const { recordInitialStockSaldoAwal } = useInventory();
-  const { supplierCompanies } = usePartners();
+  const { suppliers } = usePartners();
   const { activeBranches } = useSettings();
   const { showToast } = useUiFeedback();
 
@@ -160,8 +158,8 @@ export function ProductFormModal({
   const childRowsRef = useRef(childRows);
   childRowsRef.current = childRows;
 
-  const handleQuickAddCategory = () => {
-    const result = addCategory(quickCategoryName);
+  const handleQuickAddCategory = async () => {
+    const result = await addCategory(quickCategoryName);
     if (!result.ok || !result.category) {
       const msg = result.error ?? 'Gagal menambahkan kategori baru.';
       setQuickCategoryError(msg);
@@ -393,7 +391,7 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
     showToast('error', message, 'Data Belum Lengkap');
   };
 
-  const handleSaveProduct = () => {
+  const handleSaveProduct = async () => {
     if (!name.trim()) {
       failValidation('Nama barang wajib diisi.');
       return;
@@ -537,6 +535,8 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
       : Math.max(10, Math.round(parentConfig.conversionToBase * 0.5));
 
     const payload: Omit<Product, 'id'> = {
+      brand:editingProduct?.brand,
+      bundles:editingProduct?.bundles,
       barcode: primaryBarcode,
       name: name.trim(),
       category,
@@ -557,17 +557,14 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
     };
 
     if (editingProduct) {
-      updateProduct(editingProduct.id, payload);
+      if (!await updateProduct(editingProduct.id, payload)) return;
       showToast(
         'success',
         `Perubahan pada "${name.trim()}" berhasil disimpan ke seluruh cabang.`,
         'Barang Berhasil Diperbarui'
       );
     } else {
-      const created = addProduct(payload);
-      if (hasInitialStock) {
-        recordInitialStockSaldoAwal(created);
-      }
+      if (!await addProduct(payload)) return;
       showToast(
         'success',
         isPendingCost
@@ -782,9 +779,9 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
                   menuAlign="right"
                   options={[
                     { value: '', label: 'Tanpa Supplier' },
-                    ...supplierCompanies.map((c) => ({
+                    ...suppliers.map((c) => ({
                       value: c.id,
-                      label: c.name,
+                      label: c.companyName + " · " + c.salesName,
                     })),
                   ]}
                   className="w-full"
@@ -821,14 +818,14 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
       )}
 
       {/* PANEL OPSIONAL: STOK AWAL GUDANG (MIGRASI BISNIS BERJALAN) */}
-      {hasGeneratedUnits && (
+      {hasGeneratedUnits && !editingProduct && (
         <div className="rounded-2xl bg-[#F6F5F0] border border-[#DFE5DC] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Boxes className="w-4 h-4 text-[#506F57]" />
               <div>
                 <p className="text-sm font-bold text-[#1C342C]">
-                  Stok Awal di Gudang 3 Cabang (Opsional)
+                  Stok Awal per Cabang (Opsional)
                 </p>
                 <p className="text-xs text-[#526B65]">
                   Default stok = 0. Aktifkan hanya jika barang ini sudah memiliki stok fisik di gudang.

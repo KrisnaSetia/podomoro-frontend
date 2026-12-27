@@ -15,17 +15,17 @@ interface AddCustomerModalProps {
 
 export function AddCustomerModal({ onClose }: AddCustomerModalProps) {
   const { addCustomer } = usePartners();
-  const { activeBranches } = useSettings();
+  const { activeBranches, getBranchInfo } = useSettings();
   const { showToast } = useUiFeedback();
   const [newName, setNewName] = useState('');
   const [newPhoneSuffix, setNewPhoneSuffix] = useState('');
   const [newType, setNewType] = useState<CustomerType>('Grosir');
   const [newOriginBranch, setNewOriginBranch] = useState<BranchId>(
-    activeBranches[0]?.id ?? 'C1'
+    activeBranches[0]?.id ?? ''
   );
   const [addFormError, setAddFormError] = useState('');
 
-  const handleCreateCustomer = (e: FormEvent) => {
+  const handleCreateCustomer = async (e: FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) {
       const msg = 'Nama lengkap pelanggan wajib diisi.';
@@ -37,16 +37,17 @@ export function AddCustomerModal({ onClose }: AddCustomerModalProps) {
     const digits = newPhoneSuffix.replace(/\D/g, '');
     const formattedPhone = digits.length > 0 ? `+62 ${digits}` : '-';
 
-    const created = addCustomer({
+    const created = await addCustomer({
       name: newName.trim(),
       phone: formattedPhone,
       type: newType,
       originBranchId: newOriginBranch,
     });
+    if (!created) return;
 
     showToast(
       'success',
-      `Pelanggan "${created.name}" (${created.originBranchId}) berhasil ditambahkan dan langsung tersedia di POS.`
+      `Pelanggan "${created.name}" dari ${getBranchInfo(created.originBranchId).name} sudah tersedia di POS.`
     );
     onClose();
   };

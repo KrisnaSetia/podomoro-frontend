@@ -237,7 +237,7 @@ export const ProductTable = memo(function ProductTable({
                 ? 'Tanpa Supplier'
                 : supplierCompanies.find((c) => c.id === prod.supplierId)?.name ??
                   suppliers.find(
-                    (s) => (s.companyId ?? s.id) === prod.supplierId
+                    (s) => s.id === prod.supplierId
                   )?.companyName ??
                   'Tanpa Supplier'}
             </strong>

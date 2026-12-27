@@ -236,8 +236,7 @@ export function generateUuidV4(): string {
   });
 }
 
-export function formatCurrentTimestamp(): string {
-  const now = new Date();
+export function formatCurrentTimestamp(now = new Date()): string {
   const months = [
     'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
     'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
@@ -259,8 +258,7 @@ export function generateReceiptNumber(sequence: number): string {
   return `TRX-${yyyy}${mm}${dd}-${seq}`;
 }
 
-export function getTodayIsoDate(): string {
-  const now = new Date();
+export function getTodayIsoDate(now = new Date()): string {
   const yyyy = now.getFullYear();
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   const dd = String(now.getDate()).padStart(2, '0');

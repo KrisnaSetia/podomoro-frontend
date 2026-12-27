@@ -261,12 +261,13 @@ export function UnitPriceModal({
           ? effectiveTotal / parsedWeightKg
           : bulkPricePerKg;
 
+      const weightUnit= sellableUnits.find(u=>u.conversion===1000) ?? sellableUnits[0] ?? selectedUnit;
       onConfirmAdd({
         productId: product.id,
         name: itemDisplayName,
-        unitId: 'kg',
+        unitId: weightUnit.id,
         unitLabel: 'KG',
-        variantId: selectedVariantRow?.id,
+        variantId: product.variants?.find(v=>v.variantName===selectedVariantName && v.unitId===weightUnit.id)?.id,
         variantName: selectedVariantName || undefined,
         qty: parsedWeightKg,
         unitPrice: effectiveUnitPricePerKg,

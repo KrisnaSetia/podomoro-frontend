@@ -41,9 +41,9 @@ export function PosDeviceSettingsModal({
     text: string;
   } | null>(null);
 
-  const handleTogglePrinter = () => {
+  const handleTogglePrinter = async () => {
     const next = !settings.printerConnected;
-    updateBranchDeviceSettings(activeBranchId, { printerConnected: next });
+    if (!await updateBranchDeviceSettings(activeBranchId, { printerConnected: next })) return;
     showToast(
       next ? 'success' : 'error',
       next
@@ -52,8 +52,8 @@ export function PosDeviceSettingsModal({
     );
   };
 
-  const handlePaperSizeChange = (size: ReceiptPaperSize) => {
-    updateBranchDeviceSettings(activeBranchId, { receiptPaperSize: size });
+  const handlePaperSizeChange = async (size: ReceiptPaperSize) => {
+    if (!await updateBranchDeviceSettings(activeBranchId, { receiptPaperSize: size })) return;
     showToast(
       'success',
       `Ukuran kertas struk ${branch.name} diubah ke ${size === '58mm' ? '58 mm' : '80 mm'}.`
@@ -74,9 +74,9 @@ export function PosDeviceSettingsModal({
     );
   };
 
-  const handleToggleScanner = () => {
+  const handleToggleScanner = async () => {
     const next = !settings.scannerConnected;
-    updateBranchDeviceSettings(activeBranchId, { scannerConnected: next });
+    if (!await updateBranchDeviceSettings(activeBranchId, { scannerConnected: next })) return;
     showToast(
       next ? 'success' : 'error',
       next

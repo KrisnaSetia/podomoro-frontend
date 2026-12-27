@@ -15,7 +15,7 @@ import {
   type ChildUnitRowDraft,
   type Section2Draft,
 } from '@/src/components/store-management/products/productFormHelpers';
-import { PACKAGING_PRESETS } from '@/src/data/posData';
+import { PACKAGING_PRESETS } from '@/src/data/uiConstants';
 import type { PackagingPreset } from '@/src/types/pos';
 import {
   formatCostRupiah,

@@ -5,7 +5,6 @@ import type {
   Customer,
   DiscountPreset,
   MokaRawRow,
-  PackagingPreset,
   Product,
   ProductCategory,
   StockMovement,
@@ -22,93 +21,6 @@ export const PRODUCT_CATEGORIES: ProductCategory[] = [
   'Minuman Saset',
   'Bumbu',
   'Barang Curah',
-];
-
-export const PACKAGING_PRESETS: PackagingPreset[] = [
-  {
-    id: 'preset-bal-25kg',
-    label: 'Bal 25 kg (Curah/Rempah)',
-    parentUnitName: 'Bal',
-    containedQtyPerParent: 25,
-    containedUnitLabel: 'kg',
-    smallestChildValue: 0.1,
-    smallestChildUnit: 'gram',
-    unitFamily: 'weight',
-  },
-  {
-    id: 'preset-karung-50kg',
-    label: 'Karung 50 kg (Beras/Gula)',
-    parentUnitName: 'Karung',
-    containedQtyPerParent: 50,
-    containedUnitLabel: 'kg',
-    smallestChildValue: 1,
-    smallestChildUnit: 'gram',
-    unitFamily: 'weight',
-  },
-  {
-    id: 'preset-bal-5kg',
-    label: 'Bal 5 kg (Bawang/Kerupuk)',
-    parentUnitName: 'Bal',
-    containedQtyPerParent: 5,
-    containedUnitLabel: 'kg',
-    smallestChildValue: 1,
-    smallestChildUnit: 'gram',
-    unitFamily: 'weight',
-  },
-  {
-    id: 'preset-dus-10rcg',
-    label: 'Dus 10 Renceng (100 Pcs)',
-    parentUnitName: 'Dus',
-    containedQtyPerParent: 100,
-    containedUnitLabel: 'pcs',
-    smallestChildValue: 1,
-    smallestChildUnit: 'pcs',
-    unitFamily: 'count',
-    intermediateUnit: { name: 'Renceng', qtyPerChild: 10 },
-  },
-  {
-    id: 'preset-dus-12rcg',
-    label: 'Dus 12 Renceng (120 Pcs)',
-    parentUnitName: 'Dus',
-    containedQtyPerParent: 120,
-    containedUnitLabel: 'pcs',
-    smallestChildValue: 1,
-    smallestChildUnit: 'pcs',
-    unitFamily: 'count',
-    intermediateUnit: { name: 'Renceng', qtyPerChild: 10 },
-  },
-  {
-    id: 'preset-dus-40pcs',
-    label: 'Dus 40 Pcs (Mie Instan)',
-    parentUnitName: 'Dus',
-    containedQtyPerParent: 40,
-    containedUnitLabel: 'pcs',
-    smallestChildValue: 1,
-    smallestChildUnit: 'pcs',
-    unitFamily: 'count',
-    intermediateUnit: { name: 'Pak', qtyPerChild: 5 },
-  },
-  {
-    id: 'preset-dus-6pouch',
-    label: 'Dus 6 Pouch (Minyak 2L)',
-    parentUnitName: 'Dus',
-    containedQtyPerParent: 6,
-    containedUnitLabel: 'pouch',
-    smallestChildValue: 1,
-    smallestChildUnit: 'pouch',
-    unitFamily: 'count',
-  },
-  {
-    id: 'preset-bal-20slop',
-    label: 'Bal 20 Slop (200 Bks Rokok)',
-    parentUnitName: 'Bal',
-    containedQtyPerParent: 200,
-    containedUnitLabel: 'bks',
-    smallestChildValue: 1,
-    smallestChildUnit: 'bks',
-    unitFamily: 'count',
-    intermediateUnit: { name: 'Slop', qtyPerChild: 10 },
-  },
 ];
 
 export const INITIAL_SUPPLIER_COMPANIES: SupplierCompany[] = [
@@ -695,13 +607,6 @@ export const INITIAL_DISCOUNT_PRESETS: DiscountPreset[] = [
 ];
 
 export const PRESET_DISCOUNTS = INITIAL_DISCOUNT_PRESETS;
-
-export const RETURN_REASONS = [
-  'Salah input kasir',
-  'Barang rusak / kemasan bocor',
-  'Pelanggan batal beli',
-  'Salah pilih satuan / berat',
-];
 
 export const OPNAME_REASONS = [
   'Saldo Awal Migrasi Gudang',
