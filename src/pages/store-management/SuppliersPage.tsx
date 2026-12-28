@@ -36,9 +36,9 @@ export function SuppliersPage() {
     const digitsQuery = q.replace(/\D/g, '');
 
     return suppliers.filter((sup) => {
-      const companyKey = sup.companyId ?? sup.id;
+      const supplierKey = sup.id;
       const suppliedProducts = products.filter(
-        (p) => p.supplierId === companyKey
+        (p) => p.supplierId === supplierKey
       );
       const matchesSupplier =
         sup.companyName.toLowerCase().includes(q) ||
@@ -93,8 +93,8 @@ export function SuppliersPage() {
         confirmLabel: 'Ya, Hapus',
         cancelLabel: 'Batal',
         tone: 'danger',
-        onConfirm: () => {
-          deleteSupplier(supplier.id);
+        onConfirm: async () => {
+          if (!await deleteSupplier(supplier.id)) return;
           setSelectedSupplierId(null);
           showToast(
             'success',

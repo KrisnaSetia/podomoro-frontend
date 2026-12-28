@@ -151,8 +151,8 @@ export function MasterProductsPage() {
         confirmLabel: currentlyActive ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan',
         cancelLabel: 'Batal',
         tone: currentlyActive ? 'danger' : 'primary',
-        onConfirm: () => {
-          toggleProductActive(prod.id);
+        onConfirm: async () => {
+          if (!await toggleProductActive(prod.id)) return;
           showToast(
             'success',
             currentlyActive

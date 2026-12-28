@@ -1,34 +1,84 @@
-import { INITIAL_PRODUCTS, PRODUCT_CATEGORIES } from "@/src/data/posData";
+import { resolveImage } from "@/src/services/uploadService";
+import type { ApiStockRecord } from "@/src/services/inventoryService";
 import { apiRequest } from "@/src/services/apiClient";
 import { API_ENDPOINTS } from "@/src/services/endpoints";
-import type { Product, ProductCategory } from "@/src/types/pos";
+import type { Product, ProductVariantRow } from "@/src/types/pos";
 
-
-export interface CreateProductOptions {
-  recordInitialStockAsSaldoAwal?: boolean;
-  actorName?: string;
+export interface Category {
+  id: string;
+  name: string;
 }
+type ApiProduct = Omit<Product, "category" | "variants" | "stockByBranch"> & {
+  categoryId: string;
+  categoryName?: string;
+  variants?: (ProductVariantRow & { baseCost?: string })[];
+};
 
-// Pastikan field HPP aman (fallback 0) bila backend menyembunyikannya untuk role kasir
-export function normalizeApiProduct(raw: Product): Product {
+export function normalizeApiProduct(
+  raw: ApiProduct,
+  stocks: ApiStockRecord[],
+  categories: Category[],
+): Product {
+  const stockByBranch: Product["stockByBranch"] = {};
+  const variantStockByBranch: NonNullable<Product["variantStockByBranch"]> = {};
+  const variantBaseCost: Record<string, number> = {};
+  for (const row of stocks) {
+    if (row.productId !== raw.id) continue;
+    stockByBranch[row.branchId] =
+      (stockByBranch[row.branchId] ?? 0) + Number(row.qtyBase);
+    if (row.variantName)
+      (variantStockByBranch[row.variantName] ??= {})[row.branchId] = Number(
+        row.qtyBase,
+      );
+  }
+  const units = raw.units
+    .map((u) => ({
+      ...u,
+      barcode: u.barcode ?? "",
+      conversion: Number(u.conversion),
+      price: Number(u.price),
+      costPrice: Number(u.costPrice ?? 0),
+    }))
+    .sort((a, b) => a.conversion - b.conversion);
   return {
     ...raw,
-    units: (raw.units ?? []).map((u) => ({
-      ...u,
-      costPrice: typeof u.costPrice === "number" ? u.costPrice : 0,
-    })),
+    barcode: raw.barcode ?? "",
+    supplierId: raw.supplierId ?? "",
+    brand: raw.brand ?? "",
+    category:
+      categories.find((c) => c.id === raw.categoryId)?.name ??
+      raw.categoryName ??
+      "Lainnya",
+    minStockBase: Number(raw.minStockBase),
+    units,
+    stockByBranch,
+    variantStockByBranch,
+    variantBaseCost,
+    variants: raw.variants?.map((v) => {
+      if (v.baseCost != null)
+        variantBaseCost[v.variantName] = Number(v.baseCost);
+      return {
+        ...v,
+        barcode: v.barcode ?? "",
+        unitLabel: units.find((u) => u.id === v.unitId)?.label ?? "",
+        price: Number(v.price),
+      };
+    }),
     bundles: raw.bundles?.map((b) => ({
       ...b,
-      costPrice: typeof b.costPrice === "number" ? b.costPrice : 0,
+      price: Number(b.price),
+      costPrice: Number(b.costPrice ?? 0),
+      quantityInUnit: Number(b.quantityInUnit),
+      baseUnitsDeducted: Number(b.baseUnitsDeducted),
+      normalPrice: Number(b.normalPrice),
     })),
-    stockByBranch: raw.stockByBranch ?? {},
   };
 }
 
 // Konversi struktur Product frontend ke payload backend (variants & bundles pakai unitIndex)
 export function mapProductToBackendPayload(
   product: Omit<Product, "id">,
-  categoryId?: string,
+  categoryId: string,
 ) {
   const unitIdToIndex = new Map<string, number>();
   product.units.forEach((u, idx) => {
@@ -37,25 +87,23 @@ export function mapProductToBackendPayload(
 
   return {
     name: product.name,
-    brand: product.brand || undefined,
-    barcode: product.barcode || undefined,
-    categoryId: categoryId ?? product.category,
-    supplierId: product.supplierId || undefined,
-    imageUrl:
-      product.imageUrl && !product.imageUrl.startsWith("data:")
-        ? product.imageUrl
-        : undefined,
+    brand: product.brand || null,
+    barcode: product.barcode || null,
+    categoryId,
+    supplierId: product.supplierId || null,
+    imageUrl: product.imageUrl || null,
     isBulk: Boolean(product.isBulk),
     hasVariants: Boolean(product.hasVariants),
     costStatus: product.costStatus ?? "set",
-    parentUnitConfig: product.parentUnitConfig ?? undefined,
+    parentUnitConfig: product.parentUnitConfig ?? null,
     minStockBase: product.minStockBase ?? 0,
     units: product.units.map((u) => ({
+      id: u.id,
       label: u.label,
       shortLabel: u.shortLabel,
       baseReferenceLabel: u.baseReferenceLabel,
       conversion: u.conversion,
-      barcode: u.barcode || undefined,
+      barcode: u.barcode || null,
       price: u.price,
       costPrice: u.costPrice ?? 0,
       isMandatoryTemplate: Boolean(u.isMandatoryTemplate),
@@ -63,14 +111,16 @@ export function mapProductToBackendPayload(
     })),
     variants: (product.variants ?? []).map((v) => ({
       unitIndex: unitIdToIndex.get(v.unitId) ?? 0,
+      id: v.id,
       variantName: v.variantName,
-      barcode: v.barcode || undefined,
+      barcode: v.barcode || null,
       price: v.price,
       baseCost: product.variantBaseCost?.[v.variantName] ?? 0,
       isPriceOverridden: Boolean(v.isPriceOverridden),
     })),
     bundles: (product.bundles ?? []).map((b) => ({
       unitIndex: unitIdToIndex.get(b.unitId) ?? 0,
+      id: b.id,
       label: b.label,
       quantityInUnit: b.quantityInUnit,
       baseUnitsDeducted: b.baseUnitsDeducted,
@@ -85,18 +135,16 @@ export function mapProductToBackendPayload(
 // Endpoint Categories & Products (podomoro-be)
 // ============================================================================
 
-export async function listCategoriesApi(): Promise<ProductCategory[]> {
-  const res = await apiRequest<{ categories: ProductCategory[] }>(
+export async function listCategoriesApi(): Promise<Category[]> {
+  const res = await apiRequest<{ categories: Category[] }>(
     API_ENDPOINTS.catalog.categories,
     { method: "GET", authMode: "app" },
   );
   return res.categories;
 }
 
-export async function createCategoryApi(
-  name: string,
-): Promise<ProductCategory> {
-  const res = await apiRequest<{ category: ProductCategory }>(
+export async function createCategoryApi(name: string): Promise<Category> {
+  const res = await apiRequest<{ category: Category }>(
     API_ENDPOINTS.catalog.categories,
     { method: "POST", authMode: "app", body: { name } },
   );
@@ -110,79 +158,57 @@ export async function deleteCategoryApi(id: string): Promise<void> {
   );
 }
 
-export async function listProductsApi(params?: {
-  search?: string;
-  categoryId?: string;
-  activeOnly?: boolean;
-}): Promise<Product[]> {
-  const res = await apiRequest<{ products: Product[] }>(
-    API_ENDPOINTS.catalog.products,
-    { method: "GET", authMode: "app", query: params },
-  );
-  return (res.products ?? []).map(normalizeApiProduct);
+export async function listProductsApi() {
+  return (
+    await apiRequest<{ products: ApiProduct[] }>(API_ENDPOINTS.catalog.products)
+  ).products;
 }
 
-export async function createProductApi(
-  productInput: Omit<Product, "id">,
-): Promise<Product> {
-  const res = await apiRequest<{ product: Product }>(
-    API_ENDPOINTS.catalog.products,
-    {
-      method: "POST",
-      authMode: "app",
-      body: mapProductToBackendPayload(productInput),
+export async function patchProductApi(id: string, body: object) {
+  return apiRequest<{ product: ApiProduct }>(
+    API_ENDPOINTS.catalog.productById(id),
+    { method: "PATCH", body },
+  );
+}
+
+export async function saveProductApi(
+  product: Omit<Product, "id">,
+  categoryId: string,
+  id?: string,
+) {
+  const payload = mapProductToBackendPayload(product, categoryId);
+  payload.imageUrl = await resolveImage(product.imageUrl, "products");
+  if (id) return patchProductApi(id, payload);
+  const initialStock = product.hasVariants
+    ? Object.entries(product.variantStockByBranch ?? {}).flatMap(
+        ([variantName, rows]) =>
+          Object.entries(rows).map(([branchId, qtyBase]) => ({
+            branchId,
+            variantName,
+            qtyBase,
+          })),
+      )
+    : Object.entries(product.stockByBranch).map(([branchId, qtyBase]) => ({
+        branchId,
+        variantName: "",
+        qtyBase,
+      }));
+  return apiRequest<{ product: ApiProduct }>(API_ENDPOINTS.catalog.products, {
+    method: "POST",
+    body: {
+      ...payload,
+      initialStock: initialStock.filter((row) => row.qtyBase > 0),
     },
-  );
-  return normalizeApiProduct(res.product);
+  });
 }
 
-export async function updateProductApi(
-  productId: string,
-  productInput: Omit<Product, "id">,
-): Promise<Product> {
-  const res = await apiRequest<{ product: Product }>(
-    API_ENDPOINTS.catalog.productById(productId),
-    {
-      method: "PATCH",
-      authMode: "app",
-      body: mapProductToBackendPayload(productInput),
-    },
-  );
-  return normalizeApiProduct(res.product);
-}
+export const toggleProductActiveApi = (id: string) =>
+  apiRequest(API_ENDPOINTS.catalog.toggleProductActive(id), {
+    method: "PATCH",
+  });
 
-export async function toggleProductActiveApi(
-  productId: string,
-): Promise<Product> {
-  const res = await apiRequest<{ product: Product }>(
-    API_ENDPOINTS.catalog.toggleProductActive(productId),
-    { method: "PATCH", authMode: "app" },
-  );
-  return normalizeApiProduct(res.product);
-}
-
-// ============================================================================
-// Facade Kompatibilitas Sementara (sampai CatalogContext di M4C)
-// ============================================================================
-
-export const catalogService = {
-  getInitialProducts: () => INITIAL_PRODUCTS,
-  getInitialCategories: () => PRODUCT_CATEGORIES,
-  fetchProducts: () => listProductsApi(),
-  createProduct: (product: Omit<Product, "id">) => createProductApi(product),
-  updateProduct: (productId: string, product: Omit<Product, "id">) =>
-    updateProductApi(productId, product),
-  async updateProductUnitPrices(
-    productId: string,
-    unitPriceMap: Record<string, number>,
-  ) {
-    await apiRequest(API_ENDPOINTS.catalog.productById(productId), {
-      method: "PATCH",
-      authMode: "app",
-      body: { unitPriceMap },
-    });
-  },
-  async toggleProductActive(productId: string) {
-    await toggleProductActiveApi(productId);
-  },
-};
+export const renameCategoryApi = (id: string, name: string) =>
+  apiRequest(API_ENDPOINTS.catalog.categoryById(id), {
+    method: "PATCH",
+    body: { name },
+  });

@@ -44,8 +44,8 @@ export function AddSupplierModal({
   const [quickCompanyName, setQuickCompanyName] = useState('');
   const [quickCompanyError, setQuickCompanyError] = useState('');
 
-  const handleQuickAddCompany = () => {
-    const result = addSupplierCompany(quickCompanyName);
+  const handleQuickAddCompany = async () => {
+    const result = await addSupplierCompany(quickCompanyName);
     if (!result.ok || !result.company) {
       const msg = result.error ?? 'Gagal menambahkan nama perusahaan.';
       setQuickCompanyError(msg);
@@ -64,7 +64,7 @@ export function AddSupplierModal({
     );
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     const cleanedSales = salesName.trim();
     const selectedCompany = supplierCompanies.find((c) => c.id === companyId);
 
@@ -86,14 +86,14 @@ export function AddSupplierModal({
     };
 
     if (editingSupplier) {
-      updateSupplier(editingSupplier.id, payload);
+      if (!await updateSupplier(editingSupplier.id, payload)) return;
       showToast(
         'success',
         `Data sales "${cleanedSales}" (${selectedCompany.name}) berhasil diperbarui.`,
         'Supplier Diperbarui'
       );
     } else {
-      addSupplier(payload);
+      if (!await addSupplier(payload)) return;
       showToast(
         'success',
         `Sales "${cleanedSales}" (${selectedCompany.name}) berhasil ditambahkan.`,

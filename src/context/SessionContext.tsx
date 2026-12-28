@@ -1,3 +1,4 @@
+import { forgetShift } from "@/src/services/offlinePin";
 import {
   createContext,
   useCallback,
@@ -24,8 +25,6 @@ import {
   releasePosLockApi,
 } from "@/src/services/posLockService";
 import { supabase } from "@/src/services/supabaseClient";
-import { useSettings } from "@/src/context/SettingsContext";
-import { PLATFORM_INFO } from "@/src/data/accounts";
 import { canSwitchPosBranch } from "@/src/domain/rbac";
 import { useUiFeedback } from "@/src/context/UiFeedbackContext";
 import type {
@@ -112,6 +111,7 @@ function hydrateCurrentUser(): UserAccount | null {
 }
 
 function persistCurrentUser(user: UserAccount | null): void {
+  if (!user) forgetShift();
   if (typeof window === "undefined") return;
   try {
     if (user) {
@@ -152,13 +152,6 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const { showToast } = useUiFeedback();
-  const {
-    activeBranches,
-    activeStoreId,
-    storeProfile,
-    switchActiveStore,
-    touchBoundDevice,
-  } = useSettings();
 
   const [initialSession] = useState<PersistedSessionData>(() =>
     hydrateInitialSession(),
@@ -173,37 +166,45 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     hydrateCurrentUser(),
   );
   const [isOnline, setIsOnlineState] = useState<boolean>(
-    initialSession.isOnline,
+    navigator.onLine &&
+      sessionStorage.getItem("purnakas_manual_offline") !== "1",
   );
   const [activePosBranchIdState, setActivePosBranchIdState] =
     useState<BranchId>(
-      deviceBinding?.branchId ?? initialSession.activePosBranchId,
+      initialSession.activePosBranchId || deviceBinding?.branchId || "",
     );
 
   const authErrorHandlingRef = useRef(false);
   const heldBranchRef = useRef<BranchId | null>(null);
   heldBranchRef.current = heldPosBranchId;
 
-  // Sinkronkan activeStoreId dengan perangkat terikat atau user yang login
-  useEffect(() => {
-    const targetStoreId = currentUser?.storeId ?? deviceBinding?.storeId;
-    if (targetStoreId && targetStoreId !== activeStoreId) {
-      switchActiveStore(targetStoreId);
-    }
-  }, [currentUser, deviceBinding, activeStoreId, switchActiveStore]);
+  const activeStoreId = currentUser?.storeId ?? deviceBinding?.storeId ?? null;
+  const activePosBranchId =
+    deviceBinding && currentUser && !canSwitchPosBranch(currentUser.role)
+      ? deviceBinding.branchId
+      : activePosBranchIdState || deviceBinding?.branchId || "";
 
-  const activePosBranchId = useMemo<BranchId>(() => {
-    if (deviceBinding && currentUser && !canSwitchPosBranch(currentUser.role)) {
-      return deviceBinding.branchId;
+  useEffect(() => {
+    const update = () =>
+      setIsOnlineState(
+        navigator.onLine &&
+          sessionStorage.getItem("purnakas_manual_offline") !== "1",
+      );
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+
+  // Manual offline mode belongs to a single cashier session.
+  useEffect(() => {
+    if (!currentUser) {
+      sessionStorage.removeItem("purnakas_manual_offline");
+      setIsOnlineState(navigator.onLine);
     }
-    if (activeBranches.some((b) => b.id === activePosBranchIdState)) {
-      return activePosBranchIdState;
-    }
-    if (deviceBinding) {
-      return deviceBinding.branchId;
-    }
-    return activeBranches[0]?.id ?? activePosBranchIdState;
-  }, [deviceBinding, currentUser, activeBranches, activePosBranchIdState]);
+  }, [currentUser]);
 
   // Persistensi metadata sesi lokal
   useEffect(() => {
@@ -223,16 +224,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [deviceBinding]);
 
-  // Sinkronkan judul tab browser
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    if (deviceBinding && storeProfile.storeName) {
-      document.title = `${storeProfile.storeName} · ${PLATFORM_INFO.name}`;
-    } else {
-      document.title = `${PLATFORM_INFO.name} — ${PLATFORM_INFO.tagline}`;
-    }
-  }, [deviceBinding, storeProfile.storeName]);
-
   // Sinkronkan deviceBinding bila berubah dari tab lain
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -241,12 +232,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         e.key === WORKSPACE_STORAGE_KEYS.DEVICE_BINDING ||
         e.key === "purnakas_device_token"
       ) {
-        setDeviceBinding(hydrateDeviceBinding());
+        const next = hydrateDeviceBinding();
+        if (next?.deviceId !== deviceBinding?.deviceId) {
+          setCurrentUser(null);
+          persistCurrentUser(null);
+          setAuthToken(null);
+          setDeviceBinding(next);
+        }
       }
     };
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
-  }, []);
+  }, [deviceBinding]);
 
   // Ambil daftar POS lock aktif dari server
   const refreshPosLocks = useCallback(async () => {
@@ -265,7 +262,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (currentUser && deviceBinding && isOnline) {
-      void refreshPosLocks();
+      const first = window.setTimeout(refreshPosLocks, 0);
+      const poll = window.setInterval(refreshPosLocks, 30000);
+      return () => {
+        clearTimeout(first);
+        clearInterval(poll);
+      };
     }
   }, [currentUser, deviceBinding, isOnline, refreshPosLocks]);
 
@@ -278,8 +280,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         .then((lock) => {
           setPosLocks((prev) => ({ ...prev, [lock.branchId]: lock }));
         })
-        .catch(() => {
-          // Jika offline sementara, biarkan retry pada interval berikutnya
+        .catch((e: unknown) => {
+          if (e instanceof ApiClientError && e.status === 409) {
+            showToast("error", e.message);
+            setHeldPosBranchId(null);
+            setCurrentUser(null);
+            persistCurrentUser(null);
+            setAuthToken(null);
+          }
         });
     }, POS_HEARTBEAT_INTERVAL_MS);
 
@@ -334,15 +342,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setActivePosBranchIdState(branchId);
   }, []);
 
-  const bindDevice = useCallback(
-    (binding: LocalDeviceBinding) => {
-      switchActiveStore(binding.storeId);
-      setDeviceBinding(binding);
-      setActivePosBranchIdState(binding.branchId);
-      writeLocalJson(WORKSPACE_STORAGE_KEYS.DEVICE_BINDING, binding);
-    },
-    [switchActiveStore],
-  );
+  const bindDevice = useCallback((binding: LocalDeviceBinding) => {
+    setDeviceBinding(binding);
+    setActivePosBranchIdState(binding.branchId);
+    writeLocalJson(WORKSPACE_STORAGE_KEYS.DEVICE_BINDING, binding);
+  }, []);
 
   const releasePosLock = useCallback(async (branchId?: BranchId) => {
     const targetBranch = branchId ?? heldBranchRef.current ?? undefined;
@@ -354,7 +358,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return next;
       });
     }
-    if (!getAuthToken()) return;
+    if (!targetBranch || !getAuthToken()) return;
+    heldBranchRef.current = null;
     try {
       await releasePosLockApi(targetBranch);
     } catch {
@@ -364,9 +369,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const unbindDevice = useCallback(() => {
     void releasePosLock();
-    if (deviceBinding) {
-      touchBoundDevice(deviceBinding.deviceId, null);
-    }
     setCurrentUser(null);
     persistCurrentUser(null);
     setDeviceBinding(null);
@@ -376,11 +378,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       window.localStorage.removeItem(WORKSPACE_STORAGE_KEYS.DEVICE_BINDING);
     }
     void supabase.auth.signOut().catch(() => {});
-  }, [releasePosLock, deviceBinding, touchBoundDevice]);
+  }, [releasePosLock, deviceBinding]);
 
   const login = useCallback(
     (user: UserAccount) => {
-      switchActiveStore(user.storeId);
       setCurrentUser(user);
       persistCurrentUser(user);
       const nextBranch =
@@ -390,9 +391,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             deviceBinding?.branchId ??
             activePosBranchIdState);
       setActivePosBranchIdState(nextBranch);
-      if (deviceBinding) {
-        touchBoundDevice(deviceBinding.deviceId, user);
-      }
       writeLocalJson<PersistedSessionData>(WORKSPACE_STORAGE_KEYS.SESSION, {
         userId: user.id,
         storeId: user.storeId,
@@ -400,21 +398,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         isOnline,
       });
     },
-    [
-      switchActiveStore,
-      deviceBinding,
-      activePosBranchIdState,
-      touchBoundDevice,
-      isOnline,
-    ],
+    [deviceBinding, activePosBranchIdState, isOnline],
   );
 
   const logoutAccount = useCallback(() => {
     setHeldPosBranchId(null);
     setPosLocks({});
-    if (deviceBinding) {
-      touchBoundDevice(deviceBinding.deviceId, null);
-    }
     // POST /api/v1/auth/logout otomatis melepas POS lock di server & hapus App JWT (jangan hapus deviceToken!)
     void logoutApi().catch(() => {});
     setCurrentUser(null);
@@ -425,13 +414,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       activePosBranchId,
       isOnline,
     });
-  }, [
-    deviceBinding,
-    touchBoundDevice,
-    activeStoreId,
-    activePosBranchId,
-    isOnline,
-  ]);
+  }, [deviceBinding, activeStoreId, activePosBranchId, isOnline]);
 
   const getBranchPosLock = useCallback(
     (branchId: BranchId): PosBranchLock | null => {
@@ -473,6 +456,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
       try {
         const lock = await acquirePosLockApi(targetBranch);
+        heldBranchRef.current = lock.branchId;
         setHeldPosBranchId(lock.branchId);
         setPosLocks((prev) => ({ ...prev, [lock.branchId]: lock }));
         return { ok: true };
@@ -485,20 +469,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return {
           ok: false,
           error: message,
-          lockedBy: posLocks[targetBranch],
         };
       }
     },
-    [currentUser, deviceBinding, isOnline, refreshPosLocks, posLocks],
+    [currentUser, deviceBinding, isOnline, refreshPosLocks],
   );
 
   const setOnline = useCallback((online: boolean) => {
-    setIsOnlineState(online);
+    sessionStorage.setItem("purnakas_manual_offline", online ? "0" : "1");
+    setIsOnlineState(navigator.onLine && online);
   }, []);
 
   const toggleOnline = useCallback(() => {
-    setIsOnlineState((prev) => !prev);
-  }, []);
+    setOnline(!isOnline);
+  }, [isOnline, setOnline]);
 
   const value = useMemo<SessionContextValue>(
     () => ({

@@ -33,6 +33,7 @@ function MovementRow({
   mov: StockMovement;
   selectedProduct: Product;
 }) {
+  const { getBranchInfo } = useSettings();
   const isPositive = mov.deltaBase >= 0;
   const friendlyDelta = formatSignedDeltaWithUnits(
     mov.deltaBase,
@@ -47,7 +48,7 @@ function MovementRow({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <span className="px-2 py-0.5 rounded bg-[#1C342C] text-[#FCFBF8] text-[10px] font-bold">
-            {mov.branchId}
+            {getBranchInfo(mov.branchId).shortCode || '—'}
           </span>
           <span
             className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${getMovementBadge(

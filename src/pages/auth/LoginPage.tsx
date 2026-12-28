@@ -20,7 +20,7 @@ import { MfaSetupPanel } from "@/src/components/auth/MfaSetupPanel";
 import { PurnaKasLogo } from "@/src/components/auth/PurnaKasLogo";
 import { useSession } from "@/src/context/SessionContext";
 import { useUiFeedback } from "@/src/context/UiFeedbackContext";
-import { PLATFORM_INFO } from "@/src/data/accounts";
+import { PLATFORM_INFO } from "@/src/data/uiConstants";
 import { OWNER_PERSONAL_DEVICE_LIMIT } from "@/src/domain/rbac";
 import { ApiClientError } from "@/src/services/apiClient";
 import {
@@ -87,7 +87,7 @@ export function LoginPage() {
 
       setOwnerContext({
         storeId: ctx.store.storeId ?? ctx.store.id ?? "",
-        storeName: ctx.store.storeName,
+        storeName: ctx.store.name,
         ownerName: ctx.owner.fullName,
         branches: activeBranches,
         ownerPersonalDevicesActive: ctx.ownerPersonalDevicesActive,

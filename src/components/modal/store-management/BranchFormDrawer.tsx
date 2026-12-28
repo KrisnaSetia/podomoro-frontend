@@ -45,7 +45,7 @@ export function BranchFormDrawer({
     }
   }, [editingBranch, branches.length]);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!name.trim() || !address.trim()) {
       showToast('error', 'Nama cabang dan alamat lengkap wajib diisi.');
@@ -53,7 +53,7 @@ export function BranchFormDrawer({
     }
 
     if (editingBranch) {
-      const res = updateBranch(editingBranch.id, {
+      const res = await updateBranch(editingBranch.id, {
         name: name.trim(),
         code: code.trim() || editingBranch.code,
         address: address.trim(),
@@ -69,7 +69,7 @@ export function BranchFormDrawer({
       return;
     }
 
-    const res = addBranch({
+    const res = await addBranch({
       name: name.trim(),
       code: code.trim() || undefined,
       address: address.trim(),

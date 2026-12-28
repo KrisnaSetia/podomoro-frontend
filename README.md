@@ -1,8 +1,6 @@
 # PurnaKas — Sistem Kasir & Manajemen Toko Multi-Cabang
 
-Frontend aplikasi white-label **PurnaKas** untuk **Kasir / POS** dan **Pengelolaan & Laporan** multi-cabang (dengan profil toko & cabang dinamis per `storeId`, termasuk workspace demo bawaan **PODOMORO TK** 3 cabang), disusun dengan **Clean Architecture** yang siap disambungkan ke Backend REST API + PostgreSQL 16 (On-Premise Mini PC) dan mode **Offline-First**.
-
-> **Mode Data:** Secara default aplikasi berjalan dengan **Mock + Persistensi Lokal per `storeId`** (`localStorage`), sehingga 1 registrasi toko beserta sesi login tersimpan otomatis tanpa menimpa workspace toko lain. Isi `VITE_API_BASE_URL` di `.env` (lihat `.env.example`) untuk mengaktifkan adapter REST API pada `src/services/`.
+PurnaKas menyediakan **Kasir / POS** serta **Pengelolaan & Laporan** untuk beberapa cabang. Data operasional berasal dari REST API `podomoro-backend` dan PostgreSQL. Kasir yang sudah login dapat mencatat penjualan tunai saat koneksi terputus.
 
 ---
 
@@ -15,45 +13,60 @@ Frontend aplikasi white-label **PurnaKas** untuk **Kasir / POS** dan **Pengelola
 
 ---
 
-## Cara Menjalankan di Lokal
+## Menjalankan aplikasi secara lokal
 
-1. **Install dependencies:**
-   ```bash
-   npm install --legacy-peer-deps
-   ```
-   *(Di Windows PowerShell, jika eksekusi `npm.ps1` diblokir oleh ExecutionPolicy, gunakan `npm.cmd install --legacy-peer-deps`.)*
+Gunakan dua terminal. Jalankan perintah berikut di folder masing-masing proyek. Di PowerShell, gunakan `npm.cmd` jika `npm.ps1` diblokir.
 
-2. **Jalankan development server:**
-   ```bash
-   npm run dev
-   ```
-   Aplikasi berjalan di `http://localhost:3000`.
+### Backend
 
-3. **Cek TypeScript & build produksi:**
-   ```bash
-   npm run lint
-   npm run build
-   ```
+Di `podomoro-backend`, salin `.env.example` ke `.env` jika file tersebut belum ada. Isi koneksi PostgreSQL lokal, `JWT_SECRET`, konfigurasi Supabase dan `CORS_ORIGIN=http://localhost:3000`. Pastikan `DATABASE_URL` serta `DIRECT_DATABASE_URL` mengarah ke database pengembangan sebelum migrasi. Kunci service role hanya disimpan di backend.
 
----
+```sh
+npm install
+npm run db:migrate
+npm run dev
+```
 
-## Akun Demo
+Cek `http://localhost:4000/api/v1/health`. Status database harus `connected`. Untuk data contoh, gunakan `npm run db:seed` hanya pada database pengembangan kosong.
 
-| Username | Password | Role | Cabang | PIN Kasir | Akses |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `ahmad` | `123456` | `admin` | Semua Cabang | `123456` | Kasir/POS (`/pos/*`) & Pengelolaan (`/admin/*`) |
-| `budi` | `123456` | `kasir` | `C1` (Bantargebang) | `1234` | Kasir/POS (`/pos/*`) |
-| `siti` | `123456` | `kasir` | `C2` (Cikarang) | `2222` | Kasir/POS (`/pos/*`) |
-| `joko` | `123456` | `kasir` | `C3` (Bekasi) | `3333` | Kasir/POS (`/pos/*`) |
+#### PostgreSQL Supabase
 
----
+Untuk jaringan IPv4, ambil URL **Session pooler** dari menu **Connect** proyek Supabase. Backend lokal dapat memakai URL ini untuk `DATABASE_URL` dan `DIRECT_DATABASE_URL`. Pilih port 5432 dan gunakan nama pengguna dari dashboard. Pisahkan daftar origin CORS dengan koma.
 
-## Peta Rute & Guard
+Konfigurasi proyek ini menggunakan skema privat `purnakas`. Simpan sertifikat CA database dari Supabase sebagai `.env.supabase-ca.crt` di root backend. Sertakan parameter `sslmode=verify-full&sslrootcert=.env.supabase-ca.crt&search_path=purnakas` pada kedua URL dan jalankan perintah dari folder backend. Pada database baru, buat skema tersebut sebelum menjalankan migrasi. Hanya backend yang mengakses tabel operasional.
 
-- `/login` — Halaman login (`RequireGuest`)
-- `/` — Pilihan 2 Modul: Kasir / POS & Pengelolaan & Laporan (`RequireAuth`)
-- `/pos` & `/pos/history` — Layar Kasir & Riwayat Transaksi cabang aktif (`RequireAuth`, beroperasi Online & Offline; pembayaran **Tunai** & **Transfer / QRIS** saja)
-- `/admin/dashboard`, `/admin/transactions`, `/admin/products`, `/admin/stock`, `/admin/transfers`, `/admin/suppliers`, `/admin/customers`, `/admin/settings` — Pengelolaan & Laporan (`RequireAuth` + `RequireRole(['admin'])` + `RequireOnline`)
+Jalankan tes integrasi backend pada database uji terpisah. Periksa kedua URL koneksi sebelum migrasi atau pengujian.
+
+### Frontend
+
+Salin `.env.example` ke `.env` jika belum ada. `VITE_API_BASE_URL` menggunakan `http://localhost:4000` secara default. Path `/api/v1` sudah ditambahkan oleh aplikasi. Isi `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` dari proyek Supabase yang sama dengan backend untuk autentikasi Owner.
+
+```sh
+npm install --legacy-peer-deps
+npm run dev
+```
+
+Buka [localhost:3000](http://localhost:3000). Owner bisa mendaftarkan toko atau menghubungkan perangkat melalui Supabase. Untuk perangkat cabang, buat kode sekali pakai melalui menu **Pengaturan → Perangkat** milik Owner, aktifkan perangkat lewat **Kode Aktivasi**, lalu masuk dengan akun dan PIN yang sesuai.
+
+Jika konfirmasi email aktif, buka tautan dari Supabase untuk melanjutkan aktivasi autentikator. Daftarkan URL `http://localhost:3000/register?sso=1` pada redirect Auth yang diizinkan untuk pengembangan lokal. PIN Owner diisi kembali saat pendaftaran dilanjutkan dari tab baru.
+
+### Akses dan pembayaran
+
+- `/account-login` tersedia untuk perangkat yang sudah terhubung. Token perangkat bertahan di browser, sedangkan sesi akun berakhir saat tab ditutup.
+- `/pos` dan `/pos/history` melayani kasir, Admin, dan Owner. Hanya Owner dapat memilih cabang di luar cabang perangkat. **Tunai** aktif. **Transfer / QRIS** sementara dinonaktifkan untuk pembayaran baru, revisi, dan sinkronisasi. Riwayat lama tetap terbaca.
+- `/admin/dashboard` dan menu pengelolaan memerlukan akses online sebagai Owner atau Admin. Profil toko, pengguna, dan perangkat hanya dapat dikelola Owner.
+- Penjualan offline menggunakan PIN akun yang sedang masuk. Antrean IndexedDB dipisahkan per toko, perangkat, pengguna, dan peran. Setelah terhubung, periksa apakah antrean sudah kosong sebelum menghapus data browser atau mencabut akses perangkat. Retur, revisi dan transfer stok memerlukan jaringan.
+
+### Verifikasi
+
+```sh
+npm run lint
+node --import tsx --test tests/integration.test.mjs
+npm run build
+npm run preview -- --port 3000
+```
+
+Untuk menguji muat ulang offline, gunakan hasil build di localhost atau HTTPS. Masuk secara online, buka POS, tunggu service worker aktif, lalu putuskan jaringan. Catat dua pembayaran tunai, muat ulang halaman dan periksa jumlah antrean. Sambungkan jaringan kembali lalu pastikan setiap nota hanya muncul satu kali. Service worker hanya menyimpan berkas aplikasi.
 
 ---
 
@@ -63,7 +76,7 @@ Frontend aplikasi white-label **PurnaKas** untuk **Kasir / POS** dan **Pengelola
 src/
 ├── App.tsx                  # Root shell: StoreProvider, SessionProvider, AppRouter, ToastContainer
 ├── routes/                  # AppRouter.tsx & RouteGuards.tsx (auth, role, online guard)
-├── context/                 # 6 domain context + SessionContext + StoreProvider composer
+├── context/                 # Sesi, data toko, aksi per domain, dan transaksi
 │   ├── UiFeedbackContext.tsx
 │   ├── SessionContext.tsx
 │   ├── SettingsContext.tsx
@@ -71,12 +84,13 @@ src/
 │   ├── CatalogContext.tsx
 │   ├── InventoryContext.tsx
 │   ├── SalesContext.tsx
+│   ├── StoreHydrationBridge.tsx
 │   └── StoreContext.tsx
 ├── domain/                  # Pure TypeScript business logic (bebas React)
 │   ├── unitConversion.ts    # Tangga satuan, presisi desimal 0.1g, barcode lookup
 │   ├── inventoryMath.ts     # Moving Average Cost (MAC) & deteksi margin warning
 │   └── pricingGuard.ts      # Margin Guard anti-rugi, proteksi pending HPP, diskon guard
-├── services/                # Abstraksi data layer (Mock default -> siap REST API + Offline Queue)
+├── services/                # REST API, Supabase Auth, dan antrean penjualan offline
 │   ├── apiClient.ts         # HTTP wrapper (VITE_API_BASE_URL, JWT Bearer, timeout)
 │   ├── endpoints.ts         # Kontrak endpoint /api/v1/*
 │   ├── offlineQueue.ts      # Antrean FIFO transaksi offline (UUID v4 + sync-batch)
@@ -88,7 +102,7 @@ src/
 │   └── settingsService.ts
 ├── pages/                   # Halaman layar penuh (auth, home, pos, store-management)
 ├── components/              # Komponen UI granular, top-bar, modal, dan shared UI
-├── data/                    # Seed data awal akun, cabang, produk, transaksi, stok
+├── data/                    # Konstanta UI dan data contoh nonoperasional
 ├── types/                   # Model domain (auth.ts, pos.ts) & kontrak DTO PostgreSQL (apiDto.ts)
 └── utils/posHelpers.ts      # Formatting UI, helper tanggal, EAN-13, UUID v4
 ```

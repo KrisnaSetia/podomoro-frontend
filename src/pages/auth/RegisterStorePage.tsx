@@ -1,3 +1,5 @@
+import { resolveImage } from "@/src/services/uploadService";
+import { updateStoreProfileApi } from "@/src/services/settingsService";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { User } from "@supabase/supabase-js";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -25,7 +27,7 @@ import {
   registerStoreApi,
 } from "@/src/services/authService";
 import { useUiFeedback } from "@/src/context/UiFeedbackContext";
-import { PLATFORM_INFO } from "@/src/data/accounts";
+import { PLATFORM_INFO } from "@/src/data/uiConstants";
 import { OWNER_PERSONAL_DEVICE_LIMIT } from "@/src/domain/rbac";
 import { supabase } from "@/src/services/supabaseClient";
 import type { DeviceType } from "@/src/types/auth";
@@ -65,6 +67,7 @@ export function RegisterStorePage() {
 
   // Supabase Auth state
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [confirmationEmail, setConfirmationEmail] = useState("");
   const [isMfaDone, setIsMfaDone] = useState(false);
 
   // Step 1: Akun Owner
@@ -98,7 +101,7 @@ export function RegisterStorePage() {
 
   const isFromSso = searchParams.get("sso") === "1";
 
-  const syncUserAndMfaStatus = async (user: User | null) => {
+  const syncUser = (user: User | null) => {
     if (!user) {
       setAuthUser(null);
       setIsMfaDone(false);
@@ -114,6 +117,9 @@ export function RegisterStorePage() {
       setOwnerEmail((prev) => prev || primaryEmail);
     }
     const meta = user.user_metadata ?? {};
+    if (typeof meta.purnakas_username === "string") {
+      setUsername((prev) => prev || meta.purnakas_username);
+    }
     const fullName =
       (typeof meta.full_name === "string" && meta.full_name) ||
       (typeof meta.name === "string" && meta.name) ||
@@ -121,23 +127,13 @@ export function RegisterStorePage() {
     if (fullName) {
       setOwnerName((prev) => prev || fullName);
     }
-
-    const { data: factors } = await supabase.auth.mfa.listFactors();
-    const hasVerified = Boolean(
-      factors?.totp?.some((f) => f.status === "verified"),
-    );
-    setIsMfaDone(hasVerified);
   };
 
   useEffect(() => {
-    void supabase.auth.getUser().then(({ data }) => {
-      void syncUserAndMfaStatus(data.user ?? null);
-    });
-
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      void syncUserAndMfaStatus(session?.user ?? null);
+      syncUser(session?.user ?? null);
     });
 
     return () => subscription.unsubscribe();
@@ -217,6 +213,7 @@ export function RegisterStorePage() {
         email: cleanEmail,
         password,
         options: {
+          emailRedirectTo: `${window.location.origin}/register?sso=1`,
           data: {
             purnakas_username: cleanUsername,
             role: "owner",
@@ -230,16 +227,16 @@ export function RegisterStorePage() {
         return;
       }
 
+      setPassword("");
+      setConfirmPassword("");
       if (!data.session) {
-        const msg =
-          "Confirm email masih aktif di Supabase Dashboard. Matikan opsi Confirm email di Authentication → Providers → Email agar langsung ke QR MFA.";
-        setErrorMessage(msg);
-        showToast("warning", msg);
+        setPin("");
+        setConfirmationEmail(cleanEmail);
         return;
       }
 
       setOwnerEmail(cleanEmail);
-      await syncUserAndMfaStatus(data.user);
+      syncUser(data.user);
       showToast(
         "success",
         "Akun dibuat! Sekarang pindai QR Code MFA dengan Authenticator.",
@@ -386,9 +383,7 @@ export function RegisterStorePage() {
         ownerEmail: cleanEmail,
         ownerPhone: ownerPhone.trim() || undefined,
         storeName: storeName.trim(),
-        // Data URL base64 tidak dikirim ke field URL; upload logo ke Supabase Storage disambungkan di M4
-        logoUrl:
-          logoUrl && !logoUrl.startsWith("data:") ? logoUrl : undefined,
+        logoUrl: logoUrl && !logoUrl.startsWith("data:") ? logoUrl : undefined,
         deviceType: registerDeviceType,
         deviceName:
           registerDeviceType === "owner_personal"
@@ -402,6 +397,18 @@ export function RegisterStorePage() {
         })),
       });
 
+      if (logoUrl?.startsWith("data:")) {
+        try {
+          await updateStoreProfileApi({
+            logoUrl: await resolveImage(logoUrl, "logos"),
+          });
+        } catch {
+          showToast(
+            "warning",
+            "Toko terdaftar, tetapi logo gagal diunggah. Coba kembali di Pengaturan Toko.",
+          );
+        }
+      }
       bindDevice({
         deviceId: res.device.id,
         storeId: res.device.storeId,
@@ -489,7 +496,26 @@ export function RegisterStorePage() {
         {/* STEP 1: Akun Owner + MFA QR Code */}
         {step === 1 && (
           <div className="space-y-4">
-            {!authUser ? (
+            {confirmationEmail ? (
+              <div
+                role="status"
+                className="rounded-2xl border border-[#A9CD9E] bg-[#EAF3E7] p-4 text-sm text-[#1C342C] space-y-2"
+              >
+                <h2 className="font-bold">Konfirmasi email Owner</h2>
+                <p className="break-words">
+                  Buka tautan konfirmasi di <strong>{confirmationEmail}</strong>{" "}
+                  untuk melanjutkan pengaturan autentikator. Periksa juga folder
+                  spam.
+                </p>
+                <p>
+                  Setelah email terkonfirmasi, kamu juga bisa melanjutkan lewat
+                  halaman masuk.
+                </p>
+                <Link className="inline-flex font-bold underline" to="/login">
+                  Masuk sebagai Owner
+                </Link>
+              </div>
+            ) : !authUser ? (
               <>
                 <GoogleAuthButton
                   label="Daftar dengan Google"
@@ -635,7 +661,7 @@ export function RegisterStorePage() {
                 >
                   {isSubmittingAuth
                     ? "Membuat Akun Owner..."
-                    : "Buat Akun & Generate QR MFA"}
+                    : "Buat Akun Owner"}
                 </button>
               </>
             ) : (
@@ -654,6 +680,7 @@ export function RegisterStorePage() {
                 </div>
 
                 <MfaSetupPanel
+                  key={authUser.id}
                   onVerified={() => {
                     setIsMfaDone(true);
                     setErrorMessage("");
@@ -1044,7 +1071,7 @@ export function RegisterStorePage() {
             </button>
           )}
 
-          {step === 1 && (
+          {step === 1 && !confirmationEmail && (
             <button
               type="button"
               onClick={handleNextFromStep1}

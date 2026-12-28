@@ -78,8 +78,8 @@ export function CategoryManagerModal({
   const isRenameDistributorLike =
     editingCategory !== null && hasDistributorPrefix(renameDraft);
 
-  const handleAddCategory = () => {
-    const result = addCategory(newCategoryName);
+  const handleAddCategory = async () => {
+    const result = await addCategory(newCategoryName);
     if (!result.ok || !result.category) {
       const msg = result.error ?? 'Gagal menambahkan kategori.';
       setAddError(msg);
@@ -101,8 +101,8 @@ export function CategoryManagerModal({
     setRenameError('');
   };
 
-  const handleSaveRename = (oldName: ProductCategory) => {
-    const result = renameCategory(oldName, renameDraft);
+  const handleSaveRename = async (oldName: ProductCategory) => {
+    const result = await renameCategory(oldName, renameDraft);
     if (!result.ok || !result.category) {
       const msg = result.error ?? 'Gagal mengubah nama kategori.';
       setRenameError(msg);
@@ -130,8 +130,8 @@ export function CategoryManagerModal({
       confirmLabel: 'Ya, Hapus Kategori',
       cancelLabel: 'Batal',
       tone: 'danger',
-      onConfirm: () => {
-        const res = deleteCategory(cat);
+      onConfirm: async () => {
+        const res = await deleteCategory(cat);
         if (!res.ok) {
           showToast('error', res.error ?? 'Gagal menghapus kategori.');
           return;
@@ -199,7 +199,7 @@ export function CategoryManagerModal({
     });
   };
 
-  const handleConfirmAssign = () => {
+  const handleConfirmAssign = async () => {
     if (!assignTargetCategory) return;
     if (selectedProductIds.length === 0) {
       showToast(
@@ -208,10 +208,11 @@ export function CategoryManagerModal({
       );
       return;
     }
-    const movedCount = assignProductsToCategory(
+    const movedCount = await assignProductsToCategory(
       assignTargetCategory,
       selectedProductIds
     );
+    if(!movedCount)return;
     showToast(
       'success',
       `${movedCount} barang berhasil dipindahkan ke kategori "${assignTargetCategory}".`,

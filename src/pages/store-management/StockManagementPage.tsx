@@ -101,7 +101,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
         ? supplierCompanies.find((c) => c.id === prod.supplierId)
         : undefined;
       const sup = prod.supplierId
-        ? suppliers.find((s) => (s.companyId ?? s.id) === prod.supplierId)
+        ? suppliers.find((s) => s.id === prod.supplierId)
         : undefined;
       const supplierLabel = prod.supplierId
         ? comp?.name ?? sup?.companyName ?? 'Tanpa Supplier'
@@ -190,12 +190,10 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
     [products, rcvProductId]
   );
 
-  const availableSuppliersForReceive = useMemo(() => {
-    if (!rcvProduct || !rcvProduct.supplierId) return [];
-    return suppliers.filter(
-      (s) => (s.companyId ?? s.id) === rcvProduct.supplierId
-    );
-  }, [rcvProduct, suppliers]);
+  const availableSuppliersForReceive = useMemo(()=>{
+    const primary=suppliers.find(s=>s.id===rcvProduct?.supplierId);
+    return primary ? suppliers.filter(s=>s.id===primary.id || (primary.companyId && s.companyId===primary.companyId)) : [];
+  },[rcvProduct,suppliers]);
 
   const receiveUnits = useMemo(
     () => (rcvProduct ? getReceiveUnitsForProduct(rcvProduct) : []),
@@ -350,8 +348,8 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
       confirmLabel: 'Ya, Posting Penerimaan',
       cancelLabel: 'Batal',
       tone: 'primary',
-      onConfirm: () => {
-        const res = receiveGoods({
+      onConfirm: async () => {
+        const res = await receiveGoods({
           branchId: rcvBranchId,
           productId: rcvProduct.id,
           variantName: rcvVariantName,
@@ -362,6 +360,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
           actorName: user.fullName,
           note: rcvNote.trim() || undefined,
         });
+        if(!res)return;
 
         if (res && res.marginWarnings.length > 0) {
           const drafts: Record<string, string> = {};
@@ -392,7 +391,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
     });
   };
 
-  const handleSaveAdjustedPrices = () => {
+  const handleSaveAdjustedPrices = async () => {
     if (!postReceivePriceEditor) return;
     const priceMap: Record<string, number> = {};
     for (const w of postReceivePriceEditor.warnings) {
@@ -406,11 +405,11 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
       }
       priceMap[w.unitId] = val;
     }
-    updateProductUnitPrices(
+    if (!await updateProductUnitPrices(
       postReceivePriceEditor.productId,
       priceMap,
       postReceivePriceEditor.variantName
-    );
+    )) return;
     setPostReceivePriceEditor(null);
     showToast(
       'success',

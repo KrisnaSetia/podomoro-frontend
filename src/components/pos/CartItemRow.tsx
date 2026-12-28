@@ -1,6 +1,7 @@
 import { ArrowLeftRight, Lock, Minus, Plus, Trash2 } from 'lucide-react';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
 import { SelectDropdown } from '@/src/components/SelectDropdown';
+import { useSettings } from '@/src/context/SettingsContext';
 import type { CartItem, Product } from '@/src/types/pos';
 import {
   formatCartItemRateLabel,
@@ -30,6 +31,7 @@ export function CartItemRow({
   onChangeUnit,
   onRemoveItem,
 }: CartItemRowProps) {
+  const { getBranchInfo } = useSettings();
   const lineSubtotal = Math.round(item.qty * item.unitPrice);
   const sellableUnits = product ? getSellableUnits(product) : [];
   const canEditInModal = !item.locked && !item.isCustom && Boolean(product);
@@ -120,7 +122,7 @@ export function CartItemRow({
               <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] px-2 py-0.5 text-[10px] font-bold text-[#1C342C] tabular-nums">
                 <ArrowLeftRight className="w-3 h-3 text-[#506F57] shrink-0" aria-hidden="true" />
                 <span>
-                  Transfer dari {item.transferRequest.fromBranchId}: +
+                  Transfer dari {getBranchInfo(item.transferRequest.fromBranchId).name}: +
                   {item.transferRequest.requestedQty}{' '}
                   {item.transferRequest.unitLabel}
                 </span>

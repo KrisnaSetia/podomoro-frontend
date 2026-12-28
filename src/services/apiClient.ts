@@ -1,19 +1,13 @@
 import { supabase } from "@/src/services/supabaseClient";
 
-// TODO(transisi): hapus DataSourceMode & DATA_SOURCE_MODE setelah semua service (M2–M7) pindah penuh ke API
-export type DataSourceMode = "mock" | "api";
-
 const rawBaseUrl =
   typeof import.meta !== "undefined" && import.meta.env
     ? (import.meta.env.VITE_API_BASE_URL as string | undefined)
     : undefined;
 
-export const API_BASE_URL = (rawBaseUrl ?? "http://localhost:4000").replace(
-  /\/+$/,
-  "",
-);
-
-export const DATA_SOURCE_MODE: DataSourceMode = API_BASE_URL ? "api" : "mock";
+export const API_BASE_URL = (
+  rawBaseUrl?.trim() || "http://localhost:4000"
+).replace(/\/+$/, "");
 
 const APP_TOKEN_KEY = "podomoro_auth_token";
 const DEVICE_TOKEN_KEY = "purnakas_device_token";
@@ -89,8 +83,7 @@ export function registerAuthErrorHandler(
 }
 
 export interface ApiRequestOptions {
-  // TODO(transisi): hapus 'PUT' setelah M4 & M7 beralih ke 'PATCH'
-  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined | null>;
   headers?: Record<string, string>;
@@ -130,6 +123,8 @@ export async function apiRequest<TResponse>(
     signal,
   } = options;
 
+  const sessionToken = getAuthToken();
+  const deviceToken = getDeviceToken();
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   const onExternalAbort = () => controller.abort();
@@ -186,17 +181,27 @@ export async function apiRequest<TResponse>(
             ).error
           : undefined;
       const code = errObj?.code;
+      const details = Array.isArray(errObj?.details)
+        ? errObj.details[0]
+        : undefined;
       const message =
-        errObj?.message ?? `Permintaan API gagal (${response.status})`;
+        details?.field && details?.message
+          ? details.field + " · " + details.message
+          : (errObj?.message ?? `Permintaan API gagal (${response.status})`);
 
-      if (response.status === 401 && code === "DEVICE_REVOKED") {
+      if (
+        response.status === 401 &&
+        code === "DEVICE_REVOKED" &&
+        getDeviceToken() === deviceToken
+      ) {
         setAuthToken(null);
         setDeviceToken(null);
         authErrorListener?.("DEVICE_REVOKED");
       } else if (
         response.status === 401 &&
         authMode === "app" &&
-        code === "UNAUTHORIZED"
+        sessionToken === getAuthToken() &&
+        (code === "UNAUTHORIZED" || code === "ACCOUNT_DISABLED")
       ) {
         setAuthToken(null);
         authErrorListener?.("UNAUTHORIZED");

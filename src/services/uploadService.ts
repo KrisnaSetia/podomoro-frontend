@@ -32,3 +32,17 @@ export async function uploadImageApi(
   });
   return res.url;
 }
+
+export async function resolveImage(
+  url: string | undefined,
+  folder: "logos" | "products",
+) {
+  if (!url?.startsWith("data:")) return url || null;
+  const blob = await (await fetch(url)).blob();
+  return uploadImageApi(
+    new File([blob], folder + "." + blob.type.split("/")[1], {
+      type: blob.type,
+    }),
+    folder,
+  );
+}

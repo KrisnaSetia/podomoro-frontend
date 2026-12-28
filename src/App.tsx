@@ -1,17 +1,18 @@
-import { ToastContainer } from "@/src/components/ToastContainer";
-import { SessionProvider } from "@/src/context/SessionContext";
-import { StoreProvider } from "@/src/context/StoreContext";
-import { AppRouter } from "@/src/routes/AppRouter";
-import { StoreHydrationBridge } from "@/src/context/StoreHydrationBridge";
+import { ToastContainer } from '@/src/components/ToastContainer';
+import { SessionProvider } from '@/src/context/SessionContext';
+import { UiFeedbackProvider } from '@/src/context/UiFeedbackContext';
+import { StoreProvider } from '@/src/context/StoreContext';
+import { AppRouter } from '@/src/routes/AppRouter';
 
 export default function App() {
   return (
-    <StoreProvider>
+    <UiFeedbackProvider>
       <SessionProvider>
-        <StoreHydrationBridge />
-        <AppRouter />
+        <StoreProvider>
+          <AppRouter />
+        </StoreProvider>
         <ToastContainer />
       </SessionProvider>
-    </StoreProvider>
+    </UiFeedbackProvider>
   );
 }

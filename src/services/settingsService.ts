@@ -1,9 +1,4 @@
-import { BRANCHES, INITIAL_STORE_PROFILE } from "@/src/data/accounts";
-import {
-  INITIAL_BRANCH_SETTINGS,
-  INITIAL_DISCOUNT_PRESETS,
-  INITIAL_MAX_CUSTOM_AMOUNT,
-} from "@/src/data/posData";
+import type { ApiStorePayload } from "@/src/services/authService";
 import { apiRequest } from "@/src/services/apiClient";
 import { API_ENDPOINTS } from "@/src/services/endpoints";
 import type { BranchId, BranchInfo } from "@/src/types/auth";
@@ -19,19 +14,21 @@ import type {
 // ============================================================================
 
 export async function fetchStoreApi(): Promise<{
-  store: StoreProfile;
+  store: ApiStorePayload;
   branches: BranchInfo[];
 }> {
-  return apiRequest<{ store: StoreProfile; branches: BranchInfo[] }>(
+  return apiRequest<{ store: ApiStorePayload; branches: BranchInfo[] }>(
     API_ENDPOINTS.stores.current,
     { method: "GET", authMode: "app" },
   );
 }
 
 export async function updateStoreProfileApi(
-  patch: Partial<Omit<StoreProfile, "storeId">>,
-): Promise<StoreProfile> {
-  const res = await apiRequest<{ store: StoreProfile }>(
+  patch: Partial<Omit<StoreProfile, "storeId" | "logoUrl">> & {
+    logoUrl?: string | null;
+  },
+): Promise<ApiStorePayload> {
+  const res = await apiRequest<{ store: ApiStorePayload }>(
     API_ENDPOINTS.stores.current,
     {
       method: "PATCH",
@@ -111,7 +108,7 @@ export async function listDiscountPresetsApi(): Promise<DiscountPreset[]> {
     API_ENDPOINTS.settings.discountPresets,
     { method: "GET", authMode: "app" },
   );
-  return res.presets;
+  return res.presets.map((p) => ({ ...p, value: Number(p.value) }));
 }
 
 export async function createDiscountPresetApi(input: {
@@ -128,7 +125,12 @@ export async function createDiscountPresetApi(input: {
 
 export async function updateDiscountPresetApi(
   id: string,
-  patch: Partial<{ label: string; type: "amount" | "percent"; value: number }>,
+  patch: Partial<{
+    label: string;
+    type: "amount" | "percent";
+    value: number;
+    isActive: boolean;
+  }>,
 ): Promise<DiscountPreset> {
   const res = await apiRequest<{ preset: DiscountPreset }>(
     API_ENDPOINTS.settings.discountPresetById(id),
@@ -171,36 +173,3 @@ export async function resolveReviewFlagApi(
   );
   return res.reviewFlag;
 }
-
-// ============================================================================
-// Facade Kompatibilitas Sementara (sampai SettingsContext di M4B)
-// ============================================================================
-
-export const settingsService = {
-  getInitialStoreProfile: () => INITIAL_STORE_PROFILE,
-  getInitialBranches: () => BRANCHES,
-  getInitialBranchSettings: () => INITIAL_BRANCH_SETTINGS,
-  getInitialDiscountPresets: () => INITIAL_DISCOUNT_PRESETS,
-  getInitialMaxCustomAmount: () => INITIAL_MAX_CUSTOM_AMOUNT,
-
-  async updateStoreProfile(profile: StoreProfile) {
-    await updateStoreProfileApi({
-      storeName: profile.storeName,
-      logoUrl: profile.logoUrl,
-      ownerName: profile.ownerName,
-      ownerEmail: profile.ownerEmail,
-      ownerPhone: profile.ownerPhone,
-    });
-  },
-
-  async updateBranchSettings(
-    branchId: BranchId,
-    patch: Partial<BranchSettings>,
-  ) {
-    await updateBranchSettingsApi(branchId, patch);
-  },
-
-  async updateMaxCustomAmount(amount: number) {
-    await updateMaxCustomAmountApi(amount);
-  },
-};

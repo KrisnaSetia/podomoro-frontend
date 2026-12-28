@@ -1,36 +1,33 @@
 import { useState, type CSSProperties } from 'react';
-import { AlertCircle, CheckCircle2, KeyRound, RotateCcw } from 'lucide-react';
+import { KeyRound, RotateCcw } from 'lucide-react';
 import { ModalShell } from '@/src/components/ModalShell';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import { RETURN_REASONS } from '@/src/data/posData';
-import type { BranchId, UserAccount } from '@/src/types/auth';
+import { RETURN_REASONS } from '@/src/data/uiConstants';
+import type { BranchId } from '@/src/types/auth';
 import type { Transaction } from '@/src/types/pos';
 import { formatRupiah, formatWeightKg } from '@/src/utils/posHelpers';
 
 interface ReturnVoidModalProps {
   activeBranchId: BranchId;
-  currentUser: UserAccount;
   transaction: Transaction;
   onClose: () => void;
   onConfirmReturnVoid: (payload: {
     transactionId: string;
     selectedItemIds: string[];
     reason: string;
-    cashierName: string;
-    loggedInCashierName?: string;
+    pin: string;
     isResellable: boolean;
-  }) => void;
+  }) => Promise<void>;
 }
 
 export function ReturnVoidModal({
   activeBranchId,
-  currentUser,
   transaction,
   onClose,
   onConfirmReturnVoid,
 }: ReturnVoidModalProps) {
-  const { findActiveUserByPin, getBranchInfo } = useSettings();
+  const { getBranchInfo } = useSettings();
   const { showToast } = useUiFeedback();
   const activeBranch = getBranchInfo(activeBranchId);
 
@@ -52,15 +49,15 @@ export function ReturnVoidModal({
 
   const toggleItemCheck = (itemId: string) => {
     setCheckedItemIds((prev) =>
-      prev.includes(itemId)
-        ? prev.filter((id) => id !== itemId)
-        : [...prev, itemId]
+      prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId]
     );
   };
 
-  const matchedPin = findActiveUserByPin(returnPin, activeBranchId, currentUser);
+  const [submitting, setSubmitting] = useState(false);
+  const matchedPin = /^\d{4,6}$/.test(returnPin);
 
-  const handleConfirmReturn = () => {
+  const handleConfirmReturn = async () => {
+    if (submitting) return;
     if (checkedItemIds.length === 0) {
       showToast('error', 'Pilih minimal 1 item untuk diproses retur atau void.');
       return;
@@ -69,15 +66,22 @@ export function ReturnVoidModal({
       showToast('error', 'PIN tidak valid atau akun nonaktif. Periksa kembali PIN Anda.');
       return;
     }
-    onConfirmReturnVoid({
-      transactionId: transaction.id,
-      selectedItemIds: checkedItemIds,
-      reason: selectedReason,
-      cashierName: matchedPin.fullName,
-      loggedInCashierName: currentUser.fullName,
-      isResellable,
-    });
-    onClose();
+    setSubmitting(true);
+    try {
+      await onConfirmReturnVoid({
+        transactionId: transaction.id,
+        selectedItemIds: checkedItemIds,
+        reason: selectedReason,
+        pin: returnPin,
+        isResellable,
+      });
+      onClose();
+    } catch (e) {
+      setReturnPin('');
+      showToast('error', e instanceof Error ? e.message : 'Retur gagal.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -86,12 +90,15 @@ export function ReturnVoidModal({
       subtitle={`${transaction.receiptNumber} · Cabang ${activeBranch.city}`}
       icon={<RotateCcw className="w-5 h-5" aria-hidden="true" />}
       size="lg"
-      onClose={onClose}
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
       bodyClassName="space-y-5"
       footer={
         <div className="flex items-center justify-end gap-2.5">
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
             className="h-11 px-5 rounded-full border border-[#DFE5DC] bg-[#F6F5F0] hover:bg-[#ECEEE9] text-[#435B4D] font-semibold text-xs sm:text-sm cursor-pointer"
           >
@@ -99,6 +106,7 @@ export function ReturnVoidModal({
           </button>
           <button
             type="button"
+            disabled={submitting || !matchedPin || !checkedItemIds.length}
             onClick={handleConfirmReturn}
             className={`h-11 px-6 rounded-full font-bold text-xs sm:text-sm transition-colors cursor-pointer ${
               checkedItemIds.length > 0 && matchedPin
@@ -124,9 +132,7 @@ export function ReturnVoidModal({
                 <label
                   key={item.id}
                   className={`flex items-center justify-between gap-3 p-3 rounded-2xl border cursor-pointer transition-colors ${
-                    isChecked
-                      ? 'bg-red-50/70 border-red-300'
-                      : 'bg-[#F6F5F0]/80 border-[#ECEFE9]'
+                    isChecked ? 'bg-red-50/70 border-red-300' : 'bg-[#F6F5F0]/80 border-[#ECEFE9]'
                   }`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
@@ -141,9 +147,7 @@ export function ReturnVoidModal({
                         {item.name}
                       </span>
                       <span className="block text-xs text-[#526B65] tabular-nums">
-                        {item.isBulk
-                          ? formatWeightKg(item.qty)
-                          : `${item.qty} ${item.unitLabel}`}
+                        {item.isBulk ? formatWeightKg(item.qty) : `${item.qty} ${item.unitLabel}`}
                       </span>
                     </span>
                   </span>
@@ -157,9 +161,7 @@ export function ReturnVoidModal({
       </div>
 
       <div>
-        <p className="text-xs font-bold text-[#435B4D] mb-2">
-          Alasan Retur / Void
-        </p>
+        <p className="text-xs font-bold text-[#435B4D] mb-2">Alasan Retur / Void</p>
         <div className="space-y-2">
           {RETURN_REASONS.map((reason) => (
             <label
@@ -178,9 +180,7 @@ export function ReturnVoidModal({
                 onChange={() => handleSelectReason(reason)}
                 className="w-4 h-4 accent-[#1C342C] cursor-pointer"
               />
-              <span className="text-sm font-medium text-[#1C342C]">
-                {reason}
-              </span>
+              <span className="text-sm font-medium text-[#1C342C]">{reason}</span>
             </label>
           ))}
         </div>
@@ -200,9 +200,7 @@ export function ReturnVoidModal({
                 : 'bg-[#F6F5F0]/80 border-[#ECEFE9] text-[#526B65]'
             }`}
           >
-            <span className="block text-xs font-bold">
-              Layak Jual Kembali
-            </span>
+            <span className="block text-xs font-bold">Layak Jual Kembali</span>
             <span className="block text-[11px] opacity-80 mt-0.5">
               Stok otomatis kembali ke {activeBranch.city}
             </span>
@@ -216,9 +214,7 @@ export function ReturnVoidModal({
                 : 'bg-[#F6F5F0]/80 border-[#ECEFE9] text-[#526B65]'
             }`}
           >
-            <span className="block text-xs font-bold">
-              Rusak / Tidak Layak
-            </span>
+            <span className="block text-xs font-bold">Rusak / Tidak Layak</span>
             <span className="block text-[11px] opacity-80 mt-0.5">
               Stok gudang tidak dikembalikan
             </span>
@@ -249,17 +245,6 @@ export function ReturnVoidModal({
           style={{ WebkitTextSecurity: 'disc' } as CSSProperties}
           className="w-full h-11 px-4 rounded-full border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold tracking-[0.25em] text-[#1C342C] placeholder:tracking-normal placeholder:font-normal placeholder:text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
         />
-        {matchedPin ? (
-          <p className="text-xs font-semibold text-emerald-700 inline-flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4" />
-            <span>Terverifikasi: {matchedPin.fullName}</span>
-          </p>
-        ) : returnPin.length >= 4 ? (
-          <p className="text-xs font-semibold text-red-700 inline-flex items-center gap-1.5">
-            <AlertCircle className="w-4 h-4" />
-            <span>PIN tidak valid.</span>
-          </p>
-        ) : null}
       </div>
     </ModalShell>
   );

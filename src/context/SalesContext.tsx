@@ -1,900 +1,270 @@
 import {
   createContext,
-  useCallback,
   useContext,
-  useEffect,
+  useCallback,
   useState,
+  useRef,
+  useEffect,
+  useMemo,
   type ReactNode,
 } from 'react';
-import { useCatalog } from '@/src/context/CatalogContext';
-import { useInventory } from '@/src/context/InventoryContext';
-import { useSettings } from '@/src/context/SettingsContext';
-import { DEMO_STORE_ID } from '@/src/data/accounts';
+import { useWorkspace, errorMessage } from '@/src/context/StoreHydrationBridge';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
+import { useSession } from '@/src/context/SessionContext';
+import { offlineQueue } from '@/src/services/offlineQueue';
+import { authorizeOffline } from '@/src/services/offlinePin';
 import {
-  buildNormalizedVariantStockMap,
-  recomputeTotalStockByBranch,
-} from '@/src/domain/inventoryMath';
+  listTransactionsApi,
+  normalizeTransaction,
+  returnSaleApi,
+  submitSaleApi,
+  toSaleDto,
+} from '@/src/services/posService';
+import type { HeldCart, Transaction, Product, Customer } from '@/src/types/pos';
+import type { CheckoutPayload, OfflineSaleDto, ReturnVoidPayload } from '@/src/types/apiDto';
 import { calculateCartTotals } from '@/src/domain/pricingGuard';
-import { posService } from '@/src/services/posService';
-import type { BranchId } from '@/src/types/auth';
-import type {
-  AdminReviewFlag,
-  CartDiscount,
-  CartItem,
-  Customer,
-  HeldCart,
-  PaymentMethod,
-  StockMovement,
-  StockTransfer,
-  Transaction,
-} from '@/src/types/pos';
-import {
-  formatCurrentTimestamp,
-  formatRupiah,
-  generateReceiptNumber,
-  getTodayIsoDate,
-} from '@/src/utils/posHelpers';
-import {
-  readLocalJson,
-  WORKSPACE_STORAGE_KEYS,
-  writeLocalJson,
-} from '@/src/utils/workspaceStorage';
+import { formatCurrentTimestamp, generateUuidV4, getTodayIsoDate } from '@/src/utils/posHelpers';
 
-export interface CheckoutPayload {
-  branchId: BranchId;
-  cartItems: CartItem[];
-  selectedCustomer: Customer | null;
-  discount: CartDiscount | null;
-  editingTransaction: Transaction | null;
-  paymentMethod: PaymentMethod;
-  amountPaid: number;
-  changeAmount: number;
-  referenceNumber?: string;
-  pinOwnerName: string;
-  loggedInCashierName?: string;
-  isOffline?: boolean;
-}
-
-export interface ReturnVoidPayload {
-  transactionId: string;
-  selectedItemIds: string[];
-  reason: string;
-  cashierName: string;
-  loggedInCashierName?: string;
-  isResellable: boolean;
-}
-
-interface SalesStoreSlice {
-  transactions: Transaction[];
-  heldCarts: HeldCart[];
-}
-
-const EMPTY_SALES_SLICE: SalesStoreSlice = {
-  transactions: [],
-  heldCarts: [],
-};
-
-export interface SalesContextValue {
-  transactions: Transaction[];
-  heldCarts: HeldCart[];
-  holdCart: (input: Omit<HeldCart, 'id' | 'heldAt'>) => HeldCart;
-  removeHeldCart: (heldId: string) => void;
-  completeSale: (payload: CheckoutPayload) => {
-    transaction: Transaction;
-    bannerLabel?: string;
-  };
-  processReturnVoid: (payload: ReturnVoidPayload) => {
-    isFullVoid: boolean;
-    returnedCount: number;
-    receiptNumber: string;
-    restoredStock: boolean;
-  } | null;
-}
-
-const SalesContext = createContext<SalesContextValue | null>(null);
-
-export function SalesProvider({ children }: { children: ReactNode }) {
-  const { products, setProducts } = useCatalog();
-  const {
-    stockTransfers,
-    appendStockMovements,
-    appendStockTransfers,
-    markTransfersRefundedByTransaction,
-  } = useInventory();
-  const {
-    activeStoreId,
-    activeBranches,
-    getBranchInfo,
-    maxCustomAmount,
-    appendReviewFlags,
-  } = useSettings();
-
-  const [byStore, setByStore] = useState<Record<string, SalesStoreSlice>>(
-    () => {
-      const demoSlice: SalesStoreSlice = {
-        transactions: posService.getInitialTransactions(),
-        heldCarts: [],
-      };
-      const saved = readLocalJson<Record<string, SalesStoreSlice>>(
-        WORKSPACE_STORAGE_KEYS.SALES
-      );
-      if (saved && typeof saved === 'object') {
-        return {
-          ...saved,
-          [DEMO_STORE_ID]: saved[DEMO_STORE_ID] ?? demoSlice,
-        };
-      }
-      return { [DEMO_STORE_ID]: demoSlice };
-    }
+function preview(sale: OfflineSaleDto, products: Product[], customers: Customer[]): Transaction {
+  const when = new Date(sale.offlineCreatedAt);
+  const items = sale.items.map((item, index) => {
+    const product = products.find((p) => p.id === item.productId);
+    const unit = product?.units.find((u) => u.id === item.unitId);
+    const variant = product?.variants?.find((v) => v.id === item.variantId);
+    const bundle = product?.bundles?.find((b) => b.id === item.bundleId);
+    const standardPrice = bundle?.price ?? variant?.price ?? unit?.price ?? item.unitPrice;
+    return {
+      ...item,
+      id: sale.id + '-' + index,
+      name: item.itemName,
+      unitLabel: item.weighed ? 'KG' : (bundle?.label ?? unit?.label ?? 'Custom'),
+      isBulk: item.weighed,
+      variantName: variant?.variantName,
+      standardUnitPrice:
+        item.weighed && unit?.conversion
+          ? Math.round((standardPrice * 1000) / unit.conversion)
+          : standardPrice,
+      internalUnitCost: 0,
+      baseUnitsPerQty: item.weighed ? 1000 : (bundle?.baseUnitsDeducted ?? unit?.conversion ?? 0),
+      transferRequest: undefined,
+    };
+  });
+  const { subtotal, discountAmount, totalSavings, total } = calculateCartTotals(
+    items,
+    sale.discount
   );
+  return {
+    ...sale,
+    items,
+    subtotal,
+    discountAmount,
+    totalSavings,
+    total,
+    changeAmount: sale.amountPaid - total,
+    customer: customers.find((c) => c.id === sale.customerId) ?? null,
+    createdAt: formatCurrentTimestamp(when),
+    dateIso: getTodayIsoDate(when),
+    dateBucket: getTodayIsoDate(when) === getTodayIsoDate() ? 'today' : 'month',
+    revisionCount: 1,
+    status: 'lunas',
+    syncedAt: null,
+    discountLabel: sale.discount?.label,
+  };
+}
+
+function useSalesState() {
+  const { scope, data, refresh, mutate } = useWorkspace();
+  const { currentUser, isOnline } = useSession();
+  const { showToast } = useUiFeedback();
+  const [pending, setPending] = useState<OfflineSaleDto[]>([]);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState('');
+  const controller = useRef<AbortController | null>(null);
+  const holdingKey = 'purnakas_held:' + scope;
+  const [heldCarts, setHeld] = useState<HeldCart[]>(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(holdingKey) ?? '[]');
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    if (scope) sessionStorage.setItem(holdingKey, JSON.stringify(heldCarts));
+  }, [scope, holdingKey, heldCarts]);
+
+  const sync = useCallback(async () => {
+    if (!scope || controller.current) return;
+    const job = new AbortController();
+    controller.current = job;
+    try {
+      let rows = await offlineQueue.list(scope);
+      if (job.signal.aborted) return;
+      setPending(rows.map((r) => r.payload));
+      if (!isOnline || !rows.length) return;
+      setSyncing(true);
+      await offlineQueue.flush(scope, job.signal);
+      rows = await offlineQueue.list(scope);
+      if (job.signal.aborted) return;
+      await refresh();
+      setPending(rows.map((r) => r.payload));
+      const failed = rows.find((r) => r.lastError);
+      setSyncError(failed?.lastError ?? '');
+      if (failed) showToast('warning', failed.lastError ?? 'Transaksi belum tersinkron.');
+      else showToast('success', 'Transaksi offline berhasil disinkronkan.');
+    } catch (e) {
+      if (!job.signal.aborted) {
+        setSyncError(errorMessage(e));
+        showToast('error', errorMessage(e), 'Antrean offline perlu diperiksa');
+        const rows = await offlineQueue.list(scope).catch(() => null);
+        if (rows) setPending(rows.map((r) => r.payload));
+      }
+    } finally {
+      if (controller.current === job) {
+        controller.current = null;
+        setSyncing(false);
+      }
+    }
+  }, [scope, isOnline, refresh, showToast]);
+  useEffect(() => {
+    void sync();
+    return () => {
+      controller.current?.abort();
+      controller.current = null;
+    };
+  }, [sync]);
+
+  const pendingOffline = useMemo(
+    () =>
+      pending
+        .filter((p) => !data.transactions.some((t) => t.id === p.id))
+        .map((p) => preview(p, data.products, data.customers)),
+    [pending, data]
+  );
+
+  async function completeSale(input: CheckoutPayload) {
+    if (!currentUser) throw new Error('Sesi telah berakhir.');
+    const previous = input.editingTransaction;
+    const sale = toSaleDto(input, input.id);
+    if (!isOnline) {
+      if (previous || sale.items.some((i) => i.transferRequest))
+        throw new Error('Revisi dan transfer stok memerlukan koneksi online.');
+      await authorizeOffline(currentUser.id, input.pin);
+      const payload = {
+        ...sale,
+        cashierName: currentUser.fullName,
+        receiptNumber: 'OFF-' + sale.id,
+        offlineCreatedAt: new Date().toISOString(),
+      };
+      await offlineQueue.enqueue(scope, payload);
+      setPending((rows) => [...rows, payload]);
+      return {
+        transaction: preview(payload, data.products, data.customers),
+        bannerLabel: undefined,
+      };
+    }
+    if (previous?.offlineCreatedAt && !previous.syncedAt)
+      throw new Error('Sinkronkan nota sebelum merevisi.');
+    const raw = await mutate(() => submitSaleApi(sale, input.pin, previous), true);
+    const transaction = normalizeTransaction(raw, data.customers);
+    if (previous) {
+      transaction.revisionPreviousTotal = previous.total;
+      transaction.revisionAdditionalDue = transaction.total - previous.total;
+      transaction.revisionAdditionalPaid = input.amountPaid;
+    }
+    return {
+      transaction,
+      bannerLabel: previous ? 'REVISI KE-' + transaction.revisionCount : undefined,
+    };
+  }
+
+  async function processReturnVoid(input: ReturnVoidPayload, trx: Transaction) {
+    if (trx.id !== input.transactionId || (trx.offlineCreatedAt && !trx.syncedAt)) {
+      throw new Error('Sinkronkan nota sebelum melakukan retur.');
+    }
+    const result = await mutate(() => returnSaleApi(trx, input), true);
+    return {
+      isFullVoid: result.returnRecord.isFullVoid,
+      receiptNumber: trx.receiptNumber,
+      restoredStock: input.isResellable,
+      returnedCount: input.selectedItemIds.length,
+    };
+  }
+
+  return {
+    transactions: useMemo(
+      () => [...pendingOffline].reverse().concat(data.transactions),
+      [pendingOffline, data.transactions]
+    ),
+    heldCarts,
+    pendingOffline,
+    pendingOfflineCount: pending.length,
+    sync,
+    syncError,
+    syncing,
+    completeSale,
+    processReturnVoid,
+    holdCart(input: Omit<HeldCart, 'id' | 'heldAt'>) {
+      const cart = { ...input, id: generateUuidV4(), heldAt: formatCurrentTimestamp() };
+      setHeld((rows) => [cart, ...rows]);
+      return cart;
+    },
+    removeHeldCart(id: string) {
+      setHeld((rows) => rows.filter((row) => row.id !== id));
+    },
+  };
+}
+
+const SalesContext = createContext<ReturnType<typeof useSalesState> | null>(null);
+export function SalesProvider({ children }: { children: ReactNode }) {
+  return <SalesContext.Provider value={useSalesState()}>{children}</SalesContext.Provider>;
+}
+export function useSales() {
+  const sales = useContext(SalesContext);
+  if (!sales) throw new Error('SalesProvider tidak ditemukan.');
+  return sales;
+}
+
+// Keep the latest receipts available offline. Fetch earlier pages only while viewing history.
+export function useTransactionHistory(start: string, end: string, branchId?: string) {
+  const { transactions } = useSales();
+  const { isOnline } = useSession();
+  const { data } = useWorkspace();
+  const { showToast } = useUiFeedback();
+  const [earlier, setEarlier] = useState<Transaction[]>([]);
 
   useEffect(() => {
-    writeLocalJson(WORKSPACE_STORAGE_KEYS.SALES, byStore);
-  }, [byStore]);
-
-  const currentSlice = byStore[activeStoreId] ?? EMPTY_SALES_SLICE;
-  const { transactions, heldCarts } = currentSlice;
-
-  const updateCurrentSlice = useCallback(
-    (updater: (slice: SalesStoreSlice) => SalesStoreSlice) => {
-      setByStore((prev) => {
-        const base = prev[activeStoreId] ?? EMPTY_SALES_SLICE;
-        return {
-          ...prev,
-          [activeStoreId]: updater(base),
-        };
-      });
-    },
-    [activeStoreId]
-  );
-
-  const holdCart = useCallback(
-    (input: Omit<HeldCart, 'id' | 'heldAt'>): HeldCart => {
-      const created: HeldCart = {
-        ...input,
-        id: `held-${Date.now()}`,
-        heldAt: formatCurrentTimestamp(),
-      };
-      updateCurrentSlice((slice) => ({
-        ...slice,
-        heldCarts: [created, ...slice.heldCarts],
-      }));
-      return created;
-    },
-    [updateCurrentSlice]
-  );
-
-  const removeHeldCart = useCallback(
-    (heldId: string) => {
-      updateCurrentSlice((slice) => ({
-        ...slice,
-        heldCarts: slice.heldCarts.filter((h) => h.id !== heldId),
-      }));
-    },
-    [updateCurrentSlice]
-  );
-
-  const completeSale = useCallback(
-    (payload: CheckoutPayload) => {
-      const {
-        branchId,
-        cartItems,
-        selectedCustomer,
-        discount,
-        editingTransaction,
-        paymentMethod,
-        amountPaid,
-        changeAmount,
-        referenceNumber,
-        pinOwnerName,
-        isOffline,
-      } = payload;
-
-      const totals = calculateCartTotals(cartItems, discount);
-      const amountDue = editingTransaction
-        ? Math.max(0, totals.total - editingTransaction.total)
-        : totals.total;
-      const timestamp = formatCurrentTimestamp();
-      const transactionId = editingTransaction
-        ? editingTransaction.id
-        : posService.createTransactionId();
-      const receiptNo = editingTransaction
-        ? editingTransaction.receiptNumber
-        : generateReceiptNumber(transactions.length + 1);
-
-      const itemsToDeduct = cartItems.filter(
-        (item) => !item.locked && !item.isCustom && item.productId !== null
-      );
-
-      const generatedMovements: StockMovement[] = [];
-      const generatedTransfers: StockTransfer[] = [];
-      const newFlags: AdminReviewFlag[] = [];
-      let transferSeq = stockTransfers.length;
-      const activeBranchIds = activeBranches.map((b) => b.id);
-
-      if (itemsToDeduct.length > 0) {
-        const nextProducts = products.map((prod) => {
-          const deductItems = itemsToDeduct.filter(
-            (item) => item.productId === prod.id
-          );
-          if (deductItems.length === 0) return prod;
-
-          const itemsByVariant = new Map<string, CartItem[]>();
-          for (const item of deductItems) {
-            const vKey =
-              prod.hasVariants && item.variantName
-                ? item.variantName.trim()
-                : '';
-            const list = itemsByVariant.get(vKey) ?? [];
-            list.push(item);
-            itemsByVariant.set(vKey, list);
-          }
-
-          if (prod.hasVariants && Array.from(itemsByVariant.keys()).some(Boolean)) {
-            const nextVariantStockByBranch = buildNormalizedVariantStockMap(
-              prod,
-              activeBranchIds
-            );
-
-            for (const [vName, vItems] of itemsByVariant.entries()) {
-              const targetVariantKey =
-                vName || Object.keys(nextVariantStockByBranch)[0] || '';
-              if (!targetVariantKey) continue;
-
-              const vBranchMap = {
-                ...(nextVariantStockByBranch[targetVariantKey] ?? {}),
-              };
-              const displayName = vName
-                ? `${prod.name} - ${vName}`
-                : prod.name;
-
-              for (const item of vItems) {
-                const req = item.transferRequest;
-                if (
-                  !req ||
-                  req.requestedBaseUnits <= 0 ||
-                  req.fromBranchId === branchId
-                ) {
-                  continue;
-                }
-
-                const sourceBefore = vBranchMap[req.fromBranchId] ?? 0;
-                const actualMovedBase = Math.min(
-                  sourceBefore,
-                  Math.round(req.requestedBaseUnits)
-                );
-                if (actualMovedBase <= 0) continue;
-
-                const sourceAfter = Math.max(0, sourceBefore - actualMovedBase);
-                const destBefore = vBranchMap[branchId] ?? 0;
-                const destAfter = destBefore + actualMovedBase;
-
-                vBranchMap[req.fromBranchId] = sourceAfter;
-                vBranchMap[branchId] = destAfter;
-
-                transferSeq += 1;
-                const transferCode = `TRF-${getTodayIsoDate().replace(/-/g, '')}-${String(
-                  transferSeq
-                ).padStart(2, '0')}`;
-
-                const destInfo = getBranchInfo(branchId);
-                const srcInfo = getBranchInfo(req.fromBranchId);
-
-                generatedMovements.push(
-                  {
-                    id: `mov-trf-out-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                    createdAt: timestamp,
-                    branchId: req.fromBranchId,
-                    productId: prod.id,
-                    productName: displayName,
-                    variantName: vName || undefined,
-                    type: 'transfer_keluar',
-                    deltaBase: -actualMovedBase,
-                    balanceAfterBase: sourceAfter,
-                    reference: transferCode,
-                    actorName: pinOwnerName,
-                    note: `Transfer otomatis POS ke ${destInfo.shortCode} untuk nota ${receiptNo} (${req.requestedQty} ${req.unitLabel})`,
-                  },
-                  {
-                    id: `mov-trf-in-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                    createdAt: timestamp,
-                    branchId,
-                    productId: prod.id,
-                    productName: displayName,
-                    variantName: vName || undefined,
-                    type: 'transfer_masuk',
-                    deltaBase: actualMovedBase,
-                    balanceAfterBase: destAfter,
-                    reference: transferCode,
-                    actorName: pinOwnerName,
-                    note: `Terima otomatis POS dari ${srcInfo.shortCode} untuk nota ${receiptNo} (${req.requestedQty} ${req.unitLabel})`,
-                  }
-                );
-
-                generatedTransfers.push({
-                  id: `trf-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                  transferCode,
-                  transactionId,
-                  receiptNumber: receiptNo,
-                  createdAt: timestamp,
-                  fromBranchId: req.fromBranchId,
-                  fromBranchName: srcInfo.name,
-                  toBranchId: branchId,
-                  toBranchName: destInfo.name,
-                  productId: prod.id,
-                  productName: displayName,
-                  variantName: vName || undefined,
-                  unitId: item.unitId,
-                  unitLabel: req.unitLabel,
-                  unitConversion: item.baseUnitsPerQty,
-                  qty: req.requestedQty,
-                  totalBaseUnits: actualMovedBase,
-                  status: 'BERHASIL',
-                  requestedBy: pinOwnerName,
-                  loggedInSenderName: payload.loggedInCashierName ?? pinOwnerName,
-                  note: `Permintaan otomatis POS saat checkout nota ${receiptNo}`,
-                });
-              }
-
-              const totalDeduct = vItems.reduce(
-                (sum, item) => sum + Math.round(item.qty * item.baseUnitsPerQty),
-                0
-              );
-              if (totalDeduct > 0) {
-                const currentStockAfterTransfer = vBranchMap[branchId] ?? 0;
-                const nextStock = Math.max(
-                  0,
-                  currentStockAfterTransfer - totalDeduct
-                );
-
-                if (isOffline && totalDeduct > currentStockAfterTransfer) {
-                  newFlags.push({
-                    id: `rev-stk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                    createdAt: timestamp,
-                    branchId,
-                    category: 'offline_stock_shortage',
-                    title: `Transaksi Offline Melebihi Stok (${displayName})`,
-                    detail: `Nota ${receiptNo} menjual ${totalDeduct.toLocaleString('id-ID')} satuan dasar saat stok cabang ${currentStockAfterTransfer.toLocaleString('id-ID')}.`,
-                    actorName: pinOwnerName,
-                    reference: receiptNo,
-                    resolved: false,
-                  });
-                }
-
-                vBranchMap[branchId] = nextStock;
-
-                generatedMovements.push({
-                  id: `mov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                  createdAt: timestamp,
-                  branchId,
-                  productId: prod.id,
-                  productName: displayName,
-                  variantName: vName || undefined,
-                  type: 'penjualan',
-                  deltaBase: -totalDeduct,
-                  balanceAfterBase: nextStock,
-                  reference: receiptNo,
-                  actorName: pinOwnerName,
-                  note: editingTransaction
-                    ? `Tambahan Revisi Nota (${vItems.map((d) => `${d.qty} ${d.unitLabel}`).join(', ')})`
-                    : `Penjualan (${vItems.map((d) => `${d.qty} ${d.unitLabel}`).join(', ')})`,
-                });
-              }
-
-              nextVariantStockByBranch[targetVariantKey] = vBranchMap;
-            }
-
-            return {
-              ...prod,
-              soldCount: (prod.soldCount ?? 0) + deductItems.length,
-              variantStockByBranch: nextVariantStockByBranch,
-              stockByBranch: recomputeTotalStockByBranch(
-                nextVariantStockByBranch,
-                activeBranchIds
-              ),
-            };
-          }
-
-          const nextStockByBranch = { ...prod.stockByBranch };
-
-          // 1. Proses permintaan transfer otomatis antar-cabang (bila ada) sebelum pemotongan penjualan
-          for (const item of deductItems) {
-            const req = item.transferRequest;
-            if (
-              !req ||
-              req.requestedBaseUnits <= 0 ||
-              req.fromBranchId === branchId
-            ) {
-              continue;
-            }
-
-            const sourceBefore = nextStockByBranch[req.fromBranchId] ?? 0;
-            const actualMovedBase = Math.min(
-              sourceBefore,
-              Math.round(req.requestedBaseUnits)
-            );
-            if (actualMovedBase <= 0) continue;
-
-            const sourceAfter = Math.max(0, sourceBefore - actualMovedBase);
-            const destBefore = nextStockByBranch[branchId] ?? 0;
-            const destAfter = destBefore + actualMovedBase;
-
-            nextStockByBranch[req.fromBranchId] = sourceAfter;
-            nextStockByBranch[branchId] = destAfter;
-
-            transferSeq += 1;
-            const transferCode = `TRF-${getTodayIsoDate().replace(/-/g, '')}-${String(
-              transferSeq
-            ).padStart(2, '0')}`;
-
-            const destInfo = getBranchInfo(branchId);
-            const srcInfo = getBranchInfo(req.fromBranchId);
-
-            generatedMovements.push(
-              {
-                id: `mov-trf-out-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                createdAt: timestamp,
-                branchId: req.fromBranchId,
-                productId: prod.id,
-                productName: prod.name,
-                type: 'transfer_keluar',
-                deltaBase: -actualMovedBase,
-                balanceAfterBase: sourceAfter,
-                reference: transferCode,
-                actorName: pinOwnerName,
-                note: `Transfer otomatis POS ke ${destInfo.shortCode} untuk nota ${receiptNo} (${req.requestedQty} ${req.unitLabel})`,
-              },
-              {
-                id: `mov-trf-in-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                createdAt: timestamp,
-                branchId,
-                productId: prod.id,
-                productName: prod.name,
-                type: 'transfer_masuk',
-                deltaBase: actualMovedBase,
-                balanceAfterBase: destAfter,
-                reference: transferCode,
-                actorName: pinOwnerName,
-                note: `Terima otomatis POS dari ${srcInfo.shortCode} untuk nota ${receiptNo} (${req.requestedQty} ${req.unitLabel})`,
-              }
-            );
-
-            generatedTransfers.push({
-              id: `trf-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-              transferCode,
-              transactionId,
-              receiptNumber: receiptNo,
-              createdAt: timestamp,
-              fromBranchId: req.fromBranchId,
-              fromBranchName: srcInfo.name,
-              toBranchId: branchId,
-              toBranchName: destInfo.name,
-              productId: prod.id,
-              productName: prod.name,
-              unitId: item.unitId,
-              unitLabel: req.unitLabel,
-              unitConversion: item.baseUnitsPerQty,
-              qty: req.requestedQty,
-              totalBaseUnits: actualMovedBase,
-              status: 'BERHASIL',
-              requestedBy: pinOwnerName,
-              loggedInSenderName: payload.loggedInCashierName ?? pinOwnerName,
-              note: `Permintaan otomatis POS saat checkout nota ${receiptNo}`,
-            });
-          }
-
-          // 2. Potong stok penjualan di cabang aktif setelah penambahan transfer_masuk
-          const totalDeduct = deductItems.reduce(
-            (sum, item) => sum + Math.round(item.qty * item.baseUnitsPerQty),
-            0
-          );
-          if (totalDeduct <= 0) {
-            return {
-              ...prod,
-              stockByBranch: nextStockByBranch,
-            };
-          }
-
-          const currentStockAfterTransfer = nextStockByBranch[branchId] ?? 0;
-          const nextStock = Math.max(
-            0,
-            currentStockAfterTransfer - totalDeduct
-          );
-
-          if (isOffline && totalDeduct > currentStockAfterTransfer) {
-            newFlags.push({
-              id: `rev-stk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-              createdAt: timestamp,
-              branchId,
-              category: 'offline_stock_shortage',
-              title: `Transaksi Offline Melebihi Stok (${prod.name})`,
-              detail: `Nota ${receiptNo} menjual ${totalDeduct.toLocaleString('id-ID')} satuan dasar saat stok cabang ${currentStockAfterTransfer.toLocaleString('id-ID')}.`,
-              actorName: pinOwnerName,
-              reference: receiptNo,
-              resolved: false,
-            });
-          }
-
-          nextStockByBranch[branchId] = nextStock;
-
-          generatedMovements.push({
-            id: `mov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            createdAt: timestamp,
-            branchId,
-            productId: prod.id,
-            productName: prod.name,
-            type: 'penjualan',
-            deltaBase: -totalDeduct,
-            balanceAfterBase: nextStock,
-            reference: receiptNo,
-            actorName: pinOwnerName,
-            note: editingTransaction
-              ? `Tambahan Revisi Nota (${deductItems.map((d) => `${d.qty} ${d.unitLabel}`).join(', ')})`
-              : `Penjualan (${deductItems.map((d) => `${d.qty} ${d.unitLabel}`).join(', ')})`,
+    setEarlier([]);
+    if (!isOnline || !data.historyCursor) return;
+    const oldest = data.transactions.at(-1);
+    if (start && oldest?.dateIso && oldest.dateIso < start) return;
+    const request = new AbortController();
+    const load = async () => {
+      const rows: Transaction[] = [];
+      const names = new Map(data.branches.map((b) => [b.id, b.name]));
+      const from = start ? new Date(start + 'T00:00:00').toISOString() : undefined;
+      const to = end ? new Date(end + 'T23:59:59.999').toISOString() : undefined;
+      let cursor = data.historyCursor;
+      while (cursor && !request.signal.aborted) {
+        const page = await listTransactionsApi(
+          { beforeId: cursor, from, to, branchId },
+          request.signal
+        );
+        for (const t of page.transactions) {
+          rows.push({
+            ...normalizeTransaction(t, data.customers),
+            branchName: names.get(t.branchId),
           });
-
-          return {
-            ...prod,
-            soldCount: (prod.soldCount ?? 0) + deductItems.length,
-            stockByBranch: nextStockByBranch,
-          };
-        });
-
-        setProducts(nextProducts);
-        appendStockMovements(generatedMovements);
-        appendStockTransfers(generatedTransfers);
+        }
+        cursor = page.nextCursor;
       }
+      if (!request.signal.aborted) setEarlier(rows);
+    };
+    void load().catch((error) => {
+      if (!request.signal.aborted)
+        showToast('error', errorMessage(error), 'Riwayat lama belum dimuat');
+    });
+    return () => request.abort();
+  }, [data, start, end, branchId, isOnline, showToast]);
 
-      const overLimitCustoms = cartItems.filter(
-        (i) => !i.locked && i.offlineCustomOverLimit
-      );
-      for (const item of overLimitCustoms) {
-        newFlags.push({
-          id: `rev-cst-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-          createdAt: timestamp,
-          branchId,
-          category: 'offline_custom_limit',
-          title: `Custom Amount Offline > Batas (${formatRupiah(item.unitPrice)})`,
-          detail: `Nota ${receiptNo} — "${item.name}" melebihi batas maksimal ${formatRupiah(maxCustomAmount)}.`,
-          actorName: pinOwnerName,
-          reference: receiptNo,
-          resolved: false,
-        });
-      }
-
-      if (newFlags.length > 0) {
-        appendReviewFlags(newFlags);
-      }
-
-      if (editingTransaction) {
-        const nextRevision = editingTransaction.revisionCount + 1;
-        const netPreviouslyPaid = Math.max(0, editingTransaction.total);
-        const netAdditionalPaid = Math.max(0, amountPaid - changeAmount);
-
-        const updatedTrx: Transaction = {
-          ...editingTransaction,
-          branchName: getBranchInfo(editingTransaction.branchId).name,
-          createdAt: timestamp,
-          cashierName: pinOwnerName,
-          loggedInCashierName: payload.loggedInCashierName ?? pinOwnerName,
-          customer: selectedCustomer,
-          items: cartItems.map((item) => ({ ...item, locked: false })),
-          subtotal: totals.subtotal,
-          discountAmount: totals.discountAmount,
-          discountLabel: discount?.label,
-          totalSavings: totals.totalSavings,
-          total: totals.total,
-          paymentMethod,
-          amountPaid: netPreviouslyPaid + netAdditionalPaid,
-          changeAmount,
-          referenceNumber: referenceNumber ?? editingTransaction.referenceNumber,
-          revisionCount: nextRevision,
-          revisionPreviousTotal: editingTransaction.total,
-          revisionAdditionalDue: amountDue,
-          revisionAdditionalPaid: amountPaid,
-          status: 'lunas',
-        };
-
-        updateCurrentSlice((slice) => ({
-          ...slice,
-          transactions: slice.transactions.map((t) =>
-            t.id === updatedTrx.id ? updatedTrx : t
-          ),
-        }));
-
-        return {
-          transaction: updatedTrx,
-          bannerLabel: `REVISI KE-${nextRevision}`,
-        };
-      }
-
-      const newTrx: Transaction = {
-        id: transactionId,
-        receiptNumber: receiptNo,
-        branchId,
-        branchName: getBranchInfo(branchId).name,
-        createdAt: timestamp,
-        dateIso: getTodayIsoDate(),
-        dateBucket: 'today',
-        cashierName: pinOwnerName,
-        loggedInCashierName: payload.loggedInCashierName ?? pinOwnerName,
-        customer: selectedCustomer,
-        items: cartItems.map((item) => ({ ...item, locked: false })),
-        subtotal: totals.subtotal,
-        discountAmount: totals.discountAmount,
-        discountLabel: discount?.label,
-        totalSavings: totals.totalSavings,
-        total: totals.total,
-        paymentMethod,
-        amountPaid,
-        changeAmount,
-        referenceNumber,
-        revisionCount: 1,
-        status: 'lunas',
-        offlineCreatedAt: isOffline ? new Date().toISOString() : undefined,
-        syncedAt: isOffline ? null : new Date().toISOString(),
-      };
-
-      void posService.submitTransaction(newTrx, !isOffline);
-      updateCurrentSlice((slice) => ({
-        ...slice,
-        transactions: [newTrx, ...slice.transactions],
-      }));
-      return { transaction: newTrx };
-    },
-    [
-      transactions.length,
-      stockTransfers.length,
-      products,
-      activeBranches,
-      setProducts,
-      appendStockMovements,
-      appendStockTransfers,
-      getBranchInfo,
-      maxCustomAmount,
-      appendReviewFlags,
-      updateCurrentSlice,
-    ]
-  );
-
-  const processReturnVoid = useCallback(
-    (payload: ReturnVoidPayload) => {
-      const targetTrx = transactions.find((t) => t.id === payload.transactionId);
-      if (!targetTrx) return null;
-
-      const activeItemsBefore = targetTrx.items.filter(
-        (item) => !item.returnedQty
-      );
-      const returnedItems = activeItemsBefore.filter((item) =>
-        payload.selectedItemIds.includes(item.id)
-      );
-      if (returnedItems.length === 0) return null;
-
-      const timestamp = formatCurrentTimestamp();
-      const restoreMovements: StockMovement[] = [];
-
-      // Stok layak jual kembali SELALU dikembalikan ke cabang aktif (cabang penerima), bukan cabang asal
-      if (payload.isResellable) {
-        const activeBranchIds = activeBranches.map((b) => b.id);
-        const nextProducts = products.map((prod) => {
-          const matchingReturned = returnedItems.filter(
-            (item) => item.productId === prod.id && !item.isCustom
-          );
-          if (matchingReturned.length === 0) return prod;
-
-          if (
-            prod.hasVariants &&
-            matchingReturned.some((item) => Boolean(item.variantName))
-          ) {
-            const nextVariantStockByBranch = buildNormalizedVariantStockMap(
-              prod,
-              activeBranchIds
-            );
-            const restoreByVariant = new Map<string, number>();
-            for (const item of matchingReturned) {
-              const vName = item.variantName?.trim() || '';
-              const base = Math.round(item.qty * item.baseUnitsPerQty);
-              if (base > 0) {
-                restoreByVariant.set(
-                  vName,
-                  (restoreByVariant.get(vName) ?? 0) + base
-                );
-              }
-            }
-
-            for (const [vName, restoreBase] of restoreByVariant.entries()) {
-              const targetKey =
-                vName || Object.keys(nextVariantStockByBranch)[0] || '';
-              if (!targetKey || restoreBase <= 0) continue;
-
-              const vBranchMap = {
-                ...(nextVariantStockByBranch[targetKey] ?? {}),
-              };
-              const nextStock =
-                (vBranchMap[targetTrx.branchId] ?? 0) + restoreBase;
-              vBranchMap[targetTrx.branchId] = nextStock;
-              nextVariantStockByBranch[targetKey] = vBranchMap;
-
-              restoreMovements.push({
-                id: `mov-ret-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                createdAt: timestamp,
-                branchId: targetTrx.branchId,
-                productId: prod.id,
-                productName: vName ? `${prod.name} - ${vName}` : prod.name,
-                variantName: vName || undefined,
-                type: 'retur',
-                deltaBase: restoreBase,
-                balanceAfterBase: nextStock,
-                reference: targetTrx.receiptNumber,
-                actorName: payload.cashierName,
-                note: `Retur layak jual: ${payload.reason}`,
-              });
-            }
-
-            return {
-              ...prod,
-              variantStockByBranch: nextVariantStockByBranch,
-              stockByBranch: recomputeTotalStockByBranch(
-                nextVariantStockByBranch,
-                activeBranchIds
-              ),
-            };
-          }
-
-          const restoreBase = matchingReturned.reduce(
-            (sum, item) => sum + Math.round(item.qty * item.baseUnitsPerQty),
-            0
-          );
-          if (restoreBase <= 0) return prod;
-
-          const nextStock =
-            (prod.stockByBranch[targetTrx.branchId] ?? 0) + restoreBase;
-          restoreMovements.push({
-            id: `mov-ret-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            createdAt: timestamp,
-            branchId: targetTrx.branchId,
-            productId: prod.id,
-            productName: prod.name,
-            type: 'retur',
-            deltaBase: restoreBase,
-            balanceAfterBase: nextStock,
-            reference: targetTrx.receiptNumber,
-            actorName: payload.cashierName,
-            note: `Retur layak jual: ${payload.reason}`,
-          });
-
-          return {
-            ...prod,
-            stockByBranch: {
-              ...prod.stockByBranch,
-              [targetTrx.branchId]: nextStock,
-            },
-          };
-        });
-
-        setProducts(nextProducts);
-        appendStockMovements(restoreMovements);
-      }
-
-      const activeSubtotalBefore = activeItemsBefore.reduce(
-        (sum, item) => sum + Math.round(item.qty * item.unitPrice),
-        0
-      );
-      const returnedRawSubtotal = returnedItems.reduce(
-        (sum, item) => sum + Math.round(item.qty * item.unitPrice),
-        0
-      );
-
-      const updatedItems = targetTrx.items.map((item) =>
-        payload.selectedItemIds.includes(item.id)
-          ? { ...item, returnedQty: item.qty }
-          : item
-      );
-
-      const allReturned = updatedItems.every((item) =>
-        Boolean(item.returnedQty)
-      );
-
-      const returnedTargets = returnedItems
-        .filter((i) => i.productId !== null)
-        .map((i) => ({
-          productId: i.productId as string,
-          variantName: i.variantName,
-        }));
-      markTransfersRefundedByTransaction(
-        targetTrx.id,
-        allReturned ? undefined : returnedTargets
-      );
-
-      const proportionalDiscountReturned = allReturned
-        ? targetTrx.discountAmount
-        : activeSubtotalBefore > 0
-        ? Math.round(
-            (returnedRawSubtotal / activeSubtotalBefore) *
-              targetTrx.discountAmount
-          )
-        : 0;
-
-      const netRefundAmount = allReturned
-        ? targetTrx.total
-        : Math.max(0, returnedRawSubtotal - proportionalDiscountReturned);
-
-      const nextSubtotal = allReturned
-        ? 0
-        : Math.max(0, targetTrx.subtotal - returnedRawSubtotal);
-      const nextDiscountAmount = allReturned
-        ? 0
-        : Math.max(0, targetTrx.discountAmount - proportionalDiscountReturned);
-      const nextTotal = allReturned
-        ? 0
-        : Math.max(0, nextSubtotal - nextDiscountAmount);
-
-      const returnRecord = {
-        id: `ret-${Date.now()}`,
-        createdAt: timestamp,
-        reason: payload.reason,
-        cashierName: payload.cashierName,
-        loggedInCashierName: payload.loggedInCashierName ?? payload.cashierName,
-        itemNames: returnedItems.map((i) => i.name),
-        refundAmount: netRefundAmount,
-        isFullVoid: allReturned,
-        isResellable: payload.isResellable,
-      };
-
-      updateCurrentSlice((slice) => ({
-        ...slice,
-        transactions: slice.transactions.map((trx) => {
-          if (trx.id !== targetTrx.id) return trx;
-          return {
-            ...trx,
-            items: updatedItems,
-            subtotal: nextSubtotal,
-            discountAmount: nextDiscountAmount,
-            total: nextTotal,
-            status: allReturned ? 'void' : 'retur_sebagian',
-            returns: [returnRecord, ...(trx.returns ?? [])],
-          };
-        }),
-      }));
-
-      return {
-        isFullVoid: allReturned,
-        returnedCount: returnedItems.length,
-        receiptNumber: targetTrx.receiptNumber,
-        restoredStock: payload.isResellable,
-      };
-    },
-    [
-      transactions,
-      products,
-      activeBranches,
-      setProducts,
-      appendStockMovements,
-      markTransfersRefundedByTransaction,
-      updateCurrentSlice,
-    ]
-  );
-
-  return (
-    <SalesContext.Provider
-      value={{
-        transactions,
-        heldCarts,
-        holdCart,
-        removeHeldCart,
-        completeSale,
-        processReturnVoid,
-      }}
-    >
-      {children}
-    </SalesContext.Provider>
-  );
-}
-
-export function useSales(): SalesContextValue {
-  const ctx = useContext(SalesContext);
-  if (!ctx) {
-    throw new Error('useSales harus digunakan di dalam SalesProvider');
-  }
-  return ctx;
+  return useMemo(() => transactions.concat(earlier), [transactions, earlier]);
 }

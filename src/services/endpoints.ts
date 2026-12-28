@@ -43,16 +43,14 @@ export const API_ENDPOINTS = {
     productById: (productId: string) => `/api/v1/products/${productId}`,
     toggleProductActive: (productId: string) =>
       `/api/v1/products/${productId}/toggle-active`,
-    // TODO(transisi M4): hapus setelah catalogService.ts pakai PATCH /products/:id
-    productPrices: (productId: string) => `/api/v1/products/${productId}`,
+
   },
   inventory: {
     stocks: "/api/v1/stocks",
     movements: "/api/v1/stock-movements",
     receive: "/api/v1/stocks/receive",
     transfers: "/api/v1/stock-transfers",
-    // TODO(transisi M4): hapus setelah inventoryService.ts menyembunyikan fitur opname
-    opname: "/api/v1/stocks/opname",
+
   },
   partners: {
     supplierCompanies: "/api/v1/supplier-companies",
@@ -61,9 +59,7 @@ export const API_ENDPOINTS = {
     supplierById: (supplierId: string) => `/api/v1/suppliers/${supplierId}`,
     customers: "/api/v1/customers",
     customerById: (customerId: string) => `/api/v1/customers/${customerId}`,
-    // TODO(transisi M4): hapus setelah partnerService.ts pakai PATCH /customers/:id
-    toggleCustomerActive: (customerId: string) =>
-      `/api/v1/customers/${customerId}`,
+
   },
   pos: {
     locks: "/api/v1/pos/locks",
