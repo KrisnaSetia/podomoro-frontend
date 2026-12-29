@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { useSession } from '@/src/context/SessionContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
+import { ApiClientError } from '@/src/services/apiClient';
 import {
   listUsersApi,
   mapApiStoreToStoreProfile,
@@ -242,11 +243,15 @@ function useWorkspaceState(scope: string) {
 
   async function save<T extends object>(
     operation: () => Promise<T>
-  ): Promise<Partial<T> & { ok: boolean; error?: string }> {
+  ): Promise<Partial<T> & { ok: boolean; error?: string; status?: number }> {
     try {
       return { ...(await mutate(operation)), ok: true };
     } catch (e) {
-      return { ok: false, error: errorMessage(e) } as Partial<T> & { ok: boolean; error?: string };
+      return {
+        ok: false,
+        error: errorMessage(e),
+        status: e instanceof ApiClientError ? e.status : undefined,
+      } as Partial<T> & { ok: boolean; error?: string; status?: number };
     }
   }
 

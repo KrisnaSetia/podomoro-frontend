@@ -193,6 +193,8 @@ export function CatalogPanel({
           variant="pill"
           size="md"
           align="right"
+          searchable
+          searchPlaceholder="Cari kategori..."
           options={categoryOptions}
           className="w-full sm:w-[220px] md:w-[240px] shrink-0"
           menuClassName="w-full sm:w-[260px]"

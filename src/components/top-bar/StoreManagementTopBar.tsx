@@ -5,7 +5,7 @@ import type { UserAccount } from '@/src/types/auth';
 interface StoreManagementTopBarProps {
   user: UserAccount;
   isOnline: boolean;
-  onToggleOnline: () => void;
+  onToggleOnline?: () => void;
   onBackToMenu: () => void;
   onLogout: () => void;
   onOpenMobileSidebar?: () => void;
@@ -14,7 +14,6 @@ interface StoreManagementTopBarProps {
 export function StoreManagementTopBar({
   user,
   isOnline,
-  onToggleOnline,
   onBackToMenu,
   onLogout,
   onOpenMobileSidebar,
@@ -66,15 +65,15 @@ export function StoreManagementTopBar({
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        <button
-          type="button"
-          onClick={onToggleOnline}
-          aria-label={isOnline ? 'Terhubung' : 'Offline'}
-          title="Klik untuk simulasi status koneksi Online / Offline"
-          className={`min-h-[44px] px-2.5 sm:px-4 rounded-full text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label={isOnline ? 'Status koneksi: Terhubung' : 'Status koneksi: Offline'}
+          title={isOnline ? 'Status koneksi: Terhubung' : 'Status koneksi: Offline'}
+          className={`min-h-[44px] px-2.5 sm:px-4 rounded-full text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 select-none ${
             isOnline
-              ? 'bg-[#EAF3E7] text-[#1C342C] border border-[#A9CD9E] hover:bg-[#DCECD7]'
-              : 'bg-[#E5EDF0] text-[#526B65] border border-[#C8D5D9] hover:bg-[#D8E3E7]'
+              ? 'bg-[#EAF3E7] text-[#1C342C] border border-[#A9CD9E]'
+              : 'bg-[#E5EDF0] text-[#526B65] border border-[#C8D5D9]'
           }`}
         >
           {isOnline ? (
@@ -83,7 +82,7 @@ export function StoreManagementTopBar({
             <WifiOff className="w-4 h-4 text-[#526B65] shrink-0" />
           )}
           <span className="hidden sm:inline">{isOnline ? 'Terhubung' : 'Offline'}</span>
-        </button>
+        </div>
 
         <div className="hidden h-6 w-px bg-[#DFE5DC] md:block" aria-hidden="true" />
 

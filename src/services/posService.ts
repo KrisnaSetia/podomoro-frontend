@@ -99,16 +99,15 @@ export function listTransactionsApi(
   );
 }
 
-export async function submitSaleApi(sale: SaleDto, pin: string, previous: Transaction | null) {
+export async function submitSaleApi(sale: SaleDto, previous: Transaction | null) {
   const path = previous ? API_ENDPOINTS.pos.revise(previous.id) : API_ENDPOINTS.pos.transactions;
   const body = previous
     ? {
         addedItems: sale.items,
         additionalPaymentMethod: sale.paymentMethod,
         additionalPaid: sale.amountPaid,
-        pin,
       }
-    : { ...sale, pin };
+    : sale;
   return (await apiRequest<{ transaction: TransactionDto }>(path, { method: 'POST', body }))
     .transaction;
 }
@@ -128,7 +127,6 @@ export async function returnSaleApi(trx: Transaction, input: ReturnVoidPayload) 
       method: 'POST',
       body: {
         reason: input.reason,
-        pin: input.pin,
         isResellable: input.isResellable,
         isFullVoid: items.length === active.length,
         items,

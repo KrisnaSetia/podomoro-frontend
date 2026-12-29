@@ -171,18 +171,11 @@ export async function patchProductApi(id: string, body: object) {
   );
 }
 
-export async function saveProductApi(
-  product: Omit<Product, "id">,
-  categoryId: string,
-  id?: string,
-) {
-  const payload = mapProductToBackendPayload(product, categoryId);
-  payload.imageUrl = await resolveImage(product.imageUrl, "products");
-  if (id) return patchProductApi(id, payload);
-  const initialStock = product.hasVariants
+function buildInitialStockRows(product: Omit<Product, "id">) {
+  const rows = product.hasVariants
     ? Object.entries(product.variantStockByBranch ?? {}).flatMap(
-        ([variantName, rows]) =>
-          Object.entries(rows).map(([branchId, qtyBase]) => ({
+        ([variantName, byBranch]) =>
+          Object.entries(byBranch).map(([branchId, qtyBase]) => ({
             branchId,
             variantName,
             qtyBase,
@@ -193,11 +186,33 @@ export async function saveProductApi(
         variantName: "",
         qtyBase,
       }));
+  return rows.filter((row) => row.qtyBase > 0);
+}
+
+export async function saveProductApi(
+  product: Omit<Product, "id">,
+  categoryId: string,
+  id?: string,
+  options?: { includeInitialStock?: boolean },
+) {
+  const payload = mapProductToBackendPayload(product, categoryId);
+  payload.imageUrl = await resolveImage(product.imageUrl, "products");
+  const initialStock = buildInitialStockRows(product);
+
+  if (id) {
+    return patchProductApi(
+      id,
+      options?.includeInitialStock && initialStock.length > 0
+        ? { ...payload, initialStock }
+        : payload,
+    );
+  }
+
   return apiRequest<{ product: ApiProduct }>(API_ENDPOINTS.catalog.products, {
     method: "POST",
     body: {
       ...payload,
-      initialStock: initialStock.filter((row) => row.qtyBase > 0),
+      initialStock,
     },
   });
 }
@@ -205,6 +220,11 @@ export async function saveProductApi(
 export const toggleProductActiveApi = (id: string) =>
   apiRequest(API_ENDPOINTS.catalog.toggleProductActive(id), {
     method: "PATCH",
+  });
+
+export const deleteProductApi = (id: string) =>
+  apiRequest<{ deleted: boolean }>(API_ENDPOINTS.catalog.productById(id), {
+    method: "DELETE",
   });
 
 export const renameCategoryApi = (id: string, name: string) =>

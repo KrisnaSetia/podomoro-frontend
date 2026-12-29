@@ -10,14 +10,12 @@ export interface CheckoutPayload {
   paymentMethod: PaymentMethod;
   amountPaid: number;
   changeAmount: number;
-  pin: string;
 }
 
 export interface ReturnVoidPayload {
   transactionId: string;
   selectedItemIds: string[];
   reason: string;
-  pin: string;
   isResellable: boolean;
 }
 
