@@ -4,7 +4,6 @@ import { AddCustomerModal } from '@/src/components/modal/store-management/AddCus
 import { CustomerDirectoryTable } from '@/src/components/store-management/customers/CustomerDirectoryTable';
 import { TopSpenderList } from '@/src/components/store-management/customers/TopSpenderList';
 import { usePartners } from '@/src/context/PartnerContext';
-import { useSales } from '@/src/context/SalesContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { BranchId } from '@/src/types/auth';
@@ -13,7 +12,6 @@ type SubTab = 'directory' | 'top_spender';
 
 export function CustomersPage() {
   const { customers, toggleCustomerActive } = usePartners();
-  const { transactions } = useSales();
   const { activeBranches, getBranchInfo } = useSettings();
   const { openConfirmDialog, showToast } = useUiFeedback();
   const [subTab, setSubTab] = useState<SubTab>('directory');
@@ -24,20 +22,12 @@ export function CustomersPage() {
   const [showAddModal, setShowAddModal] = useState(false);
 
   const enrichedCustomers = useMemo(() => {
-    return customers.map((cust) => {
-      const custTrx = transactions.filter(
-        (t) => t.status !== 'void' && t.customer?.id === cust.id
-      );
-      const posSpend = custTrx.reduce((sum, t) => sum + t.total, 0);
-      const totalSpend = cust.initialMonthlySpend + posSpend;
-
-      return {
-        ...cust,
-        trxCount: custTrx.length,
-        totalSpend,
-      };
-    });
-  }, [customers, transactions]);
+    return customers.map((cust) => ({
+      ...cust,
+      trxCount: cust.trxCount ?? 0,
+      totalSpend: cust.initialMonthlySpend + (cust.netSpend ?? 0),
+    }));
+  }, [customers]);
 
   const effectiveBranchFilter: 'ALL' | BranchId =
     branchFilter !== 'ALL' && !activeBranches.some((b) => b.id === branchFilter)
@@ -87,8 +77,8 @@ export function CustomersPage() {
         confirmLabel: currentlyActive ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan',
         cancelLabel: 'Batal',
         tone: currentlyActive ? 'danger' : 'primary',
-        onConfirm: () => {
-          toggleCustomerActive(custId);
+        onConfirm: async () => {
+          if (!await toggleCustomerActive(custId)) return;
           showToast(
             'success',
             currentlyActive
@@ -110,7 +100,7 @@ export function CustomersPage() {
             Pelanggan &amp; Top Spender
           </h1>
           <p className="text-sm text-[#526B65] mt-0.5">
-            Direktori pelanggan dengan total belanja otomatis dari POS dan peringkat pelanggan
+            Daftar Pelanggan dan Jumlah Total Belanja
           </p>
         </div>
 

@@ -62,14 +62,13 @@ export function PosPage({
   const { products } = useCatalog();
   const { customers, addCustomer } = usePartners();
   const {
-    transactions,
     heldCarts,
     holdCart,
     removeHeldCart,
     completeSale,
     processReturnVoid,
   } = useSales();
-  const { getBranchInfo } = useSettings();
+  const { getBranchInfo,maxCustomAmount } = useSettings();
   const { showToast, openConfirmDialog } = useUiFeedback();
 
   const activeProducts = useMemo(
@@ -381,6 +380,10 @@ export function PosPage({
   };
 
   const handleAddCustomItem = (description: string, amount: number) => {
+    if(isOnline && amount>maxCustomAmount){
+      showToast('warning','Nominal melebihi batas item custom toko.');
+      return;
+    }
     const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const customItem: CartItem = {
       id,
@@ -608,18 +611,23 @@ export function PosPage({
     removeHeldCart(heldId);
   };
 
-  const handleAddCustomer = (
+  const handleAddCustomer = async (
     customerInput: Pick<Customer, 'name' | 'phone' | 'type'>
-  ): Customer => {
-    const created = addCustomer({
+  ): Promise<Customer | null> => {
+    const created = await addCustomer({
       ...customerInput,
       originBranchId: activeBranchId,
     });
+    if (!created) return null;
     showToast('success', `Pelanggan "${created.name}" berhasil disimpan.`);
     return created;
   };
 
   const handleStartEditRevision = (trx: Transaction) => {
+    if(!isOnline || (trx.offlineCreatedAt && !trx.syncedAt)) {
+      showToast('warning','Hubungkan perangkat dan sinkronkan nota sebelum merevisi.');
+      return;
+    }
     const lockedItems: CartItem[] = trx.items.map((item) => ({
       ...item,
       locked: true,
@@ -648,21 +656,18 @@ export function PosPage({
     ? Math.max(0, totals.total - editingTransaction.total)
     : totals.total;
 
-  const handleCompletePayment = (payload: {
+  const handleCompletePayment = async (payload: {
     paymentMethod: PaymentMethod;
     amountPaid: number;
     changeAmount: number;
-    referenceNumber?: string;
-    pinOwnerName: string;
+    id: string;
   }) => {
-    const result = completeSale({
+    const result = await completeSale({
       branchId: activeBranchId,
       cartItems,
       selectedCustomer,
       discount,
       editingTransaction,
-      loggedInCashierName: user.fullName,
-      isOffline: !isOnline,
       ...payload,
     });
 
@@ -677,22 +682,17 @@ export function PosPage({
       result.bannerLabel
         ? `Revisi nota ${result.transaction.receiptNumber} berhasil disimpan.`
         : `Transaksi ${result.transaction.receiptNumber} berhasil dibayar.`,
-      result.bannerLabel ? 'Revisi Nota Berhasil' : 'Transaksi Berhasil'
+      result.bannerLabel ? 'Revisi Nota Berhasil' : !isOnline ? 'Tersimpan di perangkat, menunggu sinkronisasi' : 'Transaksi Berhasil'
     );
   };
 
-  const handleConfirmReturnVoid = (payload: {
+  const handleConfirmReturnVoid = async (payload: {
     transactionId: string;
     selectedItemIds: string[];
     reason: string;
-    cashierName: string;
-    loggedInCashierName?: string;
     isResellable: boolean;
-  }) => {
-    const res = processReturnVoid({
-      ...payload,
-      loggedInCashierName: payload.loggedInCashierName ?? user.fullName,
-    });
+  }, transaction: Transaction) => {
+    const res = await processReturnVoid(payload, transaction);
     if (!res) return;
     const stockMsg = res.restoredStock
       ? 'stok cabang dikembalikan.'
@@ -870,8 +870,6 @@ export function PosPage({
           />
           <TransactionHistoryPage
             activeBranchId={activeBranchId}
-            currentUser={user}
-            transactions={transactions}
             onReprintReceipt={(trx) =>
               setReceiptPreview({
                 transaction: trx,
@@ -917,8 +915,6 @@ export function PosPage({
 
       {showPaymentModal && (
         <PaymentModal
-          activeBranchId={activeBranchId}
-          currentUser={user}
           amountDue={amountDue}
           isRevision={Boolean(editingTransaction)}
           revisionLabel={

@@ -53,6 +53,9 @@ interface ProductFormModalProps {
   onClose: () => void;
 }
 
+const DUPLICATE_PRODUCT_NAME_MESSAGE =
+  'Nama produk sudah terdaftar di toko ini.';
+
 function compressImageToDataUrl(
   file: File,
   maxSize = 360
@@ -102,9 +105,10 @@ export function ProductFormModal({
   editingProduct,
   onClose,
 }: ProductFormModalProps) {
-  const { categories, addCategory, addProduct, updateProduct } = useCatalog();
-  const { recordInitialStockSaldoAwal } = useInventory();
-  const { supplierCompanies } = usePartners();
+  const { products, categories, addCategory, addProduct, updateProduct } =
+    useCatalog();
+  const { stockMovements } = useInventory();
+  const { suppliers } = usePartners();
   const { activeBranches } = useSettings();
   const { showToast } = useUiFeedback();
 
@@ -138,8 +142,28 @@ export function ProductFormModal({
     initial.variantRows
   );
 
+  const canSetInitialStock = useMemo(() => {
+    if (!editingProduct) return true;
+    const hasMovements = stockMovements.some(
+      (m) => m.productId === editingProduct.id
+    );
+    if (hasMovements) return false;
+
+    const allBranchStockZero = Object.values(
+      editingProduct.stockByBranch ?? {}
+    ).every((qty) => (Number(qty) || 0) === 0);
+    if (!allBranchStockZero) return false;
+
+    const allVariantStockZero = Object.values(
+      editingProduct.variantStockByBranch ?? {}
+    ).every((byBranch) =>
+      Object.values(byBranch ?? {}).every((qty) => (Number(qty) || 0) === 0)
+    );
+    return allVariantStockZero;
+  }, [editingProduct, stockMovements]);
+
   const [hasInitialStock, setHasInitialStock] = useState(
-    Boolean(editingProduct) || initial.hasInitialStock
+    initial.hasInitialStock
   );
   const [branchUnitStocks, setBranchUnitStocks] =
     useState<BranchMultiUnitStock>(initial.branchUnitStocks);
@@ -150,18 +174,50 @@ export function ProductFormModal({
   >(null);
 
   const [formError, setFormError] = useState('');
+  const [nameError, setNameError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [showQuickCategory, setShowQuickCategory] = useState(false);
   const [quickCategoryName, setQuickCategoryName] = useState('');
   const [quickCategoryError, setQuickCategoryError] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+
+  const hasDuplicateProductName = useCallback(
+    (rawName: string) => {
+      const normalized = rawName.trim().toLowerCase();
+      if (!normalized) return false;
+      return products.some(
+        (p) =>
+          p.id !== editingProduct?.id &&
+          p.name.trim().toLowerCase() === normalized
+      );
+    },
+    [products, editingProduct?.id]
+  );
+
+  const handleNameChange = (nextValue: string) => {
+    setName(nextValue);
+    if (hasDuplicateProductName(nextValue)) {
+      setNameError(DUPLICATE_PRODUCT_NAME_MESSAGE);
+    } else if (nameError) {
+      setNameError('');
+      if (formError === nameError) setFormError('');
+    }
+  };
+
+  const handleNameBlur = () => {
+    if (hasDuplicateProductName(name)) {
+      setNameError(DUPLICATE_PRODUCT_NAME_MESSAGE);
+    }
+  };
 
   const section2Ref = useRef(section2);
   section2Ref.current = section2;
   const childRowsRef = useRef(childRows);
   childRowsRef.current = childRows;
 
-  const handleQuickAddCategory = () => {
-    const result = addCategory(quickCategoryName);
+  const handleQuickAddCategory = async () => {
+    const result = await addCategory(quickCategoryName);
     if (!result.ok || !result.category) {
       const msg = result.error ?? 'Gagal menambahkan kategori baru.';
       setQuickCategoryError(msg);
@@ -268,14 +324,16 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
     setHasGeneratedUnits(true);
     setFormError('');
 
-    if (!editingProduct) {
+    if (canSetInitialStock) {
       setBranchUnitStocks((prev) =>
-        Object.keys(prev.C1).length === 0
-          ? createZeroBranchStock(generated)
+        activeBranches.every(
+          (branch) => Object.keys(prev[branch.id] ?? {}).length === 0
+        )
+          ? createZeroBranchStock(generated, activeBranches)
           : prev
       );
     }
-  }, [editingProduct, showToast]);
+  }, [activeBranches, canSetInitialStock, showToast]);
 
   const handleUpdateChildRow = useCallback(
     (rowId: string, patch: Partial<ChildUnitRowDraft>) => {
@@ -393,11 +451,24 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
     showToast('error', message, 'Data Belum Lengkap');
   };
 
-  const handleSaveProduct = () => {
+  const handleSaveProduct = async () => {
+    if (isSubmitting) return;
+
     if (!name.trim()) {
+      setNameError('Nama barang wajib diisi.');
       failValidation('Nama barang wajib diisi.');
+      nameInputRef.current?.focus();
       return;
     }
+
+    if (hasDuplicateProductName(name)) {
+      setNameError(DUPLICATE_PRODUCT_NAME_MESSAGE);
+      failValidation(DUPLICATE_PRODUCT_NAME_MESSAGE);
+      nameInputRef.current?.focus();
+      return;
+    }
+
+    if (nameError) setNameError('');
 
     if (!hasGeneratedUnits || childRows.length === 0) {
       failValidation(
@@ -482,7 +553,9 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
           builtUnits.find((u) => u.barcode)?.barcode) ?? '';
 
     const activeBranchIds = activeBranches.map((b) => b.id);
-    const shouldIncludeStock = hasInitialStock || Boolean(editingProduct);
+    const shouldIncludeInitialStock = hasInitialStock && canSetInitialStock;
+    const shouldIncludeStock =
+      shouldIncludeInitialStock || Boolean(editingProduct);
     let stockByBranch: Record<BranchId, number> = {};
     let variantStockByBranch: Record<string, Record<BranchId, number>> | undefined;
     let variantBaseCost: Record<string, number> | undefined;
@@ -537,6 +610,8 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
       : Math.max(10, Math.round(parentConfig.conversionToBase * 0.5));
 
     const payload: Omit<Product, 'id'> = {
+      brand:editingProduct?.brand,
+      bundles:editingProduct?.bundles,
       barcode: primaryBarcode,
       name: name.trim(),
       category,
@@ -556,28 +631,49 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
       soldCount: editingProduct ? initial.soldCount : 0,
     };
 
-    if (editingProduct) {
-      updateProduct(editingProduct.id, payload);
-      showToast(
-        'success',
-        `Perubahan pada "${name.trim()}" berhasil disimpan ke seluruh cabang.`,
-        'Barang Berhasil Diperbarui'
-      );
-    } else {
-      const created = addProduct(payload);
-      if (hasInitialStock) {
-        recordInitialStockSaldoAwal(created);
-      }
-      showToast(
-        'success',
-        isPendingCost
-          ? `Barang "${name.trim()}" tersimpan dengan status Modal Belum Diatur.`
-          : `Barang "${name.trim()}" berhasil ditambahkan ke katalog 3 cabang.`,
-        'Barang Berhasil Ditambahkan'
-      );
-    }
+    setFormError('');
+    setIsSubmitting(true);
+    try {
+      const result = editingProduct
+        ? await updateProduct(editingProduct.id, payload, {
+            includeInitialStock: shouldIncludeInitialStock,
+          })
+        : await addProduct(payload);
 
-    onClose();
+      if (!result.ok) {
+        const errMsg = result.error || 'Gagal menyimpan data barang.';
+        setFormError(errMsg);
+        if (result.status === 409) {
+          const isNameConflict = errMsg.toLowerCase().includes('nama produk');
+          if (isNameConflict) {
+            setNameError(errMsg);
+            nameInputRef.current?.focus();
+            showToast('error', errMsg, 'Nama Produk Duplikat');
+          } else {
+            showToast('error', errMsg, 'Konflik Data Produk');
+          }
+        } else {
+          showToast('error', errMsg, 'Gagal Menyimpan Barang');
+        }
+        return;
+      }
+
+      showToast(
+        'success',
+        editingProduct
+          ? `Perubahan pada "${name.trim()}" berhasil disimpan ke seluruh cabang.`
+          : isPendingCost
+            ? `Barang "${name.trim()}" tersimpan dengan status Modal Belum Diatur.`
+            : `Barang "${name.trim()}" berhasil ditambahkan ke katalog 3 cabang.`,
+        editingProduct
+          ? 'Barang Berhasil Diperbarui'
+          : 'Barang Berhasil Ditambahkan'
+      );
+
+      onClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const eligibleStockRows = useMemo(
@@ -586,7 +682,7 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
   );
 
   const stockPreviewMeta = useMemo(() => {
-    if (!hasGeneratedUnits || (!hasInitialStock && !editingProduct)) {
+    if (!hasGeneratedUnits || !hasInitialStock || !canSetInitialStock) {
       return null;
     }
     const units = buildProductUnitsFromDraft(
@@ -600,7 +696,7 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
       units,
       parentUnitConfig: cfg,
     };
-  }, [hasGeneratedUnits, hasInitialStock, editingProduct, childRows, section2]);
+  }, [hasGeneratedUnits, hasInitialStock, canSetInitialStock, childRows, section2]);
 
   return (
     <ModalShell
@@ -622,9 +718,14 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
           <button
             type="button"
             onClick={handleSaveProduct}
-            className="min-h-[46px] px-4 sm:px-6 rounded-full bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-bold text-xs sm:text-sm cursor-pointer"
+            disabled={isSubmitting}
+            className="min-h-[46px] px-4 sm:px-6 rounded-full bg-[#1C342C] hover:bg-[#27443A] disabled:opacity-60 disabled:cursor-not-allowed text-[#FCFBF8] font-bold text-xs sm:text-sm cursor-pointer"
           >
-            {editingProduct ? 'Simpan Perubahan' : 'Simpan Barang'}
+            {isSubmitting
+              ? 'Menyimpan...'
+              : editingProduct
+                ? 'Simpan Perubahan'
+                : 'Simpan Barang'}
           </button>
         </div>
       }
@@ -684,12 +785,33 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
                 Nama Barang
               </label>
               <input
+                ref={nameInputRef}
                 type="text"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => handleNameChange(e.target.value)}
+                onBlur={handleNameBlur}
+                aria-invalid={Boolean(nameError)}
+                aria-describedby={nameError ? 'product-name-error' : undefined}
                 placeholder="Contoh: Lada Putih Curah / Susu Sachet"
-                className="w-full min-h-[42px] px-3 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm font-semibold text-[#1C342C]"
+                className={`w-full min-h-[42px] px-3 rounded-xl border bg-[#FCFBF8] text-sm font-semibold text-[#1C342C] ${
+                  nameError
+                    ? 'border-red-400 focus:outline-none focus:ring-2 focus:ring-red-200'
+                    : 'border-[#D4DDD1]'
+                }`}
               />
+              {nameError && (
+                <p
+                  id="product-name-error"
+                  role="alert"
+                  className="mt-1.5 text-xs font-semibold text-red-700 flex items-center gap-1"
+                >
+                  <AlertTriangle
+                    className="w-3.5 h-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>{nameError}</span>
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -782,9 +904,9 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
                   menuAlign="right"
                   options={[
                     { value: '', label: 'Tanpa Supplier' },
-                    ...supplierCompanies.map((c) => ({
+                    ...suppliers.map((c) => ({
                       value: c.id,
-                      label: c.name,
+                      label: c.companyName + " · " + c.salesName,
                     })),
                   ]}
                   className="w-full"
@@ -820,23 +942,27 @@ const MAX_PRODUCT_IMAGE_BYTES = 200 * 1024;
         />
       )}
 
-      {/* PANEL OPSIONAL: STOK AWAL GUDANG (MIGRASI BISNIS BERJALAN) */}
+      {/* PANEL OPSIONAL: STOK AWAL GUDANG (MIGRASI BISNIS BERJALAN / SALDO AWAL SUSULAN) */}
       {hasGeneratedUnits && (
         <div className="rounded-2xl bg-[#F6F5F0] border border-[#DFE5DC] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Boxes className="w-4 h-4 text-[#506F57]" />
+              <Boxes className="w-4 h-4 text-[#506F57] shrink-0" />
               <div>
                 <p className="text-sm font-bold text-[#1C342C]">
-                  Stok Awal di Gudang 3 Cabang (Opsional)
+                  {editingProduct
+                    ? 'Saldo Awal Susulan per Cabang (Opsional)'
+                    : 'Stok Awal per Cabang (Opsional)'}
                 </p>
                 <p className="text-xs text-[#526B65]">
-                  Default stok = 0. Aktifkan hanya jika barang ini sudah memiliki stok fisik di gudang.
+                  {canSetInitialStock
+                    ? 'Default stok = 0. Aktifkan hanya jika barang ini sudah memiliki stok fisik di gudang.'
+                    : 'Produk ini sudah memiliki riwayat stok. Penambahan stok dilakukan melalui menu Penerimaan Barang.'}
                 </p>
               </div>
             </div>
 
-            {!editingProduct && (
+            {canSetInitialStock && (
               <label className="min-h-[40px] px-3.5 rounded-xl border border-[#A9CD9E] bg-[#FCFBF8] inline-flex items-center gap-2 cursor-pointer select-none">
                 <input
                   type="checkbox"

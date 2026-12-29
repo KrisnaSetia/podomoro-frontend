@@ -78,12 +78,26 @@ export function UnitPriceModal({
     : product.costStatus === 'pending';
 
   const sellableUnits = getSellableUnits(product);
+  const initialVariantName = editingItem?.variantName ?? variantNames[0] ?? '';
+  const findFirstUnitIdForVariant = (vName: string) => {
+    if (!product.hasVariants || !vName) {
+      return sellableUnits[0]?.id ?? product.units[0].id;
+    }
+    const matchedUnit = sellableUnits.find((u) =>
+      product.variants?.some(
+        (v) =>
+          v.variantName.toLowerCase() === vName.toLowerCase() &&
+          v.unitId === u.id
+      )
+    );
+    return matchedUnit?.id ?? sellableUnits[0]?.id ?? product.units[0].id;
+  };
   const initialUnitId =
     editingItem &&
     !editingItem.isBulk &&
     sellableUnits.some((u) => u.id === editingItem.unitId)
       ? editingItem.unitId
-      : sellableUnits[0]?.id ?? product.units[0].id;
+      : findFirstUnitIdForVariant(initialVariantName);
   const [selectedUnitId, setSelectedUnitId] = useState<string>(initialUnitId);
   const [qty, setQty] = useState<number>(
     editingItem && !editingItem.isBulk ? Math.max(1, Math.round(editingItem.qty)) : 1
@@ -237,7 +251,25 @@ export function UnitPriceModal({
       ? parsedSeadanya
       : referenceStandardPrice;
 
+  const weightUnit =
+    sellableUnits.find((u) => u.conversion === 1000) ??
+    sellableUnits[0] ??
+    selectedUnit;
+  const weightVariantRow =
+    product.hasVariants && selectedVariantName
+      ? product.variants?.find(
+          (v) =>
+            v.variantName.toLowerCase() === selectedVariantName.toLowerCase() &&
+            v.unitId === weightUnit.id
+        )
+      : undefined;
+  const missingVariantMapping = Boolean(
+    product.hasVariants &&
+      (isWeighingBulkMode ? !weightVariantRow : !selectedVariantRow)
+  );
+
   const hasValidBaseInput =
+    !missingVariantMapping &&
     negotiatedEval.status !== 'blocked' &&
     (isWeighingBulkMode ? parsedWeightKg > 0 : qty > 0) &&
     finalLineTotal > 0;
@@ -264,9 +296,9 @@ export function UnitPriceModal({
       onConfirmAdd({
         productId: product.id,
         name: itemDisplayName,
-        unitId: 'kg',
+        unitId: weightUnit.id,
         unitLabel: 'KG',
-        variantId: selectedVariantRow?.id,
+        variantId: weightVariantRow?.id,
         variantName: selectedVariantName || undefined,
         qty: parsedWeightKg,
         unitPrice: effectiveUnitPricePerKg,
@@ -355,18 +387,30 @@ export function UnitPriceModal({
             const displayBarcode = variantMatch?.barcode || unit.barcode;
 
             const isSelected = selectedUnitId === unit.id;
-            const maxUnits = Math.floor(branchStock / unit.conversion);
-            const hasOtherBranchStockForUnit = otherBranches.some(
-              (b) => Math.floor((product.stockByBranch[b.id] ?? 0) / unit.conversion) > 0
+            const missingVariantForUnit = Boolean(
+              product.hasVariants && !variantMatch
             );
+            const maxUnits = Math.floor(branchStock / unit.conversion);
+            const hasOtherBranchStockForUnit = otherBranches.some((b) => {
+              const otherStock = selectedVariantName
+                ? getVariantStockAtBranch(product, selectedVariantName, b.id)
+                : product.stockByBranch[b.id] ?? 0;
+              return Math.floor(otherStock / unit.conversion) > 0;
+            });
             const disabledUnit =
-              isOnline && maxUnits <= 0 && !hasOtherBranchStockForUnit;
+              missingVariantForUnit ||
+              (isOnline && maxUnits <= 0 && !hasOtherBranchStockForUnit);
 
             return (
               <button
                 key={unit.id}
                 type="button"
                 disabled={disabledUnit}
+                title={
+                  missingVariantForUnit
+                    ? `Satuan ${unit.label} belum didaftarkan untuk varian ${selectedVariantName} di Pengaturan Varian.`
+                    : undefined
+                }
                 onClick={() => {
                   setSelectedUnitId(unit.id);
                   setSeadanyaInput('');
@@ -385,10 +429,16 @@ export function UnitPriceModal({
                 <span className="block mt-1 text-sm font-extrabold text-[#506F57] tabular-nums">
                   {formatRupiah(unitPriceForVariant)}
                 </span>
-                {displayBarcode && (
-                  <span className="block mt-1 font-mono text-[10px] text-[#6F866C] truncate">
-                    {displayBarcode}
+                {missingVariantForUnit ? (
+                  <span className="block mt-1 text-[10px] font-semibold text-amber-800">
+                    Varian ini belum didaftarkan
                   </span>
+                ) : (
+                  displayBarcode && (
+                    <span className="block mt-1 font-mono text-[10px] text-[#6F866C] truncate">
+                      {displayBarcode}
+                    </span>
+                  )
                 )}
               </button>
             );
@@ -503,6 +553,14 @@ export function UnitPriceModal({
                 type="button"
                 onClick={() => {
                   setSelectedVariantName(vName);
+                  const currentHasVariant = product.variants?.some(
+                    (v) =>
+                      v.variantName.toLowerCase() === vName.toLowerCase() &&
+                      v.unitId === selectedUnitId
+                  );
+                  if (!currentHasVariant) {
+                    setSelectedUnitId(findFirstUnitIdForVariant(vName));
+                  }
                   setSeadanyaInput('');
                   setSelectedTransferBranchId(null);
                   setTransferQtyInput('');
@@ -755,6 +813,17 @@ export function UnitPriceModal({
         </>
       )}
     </div>
+
+    {missingVariantMapping && (
+      <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-semibold text-amber-900 flex items-start gap-2">
+        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+        <span>
+          Satuan {isWeighingBulkMode ? weightUnit.label : selectedUnit.label}{' '}
+          belum didaftarkan untuk varian {selectedVariantName}. Tambahkan
+          terlebih dahulu di Edit Produk → Pengaturan Varian.
+        </span>
+      </div>
+    )}
 
     {exceedsStock &&
       (isOnline ? (

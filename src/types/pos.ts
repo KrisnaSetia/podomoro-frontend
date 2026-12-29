@@ -110,6 +110,8 @@ export interface Customer {
   originBranchId: BranchId;
   segment: CustomerSegment;
   initialMonthlySpend: number; // historical spend before today's transactions
+  trxCount?: number;
+  netSpend?: number;
   frequentProductIds: string[];
   isActive?: boolean;
 }
@@ -139,6 +141,7 @@ export interface CartItem {
   isBulk?: boolean;
   isBundle?: boolean;
   bundleLabel?: string;
+  bundleId?: string;
   isNegotiated?: boolean;
   negotiatedPackQty?: number; // base qty agreed in SEADANYA (e.g. 2 for 2 renceng, 0.5 for 0.5 kg)
   negotiatedPackPrice?: number; // exact total price agreed for negotiatedPackQty

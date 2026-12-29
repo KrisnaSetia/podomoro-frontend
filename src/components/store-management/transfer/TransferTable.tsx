@@ -1,4 +1,5 @@
 import { memo, useMemo } from 'react';
+import { useSettings } from '@/src/context/SettingsContext';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -27,6 +28,7 @@ export const TransferTable = memo(function TransferTable({
   searchQuery,
   onSelectTransfer,
 }: TransferTableProps) {
+  const { getBranchInfo } = useSettings();
   const columns = useMemo<DataTableColumn<StockTransfer>[]>(
     () => [
       {
@@ -36,7 +38,7 @@ export const TransferTable = memo(function TransferTable({
         cellClassName: 'py-3.5 px-5 whitespace-nowrap',
         renderCell: (trf) => (
           <div>
-            <p className="font-mono text-xs font-extrabold text-[#1C342C]">
+            <p className="font-bold text-[#1C342C] text-sm">
               {trf.transferCode}
             </p>
             <p className="text-[11px] text-[#526B65] tabular-nums mt-0.5">
@@ -71,11 +73,11 @@ export const TransferTable = memo(function TransferTable({
         renderCell: (trf) => (
           <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#1C342C]">
             <span className="px-2 py-0.5 rounded-md bg-[#EFEFE8] border border-[#DFE5DC] text-[#435B4D]">
-              {trf.fromBranchId}
+              {getBranchInfo(trf.fromBranchId).shortCode || '—'}
             </span>
             <ArrowRight className="w-3.5 h-3.5 text-[#506F57]" />
             <span className="px-2 py-0.5 rounded-md bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C]">
-              {trf.toBranchId}
+              {getBranchInfo(trf.toBranchId).shortCode || '—'}
             </span>
           </span>
         ),
@@ -100,7 +102,7 @@ export const TransferTable = memo(function TransferTable({
           ),
       },
     ],
-    []
+    [getBranchInfo]
   );
 
   return (

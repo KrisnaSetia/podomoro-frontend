@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState } from "react";
 import {
   ArrowLeftRight,
   BarChart3,
@@ -8,25 +8,26 @@ import {
   MonitorSmartphone,
   Package,
   Settings,
+  SlidersHorizontal,
   Store,
   UserCog,
   Users,
-} from 'lucide-react';
-import { Outlet } from 'react-router-dom';
+} from "lucide-react";
+import { Outlet } from "react-router-dom";
 import {
   StoreManagementSidebar,
   type StoreManagementNavItem,
-} from '@/src/components/store-management/layout/StoreManagementSidebar';
-import { StoreManagementTopBar } from '@/src/components/top-bar/StoreManagementTopBar';
-import { useCatalog } from '@/src/context/CatalogContext';
-import { useSettings } from '@/src/context/SettingsContext';
-import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import { canAccessSettings } from '@/src/domain/rbac';
-import type { UserAccount } from '@/src/types/auth';
+} from "@/src/components/store-management/layout/StoreManagementSidebar";
+import { StoreManagementTopBar } from "@/src/components/top-bar/StoreManagementTopBar";
+import { useCatalog } from "@/src/context/CatalogContext";
+import { useSettings } from "@/src/context/SettingsContext";
+import { useUiFeedback } from "@/src/context/UiFeedbackContext";
+import { canAccessSettings } from "@/src/domain/rbac";
+import type { UserAccount } from "@/src/types/auth";
 import {
   getUniqueVariantNames,
   getVariantStockAtBranch,
-} from '@/src/utils/posHelpers';
+} from "@/src/utils/posHelpers";
 
 interface StoreManagementPageProps {
   user: UserAccount;
@@ -51,11 +52,11 @@ export function StoreManagementPage({
 
   const handleLogoutClick = () => {
     openConfirmDialog({
-      title: 'Konfirmasi Keluar Akun',
+      title: "Konfirmasi Keluar Akun",
       message: `Anda akan keluar dari akun ${user.fullName} dan kembali ke layar Login.`,
-      confirmLabel: 'Ya, Keluar',
-      cancelLabel: 'Batal',
-      tone: 'danger',
+      confirmLabel: "Ya, Keluar",
+      cancelLabel: "Batal",
+      tone: "danger",
       onConfirm: onLogout,
     });
   };
@@ -67,7 +68,9 @@ export function StoreManagementPage({
       if (variantNames.length > 0) {
         for (const vName of variantNames) {
           for (const b of activeBranches) {
-            if (getVariantStockAtBranch(prod, vName, b.id) <= prod.minStockBase) {
+            if (
+              getVariantStockAtBranch(prod, vName, b.id) <= prod.minStockBase
+            ) {
               count += 1;
             }
           }
@@ -83,82 +86,89 @@ export function StoreManagementPage({
     return count;
   }, [products, activeBranches]);
 
-  const showSettings = canAccessSettings(user.role);
+  const showOwnerSettings = canAccessSettings(user.role);
+  const settingsChildren = [
+    ...(showOwnerSettings
+      ? [
+          {
+            id: "settings-store",
+            to: "/admin/settings/store",
+            label: "Toko & Pemilik",
+            icon: Store,
+          },
+          {
+            id: "settings-users",
+            to: "/admin/settings/users",
+            label: "Pengguna & Akun",
+            icon: UserCog,
+          },
+          {
+            id: "settings-cashier",
+            to: "/admin/settings/cashier",
+            label: "Pengaturan Kasir",
+            icon: SlidersHorizontal,
+          },
+          {
+            id: "settings-devices",
+            to: "/admin/settings/devices",
+            label: "Manajemen Perangkat",
+            icon: MonitorSmartphone,
+          },
+        ]
+      : []),
+  ];
 
   const navItems: StoreManagementNavItem[] = [
     {
-      id: 'dashboard',
-      to: '/admin/dashboard',
-      label: 'Dashboard Analitik',
+      id: "dashboard",
+      to: "/admin/dashboard",
+      label: "Dashboard Penjualan",
       icon: BarChart3,
     },
     {
-      id: 'transactions',
-      to: '/admin/transactions',
-      label: 'Riwayat Transaksi',
+      id: "transactions",
+      to: "/admin/transactions",
+      label: "Riwayat Transaksi",
       icon: ClipboardList,
     },
     {
-      id: 'products',
-      to: '/admin/products',
-      label: 'Manajemen Barang & Harga',
+      id: "products",
+      to: "/admin/products",
+      label: "Manajemen Barang & Harga",
       icon: Package,
     },
     {
-      id: 'stock',
-      to: '/admin/stock',
-      label: 'Stok & Penerimaan',
+      id: "stock",
+      to: "/admin/stock",
+      label: "Stok & Penerimaan",
       icon: Boxes,
       badge: lowStockCount > 0 ? lowStockCount : undefined,
     },
     {
-      id: 'transfers',
-      to: '/admin/transfers',
-      label: 'Transfer Antar-Cabang',
+      id: "transfers",
+      to: "/admin/transfers",
+      label: "Transfer Antar-Cabang",
       icon: ArrowLeftRight,
     },
     {
-      id: 'suppliers',
-      to: '/admin/suppliers',
-      label: 'Supplier & Tim Sales',
+      id: "suppliers",
+      to: "/admin/suppliers",
+      label: "Supplier & Tim Sales",
       icon: Building2,
     },
     {
-      id: 'customers',
-      to: '/admin/customers',
-      label: 'Pelanggan & Top Spender',
+      id: "customers",
+      to: "/admin/customers",
+      label: "Pelanggan & Top Spender",
       icon: Users,
     },
-    ...(showSettings
-      ? [
-          {
-            id: 'settings' as const,
-            to: '/admin/settings',
-            label: 'Pengaturan',
-            icon: Settings,
-            children: [
-              {
-                id: 'settings-store',
-                to: '/admin/settings/store',
-                label: 'Toko & Pemilik',
-                icon: Store,
-              },
-              {
-                id: 'settings-users',
-                to: '/admin/settings/users',
-                label: 'Pengguna & Akun',
-                icon: UserCog,
-              },
-              {
-                id: 'settings-devices',
-                to: '/admin/settings/devices',
-                label: 'Manajemen Perangkat',
-                icon: MonitorSmartphone,
-              },
-            ],
-          },
-        ]
-      : []),
+    {
+      id: "settings",
+      to: "/admin/settings",
+      label: "Pengaturan",
+      icon: Settings,
+      children: settingsChildren,
+    },
   ];
 
   return (

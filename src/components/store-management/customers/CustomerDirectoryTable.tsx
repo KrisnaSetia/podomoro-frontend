@@ -1,4 +1,5 @@
 import { memo, useMemo } from 'react';
+import { useSettings } from '@/src/context/SettingsContext';
 import {
   DataTable,
   type DataTableColumn,
@@ -20,6 +21,7 @@ export const CustomerDirectoryTable = memo(function CustomerDirectoryTable({
   customers,
   onToggleCustomer,
 }: CustomerDirectoryTableProps) {
+  const { getBranchInfo } = useSettings();
   const columns = useMemo<DataTableColumn<EnrichedCustomer>[]>(
     () => [
       {
@@ -28,7 +30,7 @@ export const CustomerDirectoryTable = memo(function CustomerDirectoryTable({
         cellClassName: 'whitespace-nowrap',
         renderCell: (cust) => (
           <span className="px-2.5 py-1 rounded-lg bg-[#1C342C] text-[#FCFBF8] text-xs font-extrabold">
-            {cust.originBranchId}
+            {getBranchInfo(cust.originBranchId).shortCode || '—'}
           </span>
         ),
       },
@@ -103,7 +105,7 @@ export const CustomerDirectoryTable = memo(function CustomerDirectoryTable({
         },
       },
     ],
-    [onToggleCustomer]
+    [onToggleCustomer, getBranchInfo]
   );
 
   return (

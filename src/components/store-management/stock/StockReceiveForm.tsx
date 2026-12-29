@@ -67,7 +67,6 @@ export function StockReceiveForm({
   rcvSelectionKey,
   rcvUnitId,
   rcvProduct,
-  rcvVariantName,
   rcvUnit,
   rcvQty,
   rcvPrice,

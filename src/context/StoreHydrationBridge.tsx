@@ -1,0 +1,311 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useSession } from '@/src/context/SessionContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
+import { ApiClientError } from '@/src/services/apiClient';
+import {
+  listUsersApi,
+  mapApiStoreToStoreProfile,
+  getDeviceAccountsApi,
+} from '@/src/services/authService';
+import {
+  listCustomersApi,
+  listSupplierCompaniesApi,
+  listSuppliersApi,
+} from '@/src/services/partnerService';
+import {
+  listCategoriesApi,
+  listProductsApi,
+  normalizeApiProduct,
+} from '@/src/services/catalogService';
+import {
+  listStocksApi,
+  listStockMovementsApi,
+  listStockTransfersApi,
+} from '@/src/services/inventoryService';
+import { listTransactionsApi, normalizeTransaction } from '@/src/services/posService';
+import {
+  fetchStoreApi,
+  listBranchesApi,
+  listDiscountPresetsApi,
+  listReviewFlagsApi,
+} from '@/src/services/settingsService';
+import { formatCurrentTimestamp } from '@/src/utils/posHelpers';
+import type { UserRole, BranchInfo } from '@/src/types/auth';
+import type { BranchSettings } from '@/src/types/pos';
+
+async function loadWorkspace(
+  role: UserRole,
+  cached?: {
+    storeProfile: ReturnType<typeof mapApiStoreToStoreProfile>;
+    maxCustomAmount: number;
+    branches: BranchInfo[];
+    users: Awaited<ReturnType<typeof listUsersApi>>;
+    discountPresets: Awaited<ReturnType<typeof listDiscountPresetsApi>>;
+    supplierCompanies: Awaited<ReturnType<typeof listSupplierCompaniesApi>>;
+    suppliers: Awaited<ReturnType<typeof listSuppliersApi>>;
+    customers: Awaited<ReturnType<typeof listCustomersApi>>;
+    categoryRows: Awaited<ReturnType<typeof listCategoriesApi>>;
+  }
+) {
+  const management = role !== 'kasir';
+  const [
+    profile,
+    branches,
+    users,
+    presets,
+    flags,
+    companies,
+    suppliers,
+    customers,
+    categories,
+    rows,
+    stocks,
+    movements,
+    transfers,
+    history,
+  ] = await Promise.all([
+    cached ? null : management ? fetchStoreApi() : getDeviceAccountsApi(),
+    cached?.branches ?? listBranchesApi(),
+    cached?.users ?? (role === 'owner' ? listUsersApi() : []),
+    cached?.discountPresets ?? listDiscountPresetsApi(),
+    management ? listReviewFlagsApi() : [],
+    cached?.supplierCompanies ?? (management ? listSupplierCompaniesApi() : []),
+    cached?.suppliers ?? (management ? listSuppliersApi() : []),
+    management ? listCustomersApi() : (cached?.customers ?? listCustomersApi()),
+    cached?.categoryRows ?? (management ? listCategoriesApi() : []),
+    listProductsApi(),
+    listStocksApi(),
+    management ? listStockMovementsApi() : [],
+    management ? listStockTransfersApi() : [],
+    listTransactionsApi(),
+  ]);
+  const products = rows.map((p) => normalizeApiProduct(p, stocks, categories));
+  const names = new Map(products.map((p) => [p.id, p.name]));
+  const branchNames = new Map(branches.map((b) => [b.id, b.name]));
+  const transactions = history.transactions.map((t) => ({
+    ...normalizeTransaction(t, customers),
+    branchName: branchNames.get(t.branchId),
+  }));
+  const stockMovements = movements.map((m) => ({
+    ...m,
+    createdAt: formatCurrentTimestamp(new Date(m.createdAt)),
+    deltaBase: Number(m.deltaBase),
+    balanceAfterBase: Number(m.balanceAfterBase),
+    productName: names.get(m.productId) ?? 'Barang',
+  }));
+  const stockTransfers = transfers.map((t) => ({
+    ...t,
+    createdAt: formatCurrentTimestamp(new Date(t.createdAt)),
+    qty: Number(t.qty),
+    totalBaseUnits: Number(t.totalBaseUnits),
+    unitConversion: Number(t.unitConversion),
+    productName: names.get(t.productId) ?? 'Barang',
+    fromBranchName: branchNames.get(t.fromBranchId),
+    toBranchName: branchNames.get(t.toBranchId),
+  }));
+  const branchSettings: Record<string, BranchSettings> = {};
+  for (const branch of branches as (BranchInfo & Partial<BranchSettings>)[]) {
+    branchSettings[branch.id] = {
+      receiptPaperSize: branch.receiptPaperSize ?? '58mm',
+      receiptHeaderNote: branch.receiptHeaderNote ?? '',
+      receiptFooterNote: branch.receiptFooterNote ?? '',
+      printerConnected: true,
+      scannerConnected: true,
+    };
+  }
+  return {
+    storeProfile: profile ? mapApiStoreToStoreProfile(profile.store) : cached!.storeProfile,
+    branches,
+    users,
+    discountPresets: presets,
+    activeBranches: branches.filter((b) => b.isActive),
+    maxCustomAmount: Number(profile?.store.maxCustomAmount ?? cached?.maxCustomAmount ?? 50000),
+    reviewFlags: flags,
+    branchSettings,
+    supplierCompanies: companies,
+    suppliers,
+    customers,
+    categoryRows: categories,
+    categories: management
+      ? categories.map((c) => c.name)
+      : Array.from(new Set(products.map((p) => p.category))),
+    products,
+    stockMovements,
+    stockTransfers,
+    transactions,
+    historyCursor: history.nextCursor,
+  };
+}
+
+type Workspace = Awaited<ReturnType<typeof loadWorkspace>>;
+const empty: Workspace = {
+  storeProfile: { storeName: 'PurnaKas', storeId: '', ownerName: '', ownerEmail: '' },
+  branches: [],
+  activeBranches: [],
+  users: [],
+  discountPresets: [],
+  maxCustomAmount: 50000,
+  reviewFlags: [],
+  branchSettings: {},
+  supplierCompanies: [],
+  suppliers: [],
+  customers: [],
+  categoryRows: [],
+  categories: [],
+  products: [],
+  stockMovements: [],
+  stockTransfers: [],
+  transactions: [],
+  historyCursor: null,
+};
+
+function readSnapshot(key: string): Workspace | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
+export function errorMessage(e: unknown) {
+  return e instanceof Error ? e.message : 'Permintaan gagal. Coba lagi.';
+}
+
+function useWorkspaceState(scope: string) {
+  const { currentUser, isOnline } = useSession();
+  const { showToast } = useUiFeedback();
+  const [local, setLocal] = useState<Record<string, Partial<BranchSettings>>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('devices:' + scope) ?? '{}');
+    } catch {
+      return {};
+    }
+  });
+  const key = 'purnakas_snapshot_v1:' + scope;
+  const [data, setData] = useState<Workspace | null>(() => (scope ? readSnapshot(key) : empty));
+  const [error, setError] = useState('');
+  const generation = useRef(0);
+  const refresh = useCallback(
+    async (cached?: Workspace) => {
+      if (!scope || !currentUser || !isOnline) return;
+      const run = ++generation.current;
+      try {
+        const next = await loadWorkspace(currentUser.role, cached);
+        if (generation.current !== run) return;
+        if (next.storeProfile.storeId !== currentUser.storeId)
+          throw new Error('Toko aktif berubah. Silakan masuk kembali.');
+        setData(next);
+        setError('');
+        document.title = next.storeProfile.storeName + ' · PurnaKas';
+        try {
+          sessionStorage.setItem(key, JSON.stringify(next));
+        } catch {
+          sessionStorage.removeItem(key);
+        }
+      } catch (e) {
+        if (generation.current !== run) return;
+        setError(errorMessage(e));
+        showToast('error', errorMessage(e), 'Data toko belum diperbarui');
+      }
+    },
+    [scope, currentUser, isOnline, key, showToast]
+  );
+
+  useEffect(() => {
+    const initial = window.setTimeout(() => void refresh(), 0);
+    return () => {
+      window.clearTimeout(initial);
+      generation.current++;
+    };
+  }, [refresh]);
+
+  const busy = useRef(false);
+  async function mutate<T>(operation: () => Promise<T>, salesOnly = false) {
+    if (busy.current) throw new Error('Masih menyimpan perubahan. Tunggu sebentar.');
+    if (!isOnline) throw new Error('Aksi ini memerlukan koneksi online.');
+    busy.current = true;
+    try {
+      const result = await operation();
+      await refresh(salesOnly ? (data ?? undefined) : undefined);
+      return result;
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  async function save<T extends object>(
+    operation: () => Promise<T>
+  ): Promise<Partial<T> & { ok: boolean; error?: string; status?: number }> {
+    try {
+      return { ...(await mutate(operation)), ok: true };
+    } catch (e) {
+      return {
+        ok: false,
+        error: errorMessage(e),
+        status: e instanceof ApiClientError ? e.status : undefined,
+      } as Partial<T> & { ok: boolean; error?: string; status?: number };
+    }
+  }
+
+  async function run<T>(operation: () => Promise<T>) {
+    try {
+      return (await mutate(operation)) ?? true;
+    } catch (e) {
+      showToast('error', errorMessage(e));
+      return false as const;
+    }
+  }
+  return {
+    scope,
+    local,
+    setLocal,
+    data: data ?? empty,
+    ready: Boolean(data),
+    error,
+    refresh,
+    mutate,
+    save,
+    run,
+  };
+}
+
+const WorkspaceContext = createContext<ReturnType<typeof useWorkspaceState> | null>(null);
+export function useWorkspace() {
+  const state = useContext(WorkspaceContext);
+  if (!state) throw new Error('StoreProvider tidak ditemukan.');
+  return state;
+}
+
+export function StoreHydrationBridge({ children, scope }: { children: ReactNode; scope: string }) {
+  const state = useWorkspaceState(scope);
+  const { isOnline, logoutAccount } = useSession();
+  if (!state.ready)
+    return (
+      <main className="min-h-dvh grid place-content-center gap-4 p-5 text-center text-[#1C342C]">
+        <p>
+          {state.error ||
+            (isOnline ? 'Memuat data toko…' : 'Data toko belum tersedia di perangkat ini.')}
+        </p>
+        {(state.error || !isOnline) && (
+          <div className="flex gap-4 justify-center">
+            <button
+              className="rounded-full bg-[#1C342C] px-4 py-2 text-[#FCFBF8]"
+              onClick={() => void state.refresh()}
+            >
+              Coba lagi
+            </button>
+            <button onClick={logoutAccount}>Keluar</button>
+          </div>
+        )}
+      </main>
+    );
+  return <WorkspaceContext.Provider value={state}>{children}</WorkspaceContext.Provider>;
+}

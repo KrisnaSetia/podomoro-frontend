@@ -1,12 +1,12 @@
-import { Search, X } from 'lucide-react';
+import { Search, X } from "lucide-react";
 import {
   DateRangeFilterBar,
   type DatePresetId,
-} from '@/src/components/DateRangeFilterBar';
-import { useSettings } from '@/src/context/SettingsContext';
-import type { BranchId } from '@/src/types/auth';
+} from "@/src/components/DateRangeFilterBar";
+import { useSettings } from "@/src/context/SettingsContext";
+import type { BranchId } from "@/src/types/auth";
 
-export type TransactionsBranchFilter = 'ALL' | BranchId;
+export type TransactionsBranchFilter = "ALL" | BranchId;
 
 interface StoreTransactionFilterBarProps {
   branchFilter: TransactionsBranchFilter;
@@ -33,11 +33,11 @@ export function StoreTransactionFilterBar({
   onSearchQueryChange,
   onDateRangeChange,
 }: StoreTransactionFilterBarProps) {
-  const { activeBranches } = useSettings();
+  const { activeBranches, storeProfile } = useSettings();
   const isSingleBranch = activeBranches.length <= 1;
 
   const filterOptions: { id: TransactionsBranchFilter; label: string }[] = [
-    { id: 'ALL', label: 'Semua' },
+    { id: "ALL", label: "Semua" },
     ...activeBranches.map((b) => ({
       id: b.id,
       label: b.name,
@@ -49,9 +49,9 @@ export function StoreTransactionFilterBar({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#1C342C]">
-            {isSingleBranch
-              ? 'Riwayat Transaksi'
-              : `Riwayat Transaksi ${activeBranches.length} Cabang`}
+            {storeProfile.storeName
+              ? `Riwayat Transaksi ${storeProfile.storeName}`
+              : "Riwayat Transaksi"}
           </h1>
           <p className="text-sm text-[#526B65] mt-0.5">
             Pantau seluruh nota penjualan dan pengawasan harga
@@ -67,8 +67,8 @@ export function StoreTransactionFilterBar({
                 onClick={() => onBranchFilterChange(opt.id)}
                 className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                   branchFilter === opt.id
-                    ? 'bg-[#1C342C] text-[#FCFBF8]'
-                    : 'text-[#435B4D] hover:text-[#1C342C]'
+                    ? "bg-[#1C342C] text-[#FCFBF8]"
+                    : "text-[#435B4D] hover:text-[#1C342C]"
                 }`}
               >
                 {opt.label}
@@ -99,7 +99,7 @@ export function StoreTransactionFilterBar({
           {searchQuery && (
             <button
               type="button"
-              onClick={() => onSearchQueryChange('')}
+              onClick={() => onSearchQueryChange("")}
               aria-label="Hapus pencarian transaksi"
               className="w-8 h-8 rounded-lg text-[#526B65] hover:bg-[#EFEFE8] flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
             >

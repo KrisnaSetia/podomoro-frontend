@@ -1,11 +1,11 @@
 import {
   DateRangeFilterBar,
   type DatePresetId,
-} from '@/src/components/DateRangeFilterBar';
-import { useSettings } from '@/src/context/SettingsContext';
-import type { BranchId } from '@/src/types/auth';
+} from "@/src/components/DateRangeFilterBar";
+import { useSettings } from "@/src/context/SettingsContext";
+import type { BranchId } from "@/src/types/auth";
 
-export type DashboardBranchFilter = 'ALL' | BranchId;
+export type DashboardBranchFilter = "ALL" | BranchId;
 
 interface DashboardFilterBarProps {
   branchFilter: DashboardBranchFilter;
@@ -28,14 +28,14 @@ export function DashboardFilterBar({
   onBranchFilterChange,
   onDateRangeChange,
 }: DashboardFilterBarProps) {
-  const { activeBranches } = useSettings();
+  const { activeBranches, storeProfile } = useSettings();
   const isSingleBranch = activeBranches.length <= 1;
 
   const filterOptions: { id: DashboardBranchFilter; label: string }[] =
     isSingleBranch
       ? activeBranches.map((b) => ({ id: b.id, label: b.name }))
       : [
-          { id: 'ALL', label: 'Semua Cabang' },
+          { id: "ALL", label: "Semua Cabang" },
           ...activeBranches.map((b) => ({
             id: b.id,
             label: b.name,
@@ -47,14 +47,14 @@ export function DashboardFilterBar({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#1C342C]">
-            {isSingleBranch
-              ? 'Dashboard Analitik'
-              : `Dashboard Analitik ${activeBranches.length} Cabang`}
+            {storeProfile.storeName
+              ? `Dashboard Penjualan ${storeProfile.storeName}`
+              : "Dashboard Penjualan"}
           </h1>
           <p className="text-sm text-[#526B65] mt-0.5">
             {isSingleBranch
-              ? `Ringkasan omzet, laba bersih, dan tren performa ${activeBranches[0]?.name ?? 'toko'}`
-              : 'Ringkasan omzet, laba bersih, dan perbandingan performa cabang secara langsung'}
+              ? `Ringkasan omzet, laba bersih, dan tren performa ${activeBranches[0]?.name ?? "toko"}`
+              : "Ringkasan omzet, laba bersih, dan perbandingan performa cabang secara langsung"}
           </p>
         </div>
 
@@ -75,8 +75,8 @@ export function DashboardFilterBar({
                 onClick={() => onBranchFilterChange(opt.id)}
                 className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                   branchFilter === opt.id
-                    ? 'bg-[#1C342C] text-[#FCFBF8]'
-                    : 'text-[#435B4D] hover:text-[#1C342C]'
+                    ? "bg-[#1C342C] text-[#FCFBF8]"
+                    : "text-[#435B4D] hover:text-[#1C342C]"
                 }`}
               >
                 {opt.label}

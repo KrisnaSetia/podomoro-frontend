@@ -236,8 +236,7 @@ export function generateUuidV4(): string {
   });
 }
 
-export function formatCurrentTimestamp(): string {
-  const now = new Date();
+export function formatCurrentTimestamp(now = new Date()): string {
   const months = [
     'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
     'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
@@ -259,8 +258,32 @@ export function generateReceiptNumber(sequence: number): string {
   return `TRX-${yyyy}${mm}${dd}-${seq}`;
 }
 
-export function getTodayIsoDate(): string {
-  const now = new Date();
+const OFFLINE_RECEIPT_FIRST_CHARS = '23456789';
+const RECEIPT_RANDOM_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+export function generateOfflineReceiptNumber(branchShortCode: string, when = new Date()): string {
+  const code = branchShortCode.trim().toUpperCase() || 'CB';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(when);
+  const yyyy = parts.find((p) => p.type === 'year')?.value ?? '';
+  const mm = parts.find((p) => p.type === 'month')?.value ?? '';
+  const dd = parts.find((p) => p.type === 'day')?.value ?? '';
+
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  let suffix = OFFLINE_RECEIPT_FIRST_CHARS[bytes[0] % OFFLINE_RECEIPT_FIRST_CHARS.length];
+  for (let i = 1; i < 6; i++) {
+    suffix += RECEIPT_RANDOM_CHARS[bytes[i] % RECEIPT_RANDOM_CHARS.length];
+  }
+
+  return `INV-${code}-${yyyy}${mm}${dd}-${suffix}`;
+}
+
+export function getTodayIsoDate(now = new Date()): string {
   const yyyy = now.getFullYear();
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   const dd = String(now.getDate()).padStart(2, '0');

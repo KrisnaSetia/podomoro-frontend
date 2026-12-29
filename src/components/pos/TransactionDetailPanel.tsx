@@ -117,7 +117,7 @@ export function TransactionDetailPanel({
                 }`}
               >
                 <RotateCcw className="w-4 h-4 shrink-0" />
-                <span>Retur / Void</span>
+                <span>Retur</span>
               </button>
             </div>
 
@@ -235,7 +235,7 @@ export function TransactionDetailPanel({
             {transaction.returns && transaction.returns.length > 0 && (
               <div className="mt-5 pt-4 border-t border-[#E8ECE5] space-y-2">
                 <p className="text-xs font-bold text-red-700">
-                  Catatan Retur / Void
+                  Catatan Retur
                 </p>
                 {transaction.returns.map((ret) => (
                   <div

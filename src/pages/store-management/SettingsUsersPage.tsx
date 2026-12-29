@@ -12,9 +12,6 @@ export function SettingsUsersPage() {
   const { users, toggleUserActive, deleteUser } = useSettings();
   const { openConfirmDialog, showToast } = useUiFeedback();
 
-  const [revealedPinIds, setRevealedPinIds] = useState<Record<string, boolean>>(
-    {}
-  );
   const [showUserModal, setShowUserModal] = useState(false);
   const [editingUser, setEditingUser] = useState<UserAccount | null>(null);
 
@@ -33,8 +30,8 @@ export function SettingsUsersPage() {
       confirmLabel: currentlyActive ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan',
       cancelLabel: 'Batal',
       tone: currentlyActive ? 'danger' : 'primary',
-      onConfirm: () => {
-        const res = toggleUserActive(userId);
+      onConfirm: async () => {
+        const res = await toggleUserActive(userId);
         if (!res.ok && res.error) {
           showToast('error', res.error, 'Aksi Ditolak');
           return;
@@ -57,8 +54,8 @@ export function SettingsUsersPage() {
       confirmLabel: 'Ya, Hapus Akun',
       cancelLabel: 'Batal',
       tone: 'danger',
-      onConfirm: () => {
-        const res = deleteUser(target.id, currentUser?.id);
+      onConfirm: async () => {
+        const res = await deleteUser(target.id);
         if (!res.ok) {
           showToast('error', res.error ?? 'Gagal menghapus pengguna.');
           return;
@@ -100,14 +97,7 @@ export function SettingsUsersPage() {
       <UsersTable
         users={users}
         currentUserId={currentUser?.id}
-        revealedPinIds={revealedPinIds}
         selectedUserId={editingUser?.id ?? null}
-        onToggleRevealPin={(userId) =>
-          setRevealedPinIds((prev) => ({
-            ...prev,
-            [userId]: !prev[userId],
-          }))
-        }
         onToggleUser={handleToggleUser}
         onEditUser={(user) => {
           setEditingUser(user);

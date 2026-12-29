@@ -10,7 +10,6 @@ import type {
 import {
   decomposeStockToUnits,
   detectUnitFamily,
-  generateEan13Barcode,
   generateSection3Units,
   getStandardBaseUnitLabel,
   getUniqueVariantNames,
@@ -218,7 +217,8 @@ export function recalculateChildUnitRows(
 }
 
 export function createZeroBranchStock(
-  rows: ChildUnitRowDraft[]
+  rows: ChildUnitRowDraft[],
+  branches: BranchInfo[]
 ): BranchMultiUnitStock {
   const makeEntry = () => {
     const entry: Record<string, string> = {};
@@ -229,11 +229,11 @@ export function createZeroBranchStock(
       });
     return entry;
   };
-  return {
-    C1: makeEntry(),
-    C2: makeEntry(),
-    C3: makeEntry(),
-  };
+  const stocks: BranchMultiUnitStock = {};
+  for (const branch of branches) {
+    stocks[branch.id] = makeEntry();
+  }
+  return stocks;
 }
 
 export function computeBranchInitialStockBase(
@@ -458,7 +458,7 @@ export function buildVariantsFromDraft(
         variantName: v.variantName.trim(),
         unitId: unit.id,
         unitLabel: unit.label,
-        barcode: v.barcode.trim() || generateEan13Barcode(),
+        barcode: v.barcode.trim(),
         price: useOverride ? overrideNum : unit.price,
         isPriceOverridden: useOverride,
       };

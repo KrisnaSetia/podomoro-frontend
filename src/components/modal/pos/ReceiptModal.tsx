@@ -2,6 +2,10 @@ import { useState } from 'react';
 import { Check, Printer, X } from 'lucide-react';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
+import {
+  printTransactionReceipt,
+  usePosHardware,
+} from '@/src/services/posHardwareService';
 import type { CartItem, Transaction } from '@/src/types/pos';
 import {
   formatCartItemRateLabel,
@@ -74,12 +78,12 @@ export function ReceiptModal({
 }: ReceiptModalProps) {
   const { branchSettings, storeProfile, getBranchInfo } = useSettings();
   const { showToast } = useUiFeedback();
+  const { printerConnected, printerBusy } = usePosHardware();
   const [printedNotice, setPrintedNotice] = useState(false);
 
   const branchInfo = getBranchInfo(transaction.branchId);
   const currentBranchSettings = branchSettings[transaction.branchId];
   const paperSize = currentBranchSettings?.receiptPaperSize ?? '58mm';
-  const printerConnected = currentBranchSettings?.printerConnected ?? true;
   const is80mm = paperSize === '80mm';
 
   const methodLabel =
@@ -91,21 +95,39 @@ export function ReceiptModal({
       ? `REVISI KE-${transaction.revisionCount}`
       : undefined);
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
+    if (printerBusy) return;
     if (!printerConnected) {
       showToast(
         'error',
-        `Printer thermal ${branchInfo.name} sedang terputus. Periksa Pengaturan Perangkat di bar atas POS.`
+        `Printer thermal ${branchInfo.name} belum terhubung. Hubungkan printer USB / Serial melalui Pengaturan Perangkat di bar atas POS.`
       );
       return;
     }
-    window.print();
-    setPrintedNotice(true);
-    showToast(
-      'success',
-      `Struk ${transaction.receiptNumber} (${paperSize}) dikirim ke printer thermal ${branchInfo.name}.`
-    );
-    setTimeout(() => setPrintedNotice(false), 2500);
+    try {
+      await printTransactionReceipt({
+        transaction,
+        storeName: storeProfile.storeName,
+        branchInfo,
+        paperSize,
+        headerNote: currentBranchSettings?.receiptHeaderNote,
+        footerNote: currentBranchSettings?.receiptFooterNote,
+        bannerLabel: effectiveBanner,
+      });
+      setPrintedNotice(true);
+      showToast(
+        'success',
+        `Struk ${transaction.receiptNumber} (${paperSize}) dikirim ke printer thermal ${branchInfo.name}.`
+      );
+      setTimeout(() => setPrintedNotice(false), 2500);
+    } catch (e) {
+      showToast(
+        'error',
+        e instanceof Error
+          ? e.message
+          : `Gagal mencetak struk ke printer ${branchInfo.name}.`
+      );
+    }
   };
 
   return (
@@ -409,11 +431,12 @@ export function ReceiptModal({
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              onClick={handlePrint}
-              className="min-h-[46px] px-4 rounded-xl border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C] font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+              disabled={printerBusy}
+              onClick={() => void handlePrint()}
+              className="min-h-[46px] px-4 rounded-xl border border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] disabled:opacity-60 disabled:cursor-not-allowed text-[#1C342C] font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>Cetak Struk</span>
+              <span>{printerBusy ? 'Mencetak…' : 'Cetak Struk'}</span>
             </button>
             <button
               type="button"

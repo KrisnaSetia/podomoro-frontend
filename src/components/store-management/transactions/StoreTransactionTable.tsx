@@ -36,7 +36,7 @@ export const StoreTransactionTable = memo(function StoreTransactionTable({
         cellClassName: 'whitespace-nowrap',
         renderCell: (trx) => (
           <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#1C342C] text-[#FCFBF8] text-xs font-extrabold">
-            {trx.branchId}
+            {getBranchInfo(trx.branchId).shortCode || '—'}
           </span>
         ),
       },
@@ -90,7 +90,7 @@ export const StoreTransactionTable = memo(function StoreTransactionTable({
         },
       },
     ],
-    [getStatusBadge]
+    [getStatusBadge, getBranchInfo]
   );
 
   return (

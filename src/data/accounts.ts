@@ -3,11 +3,6 @@ import type { StoreProfile } from '@/src/types/pos';
 
 export const DEMO_STORE_ID = 'demo-podomoro';
 
-export const PLATFORM_INFO = {
-  name: 'PurnaKas',
-  tagline: 'Sistem Kasir & Manajemen Toko Multi-Cabang',
-} as const;
-
 export const INITIAL_STORE_PROFILE: StoreProfile = {
   storeId: DEMO_STORE_ID,
   storeName: 'PODOMORO TK',

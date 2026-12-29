@@ -1,3 +1,4 @@
+import {useSales} from '@/src/context/SalesContext';
 import {
   ArrowLeft,
   Building2,
@@ -11,6 +12,7 @@ import {
 import { SelectDropdown } from '@/src/components/SelectDropdown';
 import { useSettings } from '@/src/context/SettingsContext';
 import { canSwitchPosBranch } from '@/src/domain/rbac';
+import { usePosHardware } from '@/src/services/posHardwareService';
 import type { BranchId, UserAccount } from '@/src/types/auth';
 
 interface PosTopBarProps {
@@ -21,7 +23,7 @@ interface PosTopBarProps {
   onChangeBranch: (branchId: BranchId) => void;
   onBackToMenu: () => void;
   onBackToCashier: () => void;
-  onToggleOnline: () => void;
+  onToggleOnline?: () => void;
   onToggleHistory: () => void;
   onOpenDeviceSettings: () => void;
   onLogout: () => void;
@@ -35,15 +37,15 @@ export function PosTopBar({
   onChangeBranch,
   onBackToMenu,
   onBackToCashier,
-  onToggleOnline,
   onToggleHistory,
   onOpenDeviceSettings,
   onLogout,
 }: PosTopBarProps) {
-  const { branchSettings, storeProfile, activeBranches, getBranchInfo } =
+  const { storeProfile, activeBranches, getBranchInfo } =
     useSettings();
-  const deviceCfg = branchSettings[activeBranchId];
-  const printerOk = deviceCfg?.printerConnected ?? true;
+  const { pendingOfflineCount, sync, syncError, syncing } = useSales();
+  const { printerConnected } = usePosHardware();
+  const printerOk = printerConnected;
   const canSwitchBranch = canSwitchPosBranch(user.role);
   const activeBranchInfo = getBranchInfo(activeBranchId);
 
@@ -138,15 +140,21 @@ export function PosTopBar({
         )}
 
         <div className="flex items-center gap-1.5 sm:gap-2 ml-auto sm:ml-0">
+          {pendingOfflineCount>0 && <button type="button" onClick={()=>void sync()} disabled={!isOnline||syncing}
+            title={syncError || "Sinkronkan transaksi tertunda"}
+            className="rounded-full bg-amber-100 text-amber-900 px-2 py-1 text-xs font-bold disabled:cursor-not-allowed">
+            {syncing?'Sinkron…':syncError?'Ulangi':'Tertunda'} {pendingOfflineCount}
+          </button>}
           {/* Online / Offline Status Pill */}
-          <button
-            type="button"
-            onClick={onToggleOnline}
-            title="Klik untuk simulasi status koneksi Online / Offline"
-            className={`h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-[0_2px_8px_-4px_rgba(28,52,44,0.06)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#506F57] ${
+          <div
+            role="status"
+            aria-live="polite"
+            aria-label={isOnline ? 'Status koneksi: Online' : 'Status koneksi: Offline'}
+            title={isOnline ? 'Status koneksi: Online' : 'Status koneksi: Offline'}
+            className={`h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 select-none shadow-[0_2px_8px_-4px_rgba(28,52,44,0.06)] ${
               isOnline
-                ? 'bg-[#FCFBF8] text-[#1C342C] border border-[#A9CD9E] hover:bg-[#EAF3E7]'
-                : 'bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100'
+                ? 'bg-[#FCFBF8] text-[#1C342C] border border-[#A9CD9E]'
+                : 'bg-amber-50 text-amber-900 border border-amber-300'
             }`}
           >
             <span
@@ -155,7 +163,7 @@ export function PosTopBar({
               }`}
             />
             <span>{isOnline ? 'Online' : 'Offline'}</span>
-          </button>
+          </div>
 
           {/* Device Settings */}
           <button

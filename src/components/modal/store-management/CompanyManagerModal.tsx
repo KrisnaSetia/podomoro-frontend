@@ -45,8 +45,8 @@ export function CompanyManagerModal({ onClose }: CompanyManagerModalProps) {
       (c) => c.name.toLowerCase() === trimmedNew.toLowerCase()
     );
 
-  const handleAddCompany = () => {
-    const res = addSupplierCompany(newCompanyName);
+  const handleAddCompany = async () => {
+    const res = await addSupplierCompany(newCompanyName);
     if (!res.ok || !res.company) {
       const msg = res.error ?? 'Gagal menambahkan perusahaan.';
       setAddError(msg);
@@ -68,8 +68,8 @@ export function CompanyManagerModal({ onClose }: CompanyManagerModalProps) {
     setRenameError('');
   };
 
-  const handleSaveRename = (company: SupplierCompany) => {
-    const res = renameSupplierCompany(company.id, renameDraft);
+  const handleSaveRename = async (company: SupplierCompany) => {
+    const res = await renameSupplierCompany(company.id, renameDraft);
     if (!res.ok || !res.company) {
       const msg = res.error ?? 'Gagal mengubah nama perusahaan.';
       setRenameError(msg);
@@ -104,8 +104,8 @@ export function CompanyManagerModal({ onClose }: CompanyManagerModalProps) {
       confirmLabel: 'Ya, Hapus',
       cancelLabel: 'Batal',
       tone: 'danger',
-      onConfirm: () => {
-        const res = deleteSupplierCompany(company.id);
+      onConfirm: async () => {
+        const res = await deleteSupplierCompany(company.id);
         if (!res.ok) {
           showToast('error', res.error ?? 'Gagal menghapus perusahaan.');
           return;

@@ -6,7 +6,7 @@ import {
   type TransactionsBranchFilter,
 } from '@/src/components/store-management/transactions/StoreTransactionFilterBar';
 import { StoreTransactionTable } from '@/src/components/store-management/transactions/StoreTransactionTable';
-import { useSales } from '@/src/context/SalesContext';
+import { useTransactionHistory } from '@/src/context/SalesContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import type { Transaction } from '@/src/types/pos';
 import {
@@ -16,7 +16,6 @@ import {
 } from '@/src/utils/posHelpers';
 
 export function StoreTransactionsPage() {
-  const { transactions } = useSales();
   const { getBranchInfo, activeBranches } = useSettings();
   const [branchFilter, setBranchFilter] =
     useState<TransactionsBranchFilter>('ALL');
@@ -39,6 +38,11 @@ export function StoreTransactionsPage() {
       ? 'ALL'
       : branchFilter;
 
+  const transactions = useTransactionHistory(
+    dateRange.startDate,
+    dateRange.endDate,
+    effectiveBranchFilter === 'ALL' ? undefined : effectiveBranchFilter
+  );
   const filtered = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
     return transactions.filter((trx) => {

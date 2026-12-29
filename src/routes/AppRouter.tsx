@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -6,40 +6,41 @@ import {
   Routes,
   useLocation,
   useNavigate,
-} from 'react-router-dom';
-import { BranchSelectorModal } from '@/src/components/modal/home/BranchSelectorModal';
-import { TopBar } from '@/src/components/top-bar/TopBar';
-import { useSession } from '@/src/context/SessionContext';
-import { useSettings } from '@/src/context/SettingsContext';
-import { useUiFeedback } from '@/src/context/UiFeedbackContext';
-import { canAccessManagement, canSwitchPosBranch } from '@/src/domain/rbac';
-import { AccountLoginPage } from '@/src/pages/auth/AccountLoginPage';
-import { ForgotPasswordPage } from '@/src/pages/auth/ForgotPasswordPage';
-import { LoginPage } from '@/src/pages/auth/LoginPage';
-import { RegisterStorePage } from '@/src/pages/auth/RegisterStorePage';
-import { SsoCallbackPage } from '@/src/pages/auth/SsoCallbackPage';
-import { WelcomePage } from '@/src/pages/auth/WelcomePage';
-import { ModuleSelectPage } from '@/src/pages/home/ModuleSelectPage';
-import { PosPage } from '@/src/pages/pos/PosPage';
-import { CustomersPage } from '@/src/pages/store-management/CustomersPage';
-import { DashboardPage } from '@/src/pages/store-management/DashboardPage';
-import { MasterProductsPage } from '@/src/pages/store-management/MasterProductsPage';
-import { SettingsDevicesPage } from '@/src/pages/store-management/SettingsDevicesPage';
-import { SettingsUsersPage } from '@/src/pages/store-management/SettingsUsersPage';
-import { StockManagementPage } from '@/src/pages/store-management/StockManagementPage';
-import { StoreInfoPage } from '@/src/pages/store-management/StoreInfoPage';
-import { StoreManagementPage } from '@/src/pages/store-management/StoreManagementPage';
-import { StoreTransactionsPage } from '@/src/pages/store-management/StoreTransactionsPage';
-import { SuppliersPage } from '@/src/pages/store-management/SuppliersPage';
-import { TransferStockPage } from '@/src/pages/store-management/TransferStockPage';
+} from "react-router-dom";
+import { BranchSelectorModal } from "@/src/components/modal/home/BranchSelectorModal";
+import { TopBar } from "@/src/components/top-bar/TopBar";
+import { useSession } from "@/src/context/SessionContext";
+import { useSettings } from "@/src/context/SettingsContext";
+import { useUiFeedback } from "@/src/context/UiFeedbackContext";
+import { canAccessManagement, canSwitchPosBranch } from "@/src/domain/rbac";
+import { AccountLoginPage } from "@/src/pages/auth/AccountLoginPage";
+import { ForgotPasswordPage } from "@/src/pages/auth/ForgotPasswordPage";
+import { LoginPage } from "@/src/pages/auth/LoginPage";
+import { RegisterStorePage } from "@/src/pages/auth/RegisterStorePage";
+import { SsoCallbackPage } from "@/src/pages/auth/SsoCallbackPage";
+import { WelcomePage } from "@/src/pages/auth/WelcomePage";
+import { ModuleSelectPage } from "@/src/pages/home/ModuleSelectPage";
+import { PosPage } from "@/src/pages/pos/PosPage";
+import { CustomersPage } from "@/src/pages/store-management/CustomersPage";
+import { DashboardPage } from "@/src/pages/store-management/DashboardPage";
+import { MasterProductsPage } from "@/src/pages/store-management/MasterProductsPage";
+import { SettingsCashierPage } from "@/src/pages/store-management/SettingsCashierPage";
+import { SettingsDevicesPage } from "@/src/pages/store-management/SettingsDevicesPage";
+import { SettingsUsersPage } from "@/src/pages/store-management/SettingsUsersPage";
+import { StockManagementPage } from "@/src/pages/store-management/StockManagementPage";
+import { StoreInfoPage } from "@/src/pages/store-management/StoreInfoPage";
+import { StoreManagementPage } from "@/src/pages/store-management/StoreManagementPage";
+import { StoreTransactionsPage } from "@/src/pages/store-management/StoreTransactionsPage";
+import { SuppliersPage } from "@/src/pages/store-management/SuppliersPage";
+import { TransferStockPage } from "@/src/pages/store-management/TransferStockPage";
 import {
   RequireAuth,
   RequireBoundGuest,
   RequireOnline,
   RequireRole,
   RequireUnboundOrAuthFlow,
-} from '@/src/routes/RouteGuards';
-import type { ActiveModule, BranchId } from '@/src/types/auth';
+} from "@/src/routes/RouteGuards";
+import type { ActiveModule, BranchId } from "@/src/types/auth";
 
 function HomeRoute() {
   const {
@@ -60,8 +61,8 @@ function HomeRoute() {
 
   if (!currentUser || !deviceBinding) return null;
 
-  const handleSelectModule = (module: Exclude<ActiveModule, 'menu'>) => {
-    if (module === 'pos') {
+  const handleSelectModule = (module: Exclude<ActiveModule, "menu">) => {
+    if (module === "pos") {
       if (canSwitchPosBranch(currentUser.role)) {
         setShowBranchSelector(true);
         return;
@@ -72,23 +73,23 @@ function HomeRoute() {
       if (existingLock && isBranchPosLockedByOther(targetBranchId)) {
         const branchName = getBranchInfo(targetBranchId).name;
         showToast(
-          'warning',
+          "warning",
           `POS ${branchName} sedang digunakan oleh ${existingLock.userName}.`,
-          'Cabang Sedang Aktif'
+          "Cabang Sedang Aktif",
         );
         return;
       }
       setActivePosBranchId(targetBranchId);
-      navigate('/pos');
+      navigate("/pos");
       return;
     }
 
     if (
-      module === 'management' &&
+      module === "management" &&
       isOnline &&
       canAccessManagement(currentUser.role)
     ) {
-      navigate('/admin/dashboard');
+      navigate("/admin/dashboard");
     }
   };
 
@@ -96,20 +97,20 @@ function HomeRoute() {
     if (isBranchPosLockedByOther(branchId)) {
       const lock = getBranchPosLock(branchId);
       showToast(
-        'warning',
-        `Cabang ini sedang digunakan di POS oleh ${lock?.userName ?? 'pengguna lain'}.`,
-        'Cabang Sedang Aktif'
+        "warning",
+        `Cabang ini sedang digunakan di POS oleh ${lock?.userName ?? "pengguna lain"}.`,
+        "Cabang Sedang Aktif",
       );
       return;
     }
     setActivePosBranchId(branchId);
     setShowBranchSelector(false);
-    navigate('/pos');
+    navigate("/pos");
   };
 
   const handleLogout = () => {
     logoutAccount();
-    navigate('/account-login', { replace: true });
+    navigate("/account-login", { replace: true });
   };
 
   return (
@@ -153,11 +154,10 @@ function PosRoute() {
     getBranchPosLock,
     isBranchPosLockedByOther,
   } = useSession();
-  const { getBranchInfo } = useSettings();
   const { showToast } = useUiFeedback();
   const navigate = useNavigate();
   const location = useLocation();
-  const [lockReady, setLockReady] = useState(false);
+  const [lockedBranch, setLockedBranch] = useState<string>();
 
   const effectiveBranchId =
     currentUser && !canSwitchPosBranch(currentUser.role) && deviceBinding
@@ -166,41 +166,50 @@ function PosRoute() {
 
   useEffect(() => {
     if (!currentUser || !deviceBinding) return;
-    const res = acquirePosLock(effectiveBranchId);
-    if (!res.ok) {
-      const branchName = getBranchInfo(effectiveBranchId).name;
-      showToast(
-        'warning',
-        `POS ${branchName} sedang aktif digunakan oleh ${res.lockedBy?.userName ?? 'pengguna lain'}.`,
-        'Akses POS Ditolak'
-      );
-      navigate('/', { replace: true });
-      return;
-    }
-    setLockReady(true);
+    let active = true;
+
+
+    void acquirePosLock(effectiveBranchId).then((res) => {
+      if (!active) return;
+      if (!res.ok) {
+        const branchName = "cabang ini";
+        showToast(
+          "warning",
+          res.error ??
+            `POS ${branchName} sedang aktif digunakan oleh ${res.lockedBy?.userName ?? "pengguna lain"}.`,
+          "Akses POS Ditolak",
+        );
+        navigate("/", { replace: true });
+        return;
+      }
+      setLockedBranch(effectiveBranchId);
+    });
+
+    return () => {
+      active = false;
+    };
   }, [
     currentUser,
     deviceBinding,
     effectiveBranchId,
     acquirePosLock,
-    getBranchInfo,
     showToast,
     navigate,
   ]);
 
   useEffect(() => {
     return () => {
-      releasePosLock();
+      void releasePosLock();
     };
   }, [releasePosLock]);
 
-  if (!currentUser || !deviceBinding || !lockReady) return null;
+  if (!currentUser || !deviceBinding || lockedBranch !== effectiveBranchId) return null;
 
-  const activeView: 'cashier' | 'history' =
-    location.pathname === '/pos/history' ? 'history' : 'cashier';
+  const activeView: "cashier" | "history" =
+    location.pathname === "/pos/history" ? "history" : "cashier";
 
-  const handleChangeView = (nextView: 'cashier' | 'history') => {
-    navigate(nextView === 'history' ? '/pos/history' : '/pos');
+  const handleChangeView = (nextView: "cashier" | "history") => {
+    navigate(nextView === "history" ? "/pos/history" : "/pos");
   };
 
   const handleChangeBranch = (nextBranchId: BranchId) => {
@@ -208,9 +217,9 @@ function PosRoute() {
     if (isBranchPosLockedByOther(nextBranchId)) {
       const lock = getBranchPosLock(nextBranchId);
       showToast(
-        'warning',
-        `Cabang tujuan sedang digunakan di POS oleh ${lock?.userName ?? 'pengguna lain'}.`,
-        'Cabang Sedang Aktif'
+        "warning",
+        `Cabang tujuan sedang digunakan di POS oleh ${lock?.userName ?? "pengguna lain"}.`,
+        "Cabang Sedang Aktif",
       );
       return;
     }
@@ -219,13 +228,13 @@ function PosRoute() {
 
   const handleBackToMenu = () => {
     releasePosLock();
-    navigate('/');
+    navigate("/");
   };
 
   const handleLogout = () => {
     releasePosLock();
     logoutAccount();
-    navigate('/account-login', { replace: true });
+    navigate("/account-login", { replace: true });
   };
 
   return (
@@ -251,7 +260,7 @@ function AdminLayoutRoute() {
 
   const handleLogout = () => {
     logoutAccount();
-    navigate('/account-login', { replace: true });
+    navigate("/account-login", { replace: true });
   };
 
   return (
@@ -259,7 +268,7 @@ function AdminLayoutRoute() {
       user={currentUser}
       isOnline={isOnline}
       onToggleOnline={toggleOnline}
-      onBackToMenu={() => navigate('/')}
+      onBackToMenu={() => navigate("/")}
       onLogout={handleLogout}
     />
   );
@@ -269,6 +278,15 @@ function AdminStockRoute() {
   const { currentUser } = useSession();
   if (!currentUser) return null;
   return <StockManagementPage user={currentUser} />;
+}
+
+function AdminSettingsIndexRedirect() {
+  const { currentUser } = useSession();
+  const target =
+    currentUser?.role === "owner"
+      ? "/admin/settings/store"
+      : "/admin/settings/cashier";
+  return <Navigate to={target} replace />;
 }
 
 export function AppRouter() {
@@ -292,7 +310,7 @@ export function AppRouter() {
           <Route path="/" element={<HomeRoute />} />
           <Route path="/pos/*" element={<PosRoute />} />
 
-          <Route element={<RequireRole allowedRoles={['owner', 'admin']} />}>
+          <Route element={<RequireRole allowedRoles={["owner", "admin"]} />}>
             <Route element={<RequireOnline />}>
               <Route path="/admin" element={<AdminLayoutRoute />}>
                 <Route
@@ -300,7 +318,10 @@ export function AppRouter() {
                   element={<Navigate to="/admin/dashboard" replace />}
                 />
                 <Route path="dashboard" element={<DashboardPage />} />
-                <Route path="transactions" element={<StoreTransactionsPage />} />
+                <Route
+                  path="transactions"
+                  element={<StoreTransactionsPage />}
+                />
                 <Route path="products" element={<MasterProductsPage />} />
                 <Route path="stock" element={<AdminStockRoute />} />
                 <Route path="transfers" element={<TransferStockPage />} />
@@ -308,9 +329,18 @@ export function AppRouter() {
                 <Route path="customers" element={<CustomersPage />} />
 
                 <Route
+                  path="settings"
+                  element={<AdminSettingsIndexRedirect />}
+                />
+                <Route
+                  path="settings/cashier"
+                  element={<SettingsCashierPage />}
+                />
+
+                <Route
                   element={
                     <RequireRole
-                      allowedRoles={['owner']}
+                      allowedRoles={["owner"]}
                       redirectTo="/admin/dashboard"
                     />
                   }
@@ -319,12 +349,11 @@ export function AppRouter() {
                     path="store-info"
                     element={<Navigate to="/admin/settings/store" replace />}
                   />
-                  <Route
-                    path="settings"
-                    element={<Navigate to="/admin/settings/store" replace />}
-                  />
                   <Route path="settings/store" element={<StoreInfoPage />} />
-                  <Route path="settings/users" element={<SettingsUsersPage />} />
+                  <Route
+                    path="settings/users"
+                    element={<SettingsUsersPage />}
+                  />
                   <Route
                     path="settings/devices"
                     element={<SettingsDevicesPage />}

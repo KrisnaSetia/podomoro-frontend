@@ -6,34 +6,28 @@ import {
   type HistoryDateFilterMode,
 } from '@/src/components/pos/TransactionHistoryList';
 import { useSettings } from '@/src/context/SettingsContext';
-import type { BranchId, UserAccount } from '@/src/types/auth';
+import { useTransactionHistory } from '@/src/context/SalesContext';
+import type { BranchId } from '@/src/types/auth';
 import type { Transaction } from '@/src/types/pos';
-import {
-  getTodayIsoDate,
-  matchesDateRange,
-  shiftIsoDate,
-} from '@/src/utils/posHelpers';
+import { getTodayIsoDate, matchesDateRange, shiftIsoDate } from '@/src/utils/posHelpers';
 
 interface TransactionHistoryPageProps {
   activeBranchId: BranchId;
-  currentUser: UserAccount;
-  transactions: Transaction[];
   onReprintReceipt: (trx: Transaction) => void;
   onEditAddItems: (trx: Transaction) => void;
-  onConfirmReturnVoid: (payload: {
-    transactionId: string;
-    selectedItemIds: string[];
-    reason: string;
-    cashierName: string;
-    loggedInCashierName?: string;
-    isResellable: boolean;
-  }) => void;
+  onConfirmReturnVoid: (
+    payload: {
+      transactionId: string;
+      selectedItemIds: string[];
+      reason: string;
+      isResellable: boolean;
+    },
+    transaction: Transaction
+  ) => Promise<void>;
 }
 
 export function TransactionHistoryPage({
   activeBranchId,
-  currentUser,
-  transactions,
   onReprintReceipt,
   onEditAddItems,
   onConfirmReturnVoid,
@@ -41,11 +35,8 @@ export function TransactionHistoryPage({
   const { getBranchInfo } = useSettings();
   const activeBranch = getBranchInfo(activeBranchId);
 
-  const [dateFilterMode, setDateFilterMode] =
-    useState<HistoryDateFilterMode>('today');
-  const [specificDate, setSpecificDate] = useState<string>(() =>
-    getTodayIsoDate()
-  );
+  const [dateFilterMode, setDateFilterMode] = useState<HistoryDateFilterMode>('today');
+  const [specificDate, setSpecificDate] = useState<string>(() => getTodayIsoDate());
 
   const dateBounds = useMemo(() => {
     const today = getTodayIsoDate();
@@ -60,23 +51,19 @@ export function TransactionHistoryPage({
     return { start: specificDate, end: specificDate };
   }, [dateFilterMode, specificDate]);
 
+  const transactions = useTransactionHistory(dateBounds.start, dateBounds.end, activeBranchId);
   const branchTransactions = useMemo(
     () =>
       transactions.filter(
         (trx) =>
-          trx.branchId === activeBranchId &&
-          matchesDateRange(trx, dateBounds.start, dateBounds.end)
+          trx.branchId === activeBranchId && matchesDateRange(trx, dateBounds.start, dateBounds.end)
       ),
     [transactions, activeBranchId, dateBounds]
   );
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string>(
-    branchTransactions[0]?.id ?? ''
-  );
-  const [returnTargetTrx, setReturnTargetTrx] = useState<Transaction | null>(
-    null
-  );
+  const [selectedId, setSelectedId] = useState<string>(branchTransactions[0]?.id ?? '');
+  const [returnTargetTrx, setReturnTargetTrx] = useState<Transaction | null>(null);
 
   const filteredTransactions = branchTransactions.filter((trx) => {
     const q = searchQuery.trim().toLowerCase();
@@ -90,21 +77,17 @@ export function TransactionHistoryPage({
   });
 
   const selectedTrx =
-    filteredTransactions.find((t) => t.id === selectedId) ??
-    filteredTransactions[0] ??
-    null;
+    filteredTransactions.find((t) => t.id === selectedId) ?? filteredTransactions[0] ?? null;
 
   const getStatusLabel = (trx: Transaction) => {
-    if (trx.status === 'void') return 'Void / Dibatalkan';
+    if (trx.status === 'void') return 'Retur';
     if (trx.status === 'retur_sebagian') return 'Sebagian Retur';
     return 'Lunas';
   };
 
   const getStatusClass = (trx: Transaction) => {
-    if (trx.status === 'void')
-      return 'bg-red-50 text-red-700 border-red-200';
-    if (trx.status === 'retur_sebagian')
-      return 'bg-amber-50 text-amber-800 border-amber-200';
+    if (trx.status === 'void') return 'bg-red-50 text-red-700 border-red-200';
+    if (trx.status === 'retur_sebagian') return 'bg-amber-50 text-amber-800 border-amber-200';
     return 'bg-[#EAF3E7] text-[#1C342C] border-[#A9CD9E]';
   };
 
@@ -137,10 +120,9 @@ export function TransactionHistoryPage({
       {returnTargetTrx && (
         <ReturnVoidModal
           activeBranchId={activeBranchId}
-          currentUser={currentUser}
           transaction={returnTargetTrx}
           onClose={() => setReturnTargetTrx(null)}
-          onConfirmReturnVoid={onConfirmReturnVoid}
+          onConfirmReturnVoid={(input) => onConfirmReturnVoid(input, returnTargetTrx)}
         />
       )}
     </main>

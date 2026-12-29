@@ -25,7 +25,6 @@ export function StoreInfoPage() {
   const {
     storeProfile,
     updateStoreProfile,
-    isStoreNameRegistered,
     activeBranches,
     deleteBranch,
   } = useSettings();
@@ -79,17 +78,10 @@ export function StoreInfoPage() {
     reader.readAsDataURL(file);
   };
 
-  const handleSaveProfile = (event: FormEvent<HTMLFormElement>) => {
+  const handleSaveProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!storeName.trim()) {
       showToast('error', 'Nama toko tidak boleh kosong.');
-      return;
-    }
-    if (isStoreNameRegistered(storeName, storeProfile.storeId)) {
-      showToast(
-        'error',
-        `Nama toko "${storeName.trim()}" sudah digunakan oleh workspace toko lain.`
-      );
       return;
     }
     if (!ownerName.trim() || !ownerEmail.trim()) {
@@ -97,13 +89,13 @@ export function StoreInfoPage() {
       return;
     }
 
-    updateStoreProfile({
+    if (!await updateStoreProfile({
       storeName: storeName.trim(),
       logoUrl,
       ownerName: ownerName.trim(),
       ownerEmail: ownerEmail.trim(),
       ownerPhone: ownerPhone.trim() || undefined,
-    });
+    })) return;
     showToast('success', 'Profil toko & pemilik berhasil disimpan.');
   };
 
@@ -128,8 +120,8 @@ export function StoreInfoPage() {
       confirmLabel: 'Ya, Hapus',
       cancelLabel: 'Batal',
       tone: 'danger',
-      onConfirm: () => {
-        const res = deleteBranch(branch.id);
+      onConfirm: async () => {
+        const res = await deleteBranch(branch.id);
         if (!res.ok) {
           showToast('error', res.error ?? 'Gagal menghapus cabang.');
           return;

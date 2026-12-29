@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react';
-import { Pencil, Power } from 'lucide-react';
+import { Pencil, Power, Trash2 } from 'lucide-react';
 import {
   DataTable,
   type DataTableColumn,
@@ -20,8 +20,11 @@ interface ProductTableProps {
   supplierCompanies: SupplierCompany[];
   selectedProductId: string | null;
   selectedProduct: Product | null;
+  canManageDelete: boolean;
+  canDeleteProduct: (product: Product) => boolean;
   onSelectProduct: (productId: string | null) => void;
   onToggleActive: (product: Product) => void;
+  onDelete: (product: Product) => void;
   onEdit: (product: Product) => void;
 }
 
@@ -31,8 +34,11 @@ export const ProductTable = memo(function ProductTable({
   supplierCompanies,
   selectedProductId,
   selectedProduct,
+  canManageDelete,
+  canDeleteProduct,
   onSelectProduct,
   onToggleActive,
+  onDelete,
   onEdit,
 }: ProductTableProps) {
   const columns = useMemo<DataTableColumn<Product>[]>(
@@ -237,7 +243,7 @@ export const ProductTable = memo(function ProductTable({
                 ? 'Tanpa Supplier'
                 : supplierCompanies.find((c) => c.id === prod.supplierId)?.name ??
                   suppliers.find(
-                    (s) => (s.companyId ?? s.id) === prod.supplierId
+                    (s) => s.id === prod.supplierId
                   )?.companyName ??
                   'Tanpa Supplier'}
             </strong>
@@ -255,35 +261,71 @@ export const ProductTable = memo(function ProductTable({
           </>
         ),
         renderBody: (prod) => <ProductDetailPanelContent product={prod} />,
-        renderFooter: (prod) => (
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <button
-              type="button"
-              onClick={() => onToggleActive(prod)}
-              className={`min-h-[42px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                prod.isActive === false
-                  ? 'border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C]'
-                  : 'border-red-200 bg-red-50 hover:bg-red-100 text-red-700'
-              }`}
-            >
-              <Power className="w-3.5 h-3.5" />
-              <span>
-                {prod.isActive === false
-                  ? 'Aktifkan Kembali'
-                  : 'Nonaktifkan Barang'}
-              </span>
-            </button>
+        renderFooter: (prod) => {
+          const deletable = canDeleteProduct(prod);
+          const deleteDisabledReason =
+            'Produk sudah memiliki stok atau riwayat transaksi. Gunakan Nonaktifkan Produk.';
+          return (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onToggleActive(prod)}
+                    className={`min-h-[42px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      prod.isActive === false
+                        ? 'border-[#A9CD9E] bg-[#EAF3E7] hover:bg-[#DCECD7] text-[#1C342C]'
+                        : 'border-red-200 bg-red-50 hover:bg-red-100 text-red-700'
+                    }`}
+                  >
+                    <Power className="w-3.5 h-3.5" />
+                    <span>
+                      {prod.isActive === false
+                        ? 'Aktifkan Kembali'
+                        : 'Nonaktifkan Barang'}
+                    </span>
+                  </button>
 
-            <button
-              type="button"
-              onClick={() => onEdit(prod)}
-              className="min-h-[42px] px-5 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              <span>Edit Barang</span>
-            </button>
-          </div>
-        ),
+                  {canManageDelete && (
+                    <button
+                      type="button"
+                      disabled={!deletable}
+                      onClick={() => onDelete(prod)}
+                      title={
+                        deletable
+                          ? 'Hapus produk permanen'
+                          : deleteDisabledReason
+                      }
+                      className={`min-h-[42px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+                        deletable
+                          ? 'border-red-300 bg-red-50 hover:bg-red-100 text-red-700 cursor-pointer'
+                          : 'border-[#DFE5DC] bg-[#EFEFE8] text-[#6F866C] opacity-75 cursor-not-allowed'
+                      }`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Hapus</span>
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onEdit(prod)}
+                  className="min-h-[42px] px-5 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Edit Barang</span>
+                </button>
+              </div>
+
+              {canManageDelete && !deletable && (
+                <p className="text-[11px] font-medium text-[#6F866C]">
+                  {deleteDisabledReason}
+                </p>
+              )}
+            </div>
+          );
+        },
       }}
     />
   );

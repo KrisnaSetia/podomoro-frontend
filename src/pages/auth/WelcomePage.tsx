@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { LogIn, Store } from 'lucide-react';
 import { PurnaKasLogo } from '@/src/components/auth/PurnaKasLogo';
-import { PLATFORM_INFO } from '@/src/data/accounts';
+import { PLATFORM_INFO } from '@/src/data/uiConstants';
 
 export function WelcomePage() {
   return (

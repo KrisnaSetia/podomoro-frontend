@@ -58,8 +58,8 @@ export const SupplierTable = memo(function SupplierTable({
 
   const getSuppliedProducts = useCallback(
     (sup: Supplier) => {
-      const companyKey = sup.companyId ?? sup.id;
-      return products.filter((p) => p.supplierId === companyKey);
+      const supplierKey = sup.id;
+      return products.filter((p) => p.supplierId === supplierKey);
     },
     [products]
   );
