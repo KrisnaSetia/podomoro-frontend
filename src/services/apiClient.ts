@@ -235,7 +235,7 @@ export async function apiRequest<TResponse>(
       );
     }
     throw new ApiClientError(
-      "Tidak dapat terhubung ke server backend.",
+      "Gagal terhubung ke server",
       0,
       "NETWORK_ERROR",
       error,

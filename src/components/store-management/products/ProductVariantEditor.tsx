@@ -46,7 +46,7 @@ export const ProductVariantEditor = memo(function ProductVariantEditor({
       rowId: `var-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
       variantName: cleaned,
       unitRowId: u.rowId,
-      barcode: idx === 0 ? generateEan13Barcode() : '',
+      barcode: '',
       sellPrice: '',
       isPriceOverridden: false,
     }));
@@ -63,7 +63,7 @@ export const ProductVariantEditor = memo(function ProductVariantEditor({
         rowId: `var-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         variantName: '',
         unitRowId: defaultUnit.rowId,
-        barcode: generateEan13Barcode(),
+        barcode: '',
         sellPrice: '',
         isPriceOverridden: false,
       },
@@ -249,7 +249,7 @@ export const ProductVariantEditor = memo(function ProductVariantEditor({
         className="w-full min-h-[40px] rounded-xl border border-dashed border-[#84AF78] bg-[#EAF3E7]/65 hover:bg-[#EAF3E7] text-[#1C342C] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
       >
         <Plus className="w-4 h-4 text-[#506F57]" />
-        <span>+ Tambah Baris Varian Manual</span>
+        <span>Tambah Baris Varian Manual</span>
       </button>
     </section>
   );

@@ -59,14 +59,18 @@ export function useCatalog() {
         return ids.length;
       }),
     addProduct: (p: Omit<Product, 'id'>) =>
-      run(() => api.saveProductApi(p, categoryId(p.category))),
-    updateProduct: (id: string, p: Omit<Product, 'id'>) =>
-      run(() => api.saveProductApi(p, categoryId(p.category), id)),
+      save(() => api.saveProductApi(p, categoryId(p.category))),
+    updateProduct: (
+      id: string,
+      p: Omit<Product, 'id'>,
+      options?: { includeInitialStock?: boolean }
+    ) => save(() => api.saveProductApi(p, categoryId(p.category), id, options)),
     updateProductUnitPrices: (
       id: string,
       unitPriceMap: Record<string, number>,
       variantName?: string
     ) => run(() => api.patchProductApi(id, { unitPriceMap, variantName })),
     toggleProductActive: (id: string) => run(() => api.toggleProductActiveApi(id)),
+    deleteProduct: (id: string) => run(() => api.deleteProductApi(id)),
   };
 }

@@ -24,6 +24,7 @@ import { PosPage } from "@/src/pages/pos/PosPage";
 import { CustomersPage } from "@/src/pages/store-management/CustomersPage";
 import { DashboardPage } from "@/src/pages/store-management/DashboardPage";
 import { MasterProductsPage } from "@/src/pages/store-management/MasterProductsPage";
+import { SettingsCashierPage } from "@/src/pages/store-management/SettingsCashierPage";
 import { SettingsDevicesPage } from "@/src/pages/store-management/SettingsDevicesPage";
 import { SettingsUsersPage } from "@/src/pages/store-management/SettingsUsersPage";
 import { StockManagementPage } from "@/src/pages/store-management/StockManagementPage";
@@ -279,6 +280,15 @@ function AdminStockRoute() {
   return <StockManagementPage user={currentUser} />;
 }
 
+function AdminSettingsIndexRedirect() {
+  const { currentUser } = useSession();
+  const target =
+    currentUser?.role === "owner"
+      ? "/admin/settings/store"
+      : "/admin/settings/cashier";
+  return <Navigate to={target} replace />;
+}
+
 export function AppRouter() {
   return (
     <BrowserRouter>
@@ -319,6 +329,15 @@ export function AppRouter() {
                 <Route path="customers" element={<CustomersPage />} />
 
                 <Route
+                  path="settings"
+                  element={<AdminSettingsIndexRedirect />}
+                />
+                <Route
+                  path="settings/cashier"
+                  element={<SettingsCashierPage />}
+                />
+
+                <Route
                   element={
                     <RequireRole
                       allowedRoles={["owner"]}
@@ -328,10 +347,6 @@ export function AppRouter() {
                 >
                   <Route
                     path="store-info"
-                    element={<Navigate to="/admin/settings/store" replace />}
-                  />
-                  <Route
-                    path="settings"
                     element={<Navigate to="/admin/settings/store" replace />}
                   />
                   <Route path="settings/store" element={<StoreInfoPage />} />

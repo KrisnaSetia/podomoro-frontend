@@ -96,9 +96,9 @@ export function TransferDetailPanelContent({
         <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs font-semibold text-amber-900 flex items-start gap-2">
           <RotateCcw className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
           <span>
-            Transaksi pemicu telah diretur/void di POS. Stok barang layak jual
-            tetap tersimpan di cabang penerima ({toBranch.name}) dan tidak
-            dikembalikan ke {fromBranch.name}.
+            Transaksi diretur melalui POS. Stok barang
+            tetap tersimpan di cabang {toBranch.name} dan tidak
+            dikembalikan ke cabang {fromBranch.name}.
           </span>
         </div>
       ) : (

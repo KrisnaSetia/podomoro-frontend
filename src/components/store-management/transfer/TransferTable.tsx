@@ -38,7 +38,7 @@ export const TransferTable = memo(function TransferTable({
         cellClassName: 'py-3.5 px-5 whitespace-nowrap',
         renderCell: (trf) => (
           <div>
-            <p className="font-mono text-xs font-extrabold text-[#1C342C]">
+            <p className="font-bold text-[#1C342C] text-sm">
               {trf.transferCode}
             </p>
             <p className="text-[11px] text-[#526B65] tabular-nums mt-0.5">

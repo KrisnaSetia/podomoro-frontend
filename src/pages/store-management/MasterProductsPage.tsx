@@ -8,7 +8,10 @@ import {
 } from '@/src/components/store-management/products/ProductFilterBar';
 import { ProductTable } from '@/src/components/store-management/products/ProductTable';
 import { useCatalog } from '@/src/context/CatalogContext';
+import { useInventory } from '@/src/context/InventoryContext';
 import { usePartners } from '@/src/context/PartnerContext';
+import { useSales } from '@/src/context/SalesContext';
+import { useSession } from '@/src/context/SessionContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { Product, ProductCategory } from '@/src/types/pos';
 
@@ -19,9 +22,48 @@ function getProductStatusFilterValue(prod: Product): ProductStatusFilter {
 }
 
 export function MasterProductsPage() {
-  const { products, categories, toggleProductActive } = useCatalog();
+  const { products, categories, toggleProductActive, deleteProduct } =
+    useCatalog();
+  const { stockTransfers } = useInventory();
   const { suppliers, supplierCompanies } = usePartners();
+  const { transactions } = useSales();
+  const { currentUser } = useSession();
   const { openConfirmDialog, showToast } = useUiFeedback();
+
+  const canManageDelete =
+    currentUser?.role === 'owner' || currentUser?.role === 'admin';
+
+  const lockedDeleteProductIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const transfer of stockTransfers) {
+      if (transfer.productId) ids.add(transfer.productId);
+    }
+    for (const trx of transactions) {
+      for (const item of trx.items) {
+        if (item.productId) ids.add(item.productId);
+      }
+    }
+    return ids;
+  }, [stockTransfers, transactions]);
+
+  const canDeleteProduct = useCallback(
+    (prod: Product) => {
+      if (lockedDeleteProductIds.has(prod.id)) return false;
+
+      const allBranchStockZero = Object.values(prod.stockByBranch ?? {}).every(
+        (qty) => (Number(qty) || 0) === 0
+      );
+      if (!allBranchStockZero) return false;
+
+      const allVariantStockZero = Object.values(
+        prod.variantStockByBranch ?? {}
+      ).every((byBranch) =>
+        Object.values(byBranch ?? {}).every((qty) => (Number(qty) || 0) === 0)
+      );
+      return allVariantStockZero;
+    },
+    [lockedDeleteProductIds]
+  );
 
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
@@ -166,6 +208,28 @@ export function MasterProductsPage() {
     [openConfirmDialog, toggleProductActive, showToast]
   );
 
+  const handleRequestDelete = useCallback(
+    (prod: Product) => {
+      openConfirmDialog({
+        title: 'Hapus Produk Permanen?',
+        message: `Produk "${prod.name}" akan dihapus permanen beserta seluruh satuan, varian, dan konfigurasinya. Tindakan ini tidak dapat dibatalkan.`,
+        confirmLabel: 'Ya, Hapus Permanen',
+        cancelLabel: 'Batal',
+        tone: 'danger',
+        onConfirm: async () => {
+          if (!(await deleteProduct(prod.id))) return;
+          setDetailProductId((prev) => (prev === prod.id ? null : prev));
+          showToast(
+            'success',
+            `Produk "${prod.name}" berhasil dihapus permanen.`,
+            'Produk Dihapus'
+          );
+        },
+      });
+    },
+    [openConfirmDialog, deleteProduct, showToast]
+  );
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -174,8 +238,7 @@ export function MasterProductsPage() {
             Manajemen Barang &amp; Harga
           </h1>
           <p className="text-sm text-[#526B65] mt-0.5">
-            Daftar katalog ringkas 3 cabang — klik baris untuk melihat tangga
-            satuan, barcode, HPP rahasia, dan stok per cabang di panel kanan
+            Daftar katalog produk seluruh cabang
           </p>
         </div>
 
@@ -219,8 +282,11 @@ export function MasterProductsPage() {
         supplierCompanies={supplierCompanies}
         selectedProductId={detailProductId}
         selectedProduct={detailProduct}
+        canManageDelete={canManageDelete}
+        canDeleteProduct={canDeleteProduct}
         onSelectProduct={handleSelectProduct}
         onToggleActive={handleRequestToggleActive}
+        onDelete={handleRequestDelete}
         onEdit={handleOpenEditModal}
       />
 

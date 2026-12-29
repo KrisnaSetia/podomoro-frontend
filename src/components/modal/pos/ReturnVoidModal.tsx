@@ -1,5 +1,5 @@
-import { useState, type CSSProperties } from 'react';
-import { KeyRound, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import { ModalShell } from '@/src/components/ModalShell';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
@@ -16,7 +16,6 @@ interface ReturnVoidModalProps {
     transactionId: string;
     selectedItemIds: string[];
     reason: string;
-    pin: string;
     isResellable: boolean;
   }) => Promise<void>;
 }
@@ -36,7 +35,6 @@ export function ReturnVoidModal({
   );
   const [selectedReason, setSelectedReason] = useState<string>(RETURN_REASONS[0]);
   const [isResellable, setIsResellable] = useState<boolean>(true);
-  const [returnPin, setReturnPin] = useState('');
 
   const handleSelectReason = (reason: string) => {
     setSelectedReason(reason);
@@ -54,7 +52,7 @@ export function ReturnVoidModal({
   };
 
   const [submitting, setSubmitting] = useState(false);
-  const matchedPin = /^\d{4,6}$/.test(returnPin);
+  const canConfirm = checkedItemIds.length > 0 && selectedReason.trim().length > 0;
 
   const handleConfirmReturn = async () => {
     if (submitting) return;
@@ -62,8 +60,8 @@ export function ReturnVoidModal({
       showToast('error', 'Pilih minimal 1 item untuk diproses retur atau void.');
       return;
     }
-    if (!matchedPin) {
-      showToast('error', 'PIN tidak valid atau akun nonaktif. Periksa kembali PIN Anda.');
+    if (!selectedReason.trim()) {
+      showToast('error', 'Pilih alasan retur atau void.');
       return;
     }
     setSubmitting(true);
@@ -72,12 +70,10 @@ export function ReturnVoidModal({
         transactionId: transaction.id,
         selectedItemIds: checkedItemIds,
         reason: selectedReason,
-        pin: returnPin,
         isResellable,
       });
       onClose();
     } catch (e) {
-      setReturnPin('');
       showToast('error', e instanceof Error ? e.message : 'Retur gagal.');
     } finally {
       setSubmitting(false);
@@ -106,15 +102,15 @@ export function ReturnVoidModal({
           </button>
           <button
             type="button"
-            disabled={submitting || !matchedPin || !checkedItemIds.length}
+            disabled={submitting || !canConfirm}
             onClick={handleConfirmReturn}
-            className={`h-11 px-6 rounded-full font-bold text-xs sm:text-sm transition-colors cursor-pointer ${
-              checkedItemIds.length > 0 && matchedPin
-                ? 'bg-red-700 hover:bg-red-800 text-[#FCFBF8]'
-                : 'bg-[#DCE2DE] text-[#6F866C] hover:bg-[#CFD7D2]'
+            className={`h-11 px-6 rounded-full font-bold text-xs sm:text-sm transition-colors ${
+              canConfirm && !submitting
+                ? 'bg-red-700 hover:bg-red-800 text-[#FCFBF8] cursor-pointer'
+                : 'bg-[#DCE2DE] text-[#6F866C] cursor-not-allowed'
             }`}
           >
-            Proses Retur / Void
+            {submitting ? 'Memproses…' : 'Proses Retur'}
           </button>
         </div>
       }
@@ -161,7 +157,7 @@ export function ReturnVoidModal({
       </div>
 
       <div>
-        <p className="text-xs font-bold text-[#435B4D] mb-2">Alasan Retur / Void</p>
+        <p className="text-xs font-bold text-[#435B4D] mb-2">Alasan Retur</p>
         <div className="space-y-2">
           {RETURN_REASONS.map((reason) => (
             <label
@@ -220,31 +216,6 @@ export function ReturnVoidModal({
             </span>
           </button>
         </div>
-      </div>
-
-      <div className="pt-3 border-t border-[#ECEFE9] space-y-2">
-        <label
-          htmlFor="return-pin-input"
-          className="text-xs font-bold text-[#1C342C] inline-flex items-center gap-1.5"
-        >
-          <KeyRound className="w-4 h-4 text-[#506F57]" />
-          <span>Konfirmasi PIN Kasir / Admin</span>
-        </label>
-        <input
-          id="return-pin-input"
-          name="return-pin-code"
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          spellCheck={false}
-          data-lpignore="true"
-          maxLength={6}
-          value={returnPin}
-          onChange={(e) => setReturnPin(e.target.value.replace(/\D/g, ''))}
-          placeholder="Masukkan PIN 4-6 digit"
-          style={{ WebkitTextSecurity: 'disc' } as CSSProperties}
-          className="w-full h-11 px-4 rounded-full border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold tracking-[0.25em] text-[#1C342C] placeholder:tracking-normal placeholder:font-normal placeholder:text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
-        />
       </div>
     </ModalShell>
   );

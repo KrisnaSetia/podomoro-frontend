@@ -100,7 +100,7 @@ export function CustomersPage() {
             Pelanggan &amp; Top Spender
           </h1>
           <p className="text-sm text-[#526B65] mt-0.5">
-            Direktori pelanggan dengan total belanja otomatis dari POS dan peringkat pelanggan
+            Daftar Pelanggan dan Jumlah Total Belanja
           </p>
         </div>
 

@@ -1,5 +1,5 @@
-import { useState, type CSSProperties } from 'react';
-import { Banknote, KeyRound, QrCode, X } from 'lucide-react';
+import { useState } from 'react';
+import { Banknote, QrCode, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import type { PaymentMethod } from '@/src/types/pos';
@@ -15,7 +15,6 @@ interface PaymentModalProps {
     amountPaid: number;
     changeAmount: number;
     id: string;
-    pin: string;
   }) => Promise<void>;
 }
 
@@ -95,19 +94,16 @@ export function PaymentModal({
   const { showToast } = useUiFeedback();
 
   const [cashInput, setCashInput] = useState<string>('');
-  const [pinInput, setPinInput] = useState<string>('');
-  const [pinError, setPinError] = useState<string>('');
 
   const parsedCash = Number(cashInput.replace(/\D/g, '')) || 0;
 
   const [id] = useState(() => generateUuidV4());
   const [submitting, setSubmitting] = useState(false);
-  const isPinValid = /^\d{4,6}$/.test(pinInput);
 
   const cashShortage = Math.max(0, amountDue - parsedCash);
   const cashChange = Math.max(0, parsedCash - amountDue);
 
-  const canFinish = !submitting && parsedCash >= amountDue && isPinValid;
+  const canFinish = !submitting && parsedCash >= amountDue;
 
   const smartCashSuggestions = getSmartCashSuggestions(amountDue);
 
@@ -124,13 +120,10 @@ export function PaymentModal({
         paymentMethod: 'tunai',
         amountPaid: parsedCash,
         changeAmount: cashChange,
-        pin: pinInput,
       });
     } catch (e) {
       const message =
         e instanceof Error ? e.message : 'Pembayaran gagal. Periksa riwayat sebelum mencoba lagi.';
-      setPinError(message);
-      setPinInput('');
       showToast('error', message);
     } finally {
       setSubmitting(false);
@@ -302,38 +295,6 @@ export function PaymentModal({
                 </span>
               </div>
             )}
-          </div>
-
-          {/* Mandatory Cashier PIN Verification */}
-          <div className="pt-4 border-t border-[#E8ECE5] space-y-2">
-            <label
-              htmlFor="cashier-pin-input"
-              className="text-xs font-bold text-[#1C342C] inline-flex items-center gap-1.5"
-            >
-              <KeyRound className="w-4 h-4 text-[#506F57]" />
-              <span>Verifikasi PIN Kasir / Admin (4–6 Digit)</span>
-            </label>
-
-            <input
-              id="cashier-pin-input"
-              name="cashier-pin-code"
-              type="text"
-              inputMode="numeric"
-              autoComplete="off"
-              spellCheck={false}
-              data-lpignore="true"
-              maxLength={6}
-              value={pinInput}
-              onChange={(e) => {
-                setPinInput(e.target.value.replace(/\D/g, ''));
-                setPinError('');
-              }}
-              placeholder="Masukkan PIN kasir"
-              style={{ WebkitTextSecurity: 'disc' } as CSSProperties}
-              className="w-full min-h-[46px] px-4 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold tracking-[0.25em] text-[#1C342C] placeholder:tracking-normal placeholder:font-normal placeholder:text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57]"
-            />
-
-            {pinError ? <p className="text-xs font-semibold text-red-700">{pinError}</p> : null}
           </div>
         </div>
 

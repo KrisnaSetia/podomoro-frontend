@@ -20,7 +20,6 @@ interface TransactionHistoryPageProps {
       transactionId: string;
       selectedItemIds: string[];
       reason: string;
-      pin: string;
       isResellable: boolean;
     },
     transaction: Transaction
@@ -81,7 +80,7 @@ export function TransactionHistoryPage({
     filteredTransactions.find((t) => t.id === selectedId) ?? filteredTransactions[0] ?? null;
 
   const getStatusLabel = (trx: Transaction) => {
-    if (trx.status === 'void') return 'Void / Dibatalkan';
+    if (trx.status === 'void') return 'Retur';
     if (trx.status === 'retur_sebagian') return 'Sebagian Retur';
     return 'Lunas';
   };

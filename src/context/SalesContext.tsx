@@ -12,7 +12,6 @@ import { useWorkspace, errorMessage } from '@/src/context/StoreHydrationBridge';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { useSession } from '@/src/context/SessionContext';
 import { offlineQueue } from '@/src/services/offlineQueue';
-import { authorizeOffline } from '@/src/services/offlinePin';
 import {
   listTransactionsApi,
   normalizeTransaction,
@@ -23,7 +22,12 @@ import {
 import type { HeldCart, Transaction, Product, Customer } from '@/src/types/pos';
 import type { CheckoutPayload, OfflineSaleDto, ReturnVoidPayload } from '@/src/types/apiDto';
 import { calculateCartTotals } from '@/src/domain/pricingGuard';
-import { formatCurrentTimestamp, generateUuidV4, getTodayIsoDate } from '@/src/utils/posHelpers';
+import {
+  formatCurrentTimestamp,
+  generateOfflineReceiptNumber,
+  generateUuidV4,
+  getTodayIsoDate,
+} from '@/src/utils/posHelpers';
 
 function preview(sale: OfflineSaleDto, products: Product[], customers: Customer[]): Transaction {
   const when = new Date(sale.offlineCreatedAt);
@@ -148,12 +152,14 @@ function useSalesState() {
     if (!isOnline) {
       if (previous || sale.items.some((i) => i.transferRequest))
         throw new Error('Revisi dan transfer stok memerlukan koneksi online.');
-      await authorizeOffline(currentUser.id, input.pin);
+      const branch = data.branches.find((b) => b.id === sale.branchId);
+      const branchShortCode = branch?.shortCode || branch?.code || 'CB';
+      const offlineCreatedAt = new Date();
       const payload = {
         ...sale,
         cashierName: currentUser.fullName,
-        receiptNumber: 'OFF-' + sale.id,
-        offlineCreatedAt: new Date().toISOString(),
+        receiptNumber: generateOfflineReceiptNumber(branchShortCode, offlineCreatedAt),
+        offlineCreatedAt: offlineCreatedAt.toISOString(),
       };
       await offlineQueue.enqueue(scope, payload);
       setPending((rows) => [...rows, payload]);
@@ -164,7 +170,7 @@ function useSalesState() {
     }
     if (previous?.offlineCreatedAt && !previous.syncedAt)
       throw new Error('Sinkronkan nota sebelum merevisi.');
-    const raw = await mutate(() => submitSaleApi(sale, input.pin, previous), true);
+    const raw = await mutate(() => submitSaleApi(sale, previous), true);
     const transaction = normalizeTransaction(raw, data.customers);
     if (previous) {
       transaction.revisionPreviousTotal = previous.total;

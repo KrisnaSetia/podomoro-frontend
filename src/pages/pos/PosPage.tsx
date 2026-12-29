@@ -661,7 +661,6 @@ export function PosPage({
     amountPaid: number;
     changeAmount: number;
     id: string;
-    pin: string;
   }) => {
     const result = await completeSale({
       branchId: activeBranchId,
@@ -691,7 +690,6 @@ export function PosPage({
     transactionId: string;
     selectedItemIds: string[];
     reason: string;
-    pin: string;
     isResellable: boolean;
   }, transaction: Transaction) => {
     const res = await processReturnVoid(payload, transaction);
