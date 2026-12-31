@@ -343,6 +343,19 @@ export async function revokeDeviceApi(
   );
 }
 
+export async function revokeCurrentDeviceApi(): Promise<{
+  revoked: boolean;
+  deviceId: string;
+}> {
+  return apiRequest<{ revoked: boolean; deviceId: string }>(
+    API_ENDPOINTS.devices.meRevoke,
+    {
+      method: "POST",
+      authMode: "device",
+    },
+  );
+}
+
 export async function listActivationCodesApi(): Promise<
   DeviceActivationCode[]
 > {

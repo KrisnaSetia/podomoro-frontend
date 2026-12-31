@@ -16,10 +16,12 @@ import {
 } from "@/src/components/auth/QuickFillAccountList";
 import { useSession } from "@/src/context/SessionContext";
 import { useUiFeedback } from "@/src/context/UiFeedbackContext";
+import { ApiClientError } from "@/src/services/apiClient";
 import {
   accountLoginApi,
   getDeviceAccountsApi,
   mapApiStoreToStoreProfile,
+  revokeCurrentDeviceApi,
 } from "@/src/services/authService";
 import type { BranchInfo } from "@/src/types/auth";
 import type { StoreProfile } from "@/src/types/pos";
@@ -133,8 +135,24 @@ export function AccountLoginPage() {
       cancelLabel: "Batal",
       tone: "danger",
       onConfirm: () => {
-        unbindDevice();
-        showToast("info", "Perangkat dilepas dari toko.");
+        void revokeCurrentDeviceApi()
+          .then(() => {
+            unbindDevice();
+            showToast("info", "Perangkat dilepas dari toko.");
+          })
+          .catch((err: unknown) => {
+            if (err instanceof ApiClientError && err.status === 401) {
+              unbindDevice();
+              showToast("info", "Perangkat dilepas dari toko.");
+              return;
+            }
+            showToast(
+              "error",
+              err instanceof Error
+                ? err.message
+                : "Gagal memutus perangkat dari server.",
+            );
+          });
       },
     });
   };

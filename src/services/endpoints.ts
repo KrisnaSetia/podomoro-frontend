@@ -18,6 +18,7 @@ export const API_ENDPOINTS = {
     bindOwner: "/api/v1/devices/bind-owner",
     activate: "/api/v1/devices/activate",
     meAccounts: "/api/v1/devices/me/accounts",
+    meRevoke: "/api/v1/devices/me/revoke",
     revoke: (deviceId: string) => `/api/v1/devices/${deviceId}/revoke`,
     activationCodes: "/api/v1/devices/activation-codes",
     activationCodeById: (id: string) =>
