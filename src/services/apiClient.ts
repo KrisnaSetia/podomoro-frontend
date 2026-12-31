@@ -128,6 +128,7 @@ export async function apiRequest<TResponse>(
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   const onExternalAbort = () => controller.abort();
+  if (signal?.aborted) controller.abort();
   signal?.addEventListener("abort", onExternalAbort);
 
   try {

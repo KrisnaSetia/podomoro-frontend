@@ -39,37 +39,46 @@ export interface ReceiveStockApiResponse {
 // Endpoint Stocks, Movements, Receive (MAC) & Transfers (podomoro-be)
 // ============================================================================
 
-export async function listStocksApi(params?: {
-  branchId?: BranchId;
-  productId?: string;
-}): Promise<ApiStockRecord[]> {
+export async function listStocksApi(
+  params?: {
+    branchId?: BranchId;
+    productId?: string;
+  },
+  signal?: AbortSignal,
+): Promise<ApiStockRecord[]> {
   const res = await apiRequest<{ stocks: ApiStockRecord[] }>(
     API_ENDPOINTS.inventory.stocks,
-    { method: "GET", authMode: "app", query: params },
+    { method: "GET", authMode: "app", query: params, signal },
   );
   return res.stocks ?? [];
 }
 
-export async function listStockMovementsApi(params?: {
-  branchId?: BranchId;
-  productId?: string;
-  from?: string;
-  to?: string;
-}): Promise<StockMovement[]> {
+export async function listStockMovementsApi(
+  params?: {
+    branchId?: BranchId;
+    productId?: string;
+    from?: string;
+    to?: string;
+  },
+  signal?: AbortSignal,
+): Promise<StockMovement[]> {
   const res = await apiRequest<{ movements: StockMovement[] }>(
     API_ENDPOINTS.inventory.movements,
-    { method: "GET", authMode: "app", query: params },
+    { method: "GET", authMode: "app", query: params, signal },
   );
   return res.movements ?? [];
 }
 
-export async function listStockTransfersApi(params?: {
-  status?: "BERHASIL" | "REFUND";
-  search?: string;
-}): Promise<StockTransfer[]> {
+export async function listStockTransfersApi(
+  params?: {
+    status?: "BERHASIL" | "REFUND";
+    search?: string;
+  },
+  signal?: AbortSignal,
+): Promise<StockTransfer[]> {
   const res = await apiRequest<{ transfers: StockTransfer[] }>(
     API_ENDPOINTS.inventory.transfers,
-    { method: "GET", authMode: "app", query: params },
+    { method: "GET", authMode: "app", query: params, signal },
   );
   return res.transfers ?? [];
 }

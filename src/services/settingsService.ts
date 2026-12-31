@@ -13,13 +13,13 @@ import type {
 // Endpoint Store, Branches, Discount Presets & Review Flags (podomoro-be)
 // ============================================================================
 
-export async function fetchStoreApi(): Promise<{
+export async function fetchStoreApi(signal?: AbortSignal): Promise<{
   store: ApiStorePayload;
   branches: BranchInfo[];
 }> {
   return apiRequest<{ store: ApiStorePayload; branches: BranchInfo[] }>(
     API_ENDPOINTS.stores.current,
-    { method: "GET", authMode: "app" },
+    { method: "GET", authMode: "app", signal },
   );
 }
 
@@ -39,10 +39,12 @@ export async function updateStoreProfileApi(
   return res.store;
 }
 
-export async function listBranchesApi(): Promise<BranchInfo[]> {
+export async function listBranchesApi(
+  signal?: AbortSignal,
+): Promise<BranchInfo[]> {
   const res = await apiRequest<{ branches: BranchInfo[] }>(
     API_ENDPOINTS.branches.list,
-    { method: "GET", authMode: "app" },
+    { method: "GET", authMode: "app", signal },
   );
   return res.branches;
 }
@@ -103,10 +105,12 @@ export async function updateBranchSettingsApi(
   });
 }
 
-export async function listDiscountPresetsApi(): Promise<DiscountPreset[]> {
+export async function listDiscountPresetsApi(
+  signal?: AbortSignal,
+): Promise<DiscountPreset[]> {
   const res = await apiRequest<{ presets: DiscountPreset[] }>(
     API_ENDPOINTS.settings.discountPresets,
-    { method: "GET", authMode: "app" },
+    { method: "GET", authMode: "app", signal },
   );
   return res.presets.map((p) => ({ ...p, value: Number(p.value) }));
 }
@@ -156,10 +160,12 @@ export async function updateMaxCustomAmountApi(
   return res.maxCustomAmount;
 }
 
-export async function listReviewFlagsApi(): Promise<AdminReviewFlag[]> {
+export async function listReviewFlagsApi(
+  signal?: AbortSignal,
+): Promise<AdminReviewFlag[]> {
   const res = await apiRequest<{ reviewFlags: AdminReviewFlag[] }>(
     API_ENDPOINTS.settings.reviewFlags,
-    { method: "GET", authMode: "app" },
+    { method: "GET", authMode: "app", signal },
   );
   return res.reviewFlags;
 }

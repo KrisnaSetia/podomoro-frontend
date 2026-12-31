@@ -11,10 +11,12 @@ export type CreateCustomerInput = Omit<
 // Endpoint Supplier Companies, Suppliers & Customers (podomoro-be)
 // ============================================================================
 
-export async function listSupplierCompaniesApi(): Promise<SupplierCompany[]> {
+export async function listSupplierCompaniesApi(
+  signal?: AbortSignal,
+): Promise<SupplierCompany[]> {
   const res = await apiRequest<{ companies: SupplierCompany[] }>(
     API_ENDPOINTS.partners.supplierCompanies,
-    { method: "GET", authMode: "app" },
+    { method: "GET", authMode: "app", signal },
   );
   return res.companies;
 }
@@ -47,10 +49,12 @@ export async function deleteSupplierCompanyApi(id: string): Promise<void> {
   );
 }
 
-export async function listSuppliersApi(): Promise<Supplier[]> {
+export async function listSuppliersApi(
+  signal?: AbortSignal,
+): Promise<Supplier[]> {
   const res = await apiRequest<{ suppliers: Supplier[] }>(
     API_ENDPOINTS.partners.suppliers,
-    { method: "GET", authMode: "app" },
+    { method: "GET", authMode: "app", signal },
   );
   return res.suppliers.map((s) => ({
     ...s,
@@ -88,10 +92,12 @@ export async function deleteSupplierApi(supplierId: string): Promise<void> {
   );
 }
 
-export async function listCustomersApi(): Promise<Customer[]> {
+export async function listCustomersApi(
+  signal?: AbortSignal,
+): Promise<Customer[]> {
   const res = await apiRequest<{ customers: Customer[] }>(
     API_ENDPOINTS.partners.customers,
-    { method: "GET", authMode: "app" },
+    { method: "GET", authMode: "app", signal },
   );
   return res.customers.map(normalizeCustomer);
 }

@@ -53,40 +53,80 @@ async function loadWorkspace(
     suppliers: Awaited<ReturnType<typeof listSuppliersApi>>;
     customers: Awaited<ReturnType<typeof listCustomersApi>>;
     categoryRows: Awaited<ReturnType<typeof listCategoriesApi>>;
-  }
+  },
+  signal?: AbortSignal
 ) {
   const management = role !== 'kasir';
-  const [
-    profile,
-    branches,
-    users,
-    presets,
-    flags,
-    companies,
-    suppliers,
-    customers,
-    categories,
-    rows,
-    stocks,
-    movements,
-    transfers,
-    history,
-  ] = await Promise.all([
-    cached ? null : management ? fetchStoreApi() : getDeviceAccountsApi(),
-    cached?.branches ?? listBranchesApi(),
-    cached?.users ?? (role === 'owner' ? listUsersApi() : []),
-    cached?.discountPresets ?? listDiscountPresetsApi(),
-    management ? listReviewFlagsApi() : [],
-    cached?.supplierCompanies ?? (management ? listSupplierCompaniesApi() : []),
-    cached?.suppliers ?? (management ? listSuppliersApi() : []),
-    management ? listCustomersApi() : (cached?.customers ?? listCustomersApi()),
-    cached?.categoryRows ?? (management ? listCategoriesApi() : []),
-    listProductsApi(),
-    listStocksApi(),
-    management ? listStockMovementsApi() : [],
-    management ? listStockTransfersApi() : [],
-    listTransactionsApi(),
+
+  // Wave 1: core store, branches (reused from fetchStoreApi for management), categories, products
+  const [profile, fallbackBranches, categories, rows] = await Promise.all([
+    cached
+      ? Promise.resolve(null)
+      : management
+        ? fetchStoreApi(signal)
+        : getDeviceAccountsApi(signal),
+    cached?.branches
+      ? Promise.resolve(cached.branches)
+      : management
+        ? Promise.resolve(null)
+        : listBranchesApi(signal),
+    cached?.categoryRows
+      ? Promise.resolve(cached.categoryRows)
+      : management
+        ? listCategoriesApi(signal)
+        : Promise.resolve([]),
+    listProductsApi(signal),
   ]);
+  const branches =
+    fallbackBranches ?? (profile && 'branches' in profile ? profile.branches : []);
+
+  if (signal?.aborted) {
+    throw new ApiClientError('Permintaan dibatalkan.', 408, 'ABORTED');
+  }
+
+  // Wave 2: stocks, presets, customers, recent transactions
+  const [stocks, presets, customers, history] = await Promise.all([
+    listStocksApi(undefined, signal),
+    cached?.discountPresets
+      ? Promise.resolve(cached.discountPresets)
+      : listDiscountPresetsApi(signal),
+    management
+      ? listCustomersApi(signal)
+      : (cached?.customers ?? listCustomersApi(signal)),
+    listTransactionsApi(undefined, signal),
+  ]);
+
+  if (signal?.aborted) {
+    throw new ApiClientError('Permintaan dibatalkan.', 408, 'ABORTED');
+  }
+
+  // Wave 3 (management only): users, review flags, supplier companies, suppliers
+  const [users, flags, companies, suppliers] = management
+    ? await Promise.all([
+        cached?.users
+          ? Promise.resolve(cached.users)
+          : role === 'owner'
+            ? listUsersApi(signal)
+            : Promise.resolve([]),
+        listReviewFlagsApi(signal),
+        cached?.supplierCompanies
+          ? Promise.resolve(cached.supplierCompanies)
+          : listSupplierCompaniesApi(signal),
+        cached?.suppliers ? Promise.resolve(cached.suppliers) : listSuppliersApi(signal),
+      ])
+    : [[], [], [], []];
+
+  if (signal?.aborted) {
+    throw new ApiClientError('Permintaan dibatalkan.', 408, 'ABORTED');
+  }
+
+  // Wave 4 (management only): stock movements & transfers
+  const [movements, transfers] = management
+    ? await Promise.all([
+        listStockMovementsApi(undefined, signal),
+        listStockTransfersApi(undefined, signal),
+      ])
+    : [[], []];
   const products = rows.map((p) => normalizeApiProduct(p, stocks, categories));
   const names = new Map(products.map((p) => [p.id, p.name]));
   const branchNames = new Map(branches.map((b) => [b.id, b.name]));
@@ -192,14 +232,20 @@ function useWorkspaceState(scope: string) {
   const key = 'purnakas_snapshot_v1:' + scope;
   const [data, setData] = useState<Workspace | null>(() => (scope ? readSnapshot(key) : empty));
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
   const generation = useRef(0);
+  const activeController = useRef<AbortController | null>(null);
   const refresh = useCallback(
     async (cached?: Workspace) => {
       if (!scope || !currentUser || !isOnline) return;
+      activeController.current?.abort();
+      const controller = new AbortController();
+      activeController.current = controller;
       const run = ++generation.current;
+      setLoading(true);
       try {
-        const next = await loadWorkspace(currentUser.role, cached);
-        if (generation.current !== run) return;
+        const next = await loadWorkspace(currentUser.role, cached, controller.signal);
+        if (controller.signal.aborted || generation.current !== run) return;
         if (next.storeProfile.storeId !== currentUser.storeId)
           throw new Error('Toko aktif berubah. Silakan masuk kembali.');
         setData(next);
@@ -211,9 +257,14 @@ function useWorkspaceState(scope: string) {
           sessionStorage.removeItem(key);
         }
       } catch (e) {
-        if (generation.current !== run) return;
+        if (controller.signal.aborted || generation.current !== run) return;
         setError(errorMessage(e));
         showToast('error', errorMessage(e), 'Data toko belum diperbarui');
+      } finally {
+        if (activeController.current === controller) {
+          activeController.current = null;
+          setLoading(false);
+        }
       }
     },
     [scope, currentUser, isOnline, key, showToast]
@@ -224,6 +275,8 @@ function useWorkspaceState(scope: string) {
     return () => {
       window.clearTimeout(initial);
       generation.current++;
+      activeController.current?.abort();
+      activeController.current = null;
     };
   }, [refresh]);
 
@@ -269,6 +322,7 @@ function useWorkspaceState(scope: string) {
     setLocal,
     data: data ?? empty,
     ready: Boolean(data),
+    loading,
     error,
     refresh,
     mutate,
@@ -297,10 +351,11 @@ export function StoreHydrationBridge({ children, scope }: { children: ReactNode;
         {(state.error || !isOnline) && (
           <div className="flex gap-4 justify-center">
             <button
-              className="rounded-full bg-[#1C342C] px-4 py-2 text-[#FCFBF8]"
+              className="rounded-full bg-[#1C342C] px-4 py-2 text-[#FCFBF8] disabled:opacity-50"
+              disabled={state.loading}
               onClick={() => void state.refresh()}
             >
-              Coba lagi
+              {state.loading ? 'Memuat...' : 'Coba lagi'}
             </button>
             <button onClick={logoutAccount}>Keluar</button>
           </div>

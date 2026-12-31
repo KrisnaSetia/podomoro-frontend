@@ -16,14 +16,12 @@ interface MfaSetupPanelProps {
   onVerified: () => void;
   title?: string;
   subtitle?: string;
-  completeLabel?: string;
 }
 
 export function MfaSetupPanel({
   onVerified,
   title = 'Aktivasi Autentikator (MFA)',
   subtitle = 'Pindai QR Code menggunakan Google Authenticator atau Authy, lalu masukkan 6 digit kode OTP.',
-  completeLabel = 'Lanjutkan',
 }: MfaSetupPanelProps) {
   const { showToast } = useUiFeedback();
 
@@ -188,25 +186,16 @@ export function MfaSetupPanel({
 
   if (isVerifiedStep) {
     return (
-      <div className="rounded-2xl border border-[#A9CD9E] bg-[#EAF3E7] p-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <CheckCircle2 className="w-5 h-5 text-[#506F57] shrink-0" />
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-[#1C342C]">
-              Autentikator MFA Sudah Aktif
-            </p>
-            <p className="text-xs text-[#435B4D] truncate">
-              Akun Anda telah terlindungi dengan kode OTP Authenticator.
-            </p>
-          </div>
+      <div className="rounded-2xl border border-[#A9CD9E] bg-[#EAF3E7] p-4 flex items-center gap-2.5">
+        <CheckCircle2 className="w-5 h-5 text-[#506F57] shrink-0" />
+        <div className="min-w-0">
+          <p className="text-sm font-bold text-[#1C342C]">
+            Autentikator MFA Sudah Aktif
+          </p>
+          <p className="text-xs text-[#435B4D] truncate">
+            Akun Anda telah terlindungi dengan kode OTP Authenticator.
+          </p>
         </div>
-        <button
-          type="button"
-          onClick={onVerified}
-          className="min-h-[40px] px-4 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-xs font-bold shrink-0 cursor-pointer"
-        >
-          {completeLabel}
-        </button>
       </div>
     );
   }

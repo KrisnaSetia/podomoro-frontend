@@ -256,10 +256,13 @@ export async function activateDeviceApi(
   return res;
 }
 
-export async function getDeviceAccountsApi(): Promise<DeviceAccountsResponse> {
+export async function getDeviceAccountsApi(
+  signal?: AbortSignal,
+): Promise<DeviceAccountsResponse> {
   return apiRequest<DeviceAccountsResponse>(API_ENDPOINTS.devices.meAccounts, {
     method: "GET",
     authMode: "device",
+    signal,
   });
 }
 
@@ -382,12 +385,15 @@ export async function deleteActivationCodeApi(id: string): Promise<void> {
 // Endpoint CRUD Users (Khusus Owner)
 // ============================================================================
 
-export async function listUsersApi(): Promise<UserAccount[]> {
+export async function listUsersApi(
+  signal?: AbortSignal,
+): Promise<UserAccount[]> {
   const res = await apiRequest<{ users: ApiUserPayload[] }>(
     API_ENDPOINTS.users.list,
     {
       method: "GET",
       authMode: "app",
+      signal,
     },
   );
   return res.users.map(mapApiUserToUserAccount);

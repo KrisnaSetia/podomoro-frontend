@@ -131,7 +131,7 @@ export function LoginPage() {
     ]);
 
     if (aalData?.currentLevel === "aal2") {
-      resolveOwnerStoreAndProceed(user);
+      await resolveOwnerStoreAndProceed(user);
       return;
     }
 
@@ -156,11 +156,16 @@ export function LoginPage() {
     if (searchParams.get("sso") !== "1") return;
     if (phase !== "credentials") return;
 
+    let cancelled = false;
     void supabase.auth.getUser().then(({ data }) => {
-      if (data.user) {
+      if (!cancelled && data.user) {
         void evaluateMfaAndProceed(data.user);
       }
     });
+
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
@@ -258,7 +263,7 @@ export function LoginPage() {
       const { data } = await supabase.auth.getUser();
       const verifiedUser = data.user ?? authUser;
       if (verifiedUser) {
-        resolveOwnerStoreAndProceed(verifiedUser);
+        await resolveOwnerStoreAndProceed(verifiedUser);
       }
     } catch (err) {
       const msg = extractAuthErrorMessage(err);
@@ -639,7 +644,6 @@ export function LoginPage() {
             <MfaSetupPanel
               title="Wajib Aktifkan MFA Terlebih Dahulu"
               subtitle="Akun Owner Anda belum mengaktifkan Authenticator. Pindai QR Code berikut sebelum mengikat perangkat."
-              completeLabel="Lanjutkan ke Pemilihan Cabang"
               onVerified={() => resolveOwnerStoreAndProceed(authUser)}
             />
           </div>

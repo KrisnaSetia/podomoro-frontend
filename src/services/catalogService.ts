@@ -135,10 +135,12 @@ export function mapProductToBackendPayload(
 // Endpoint Categories & Products (podomoro-be)
 // ============================================================================
 
-export async function listCategoriesApi(): Promise<Category[]> {
+export async function listCategoriesApi(
+  signal?: AbortSignal,
+): Promise<Category[]> {
   const res = await apiRequest<{ categories: Category[] }>(
     API_ENDPOINTS.catalog.categories,
-    { method: "GET", authMode: "app" },
+    { method: "GET", authMode: "app", signal },
   );
   return res.categories;
 }
@@ -158,9 +160,12 @@ export async function deleteCategoryApi(id: string): Promise<void> {
   );
 }
 
-export async function listProductsApi() {
+export async function listProductsApi(signal?: AbortSignal) {
   return (
-    await apiRequest<{ products: ApiProduct[] }>(API_ENDPOINTS.catalog.products)
+    await apiRequest<{ products: ApiProduct[] }>(
+      API_ENDPOINTS.catalog.products,
+      { signal },
+    )
   ).products;
 }
 
