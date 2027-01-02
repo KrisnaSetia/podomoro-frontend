@@ -3,6 +3,7 @@ import {
   DateRangeFilterBar,
   type DatePresetId,
 } from "@/src/components/DateRangeFilterBar";
+import { BranchFilterDropdown } from "@/src/components/store-management/BranchFilterDropdown";
 import { useSettings } from "@/src/context/SettingsContext";
 import type { BranchId } from "@/src/types/auth";
 
@@ -33,21 +34,12 @@ export function StoreTransactionFilterBar({
   onSearchQueryChange,
   onDateRangeChange,
 }: StoreTransactionFilterBarProps) {
-  const { activeBranches, storeProfile } = useSettings();
-  const isSingleBranch = activeBranches.length <= 1;
-
-  const filterOptions: { id: TransactionsBranchFilter; label: string }[] = [
-    { id: "ALL", label: "Semua" },
-    ...activeBranches.map((b) => ({
-      id: b.id,
-      label: b.name,
-    })),
-  ];
+  const { storeProfile } = useSettings();
 
   return (
     <div className="space-y-3.5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight text-[#1C342C]">
             {storeProfile.storeName
               ? `Riwayat Transaksi ${storeProfile.storeName}`
@@ -58,24 +50,10 @@ export function StoreTransactionFilterBar({
           </p>
         </div>
 
-        {!isSingleBranch && (
-          <div className="inline-flex flex-wrap p-1 rounded-xl bg-[#FCFBF8] border border-[#DFE5DC] self-start sm:self-auto shrink-0">
-            {filterOptions.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onBranchFilterChange(opt.id)}
-                className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                  branchFilter === opt.id
-                    ? "bg-[#1C342C] text-[#FCFBF8]"
-                    : "text-[#435B4D] hover:text-[#1C342C]"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        )}
+        <BranchFilterDropdown
+          value={branchFilter}
+          onChange={onBranchFilterChange}
+        />
       </div>
 
       {/* Filter Waktu (Kiri) + Search Bar (Kanan) */}

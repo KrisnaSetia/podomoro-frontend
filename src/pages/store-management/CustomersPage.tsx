@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Award, Search, UserPlus, Users, X } from 'lucide-react';
 import { AddCustomerModal } from '@/src/components/modal/store-management/AddCustomerModal';
+import { BranchFilterDropdown } from '@/src/components/store-management/BranchFilterDropdown';
 import { CustomerDirectoryTable } from '@/src/components/store-management/customers/CustomerDirectoryTable';
 import { TopSpenderList } from '@/src/components/store-management/customers/TopSpenderList';
 import { usePartners } from '@/src/context/PartnerContext';
@@ -94,8 +95,8 @@ export function CustomersPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight text-[#1C342C]">
             Pelanggan &amp; Top Spender
           </h1>
@@ -104,29 +105,10 @@ export function CustomersPage() {
           </p>
         </div>
 
-        {activeBranches.length > 1 && (
-          <div className="inline-flex flex-wrap p-1 rounded-xl bg-[#FCFBF8] border border-[#DFE5DC]">
-            {(
-              [
-                { id: 'ALL', label: 'Semua Cabang' },
-                ...activeBranches.map((b) => ({ id: b.id, label: b.name })),
-              ] as { id: 'ALL' | BranchId; label: string }[]
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setBranchFilter(opt.id)}
-                className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                  effectiveBranchFilter === opt.id
-                    ? 'bg-[#1C342C] text-[#FCFBF8]'
-                    : 'text-[#435B4D] hover:text-[#1C342C]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        )}
+        <BranchFilterDropdown
+          value={effectiveBranchFilter}
+          onChange={setBranchFilter}
+        />
       </div>
 
       {/* Sub-tabs & Add Button */}

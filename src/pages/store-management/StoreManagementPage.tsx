@@ -147,7 +147,7 @@ export function StoreManagementPage({
     {
       id: "transfers",
       to: "/admin/transfers",
-      label: "Transfer Antar-Cabang",
+      label: "Transfer Antar Cabang",
       icon: ArrowLeftRight,
     },
     {
@@ -159,7 +159,7 @@ export function StoreManagementPage({
     {
       id: "customers",
       to: "/admin/customers",
-      label: "Pelanggan & Top Spender",
+      label: "Daftar Pelanggan",
       icon: Users,
     },
     {

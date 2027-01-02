@@ -31,7 +31,7 @@ export function DashboardKpiCards({
           {formatRupiah(totalOmzet)}
         </p>
         <p className="mt-2 text-xs text-[#526B65] tabular-nums">
-          Barang reguler:{' '}
+          Produk Reguler:{' '}
           <span className="font-semibold text-[#1C342C]">
             {formatRupiah(regularOmzet)}
           </span>
@@ -51,7 +51,7 @@ export function DashboardKpiCards({
           {formatRupiah(netProductProfit)}
         </p>
         <div className="mt-2 flex items-center justify-between text-xs text-[#526B65] tabular-nums">
-          <span>Penjualan Custom (terpisah):</span>
+          <span>Penjualan Item Custom:</span>
           <span className="font-bold text-[#1C342C]">
             {formatRupiah(customSalesTotal)}
           </span>
@@ -71,7 +71,7 @@ export function DashboardKpiCards({
           {trxCount} Transaksi
         </p>
         <p className="mt-2 text-xs text-[#526B65] tabular-nums">
-          Rata-rata belanja:{' '}
+          Rata-rata Belanja:{' '}
           <span className="font-bold text-[#1C342C]">
             {formatRupiah(avgBasket)}
           </span>

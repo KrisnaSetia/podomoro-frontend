@@ -11,6 +11,7 @@ import {
   Unplug,
 } from "lucide-react";
 import { DataTable, type DataTableColumn } from "@/src/components/DataTable";
+import { SkeletonBlock } from "@/src/components/LoadingState";
 import { SelectDropdown } from "@/src/components/SelectDropdown";
 import { useSession } from "@/src/context/SessionContext";
 import { useSettings } from "@/src/context/SettingsContext";
@@ -336,7 +337,7 @@ export function SettingsDevicesPage() {
         </h1>
         <p className="text-xs sm:text-sm text-[#526B65] mt-0.5">
           Buat kode aktivasi sekali pakai untuk kasir, pantau perangkat terikat
-          per cabang, dan putus koneksi jarak jauh.
+          per cabang, dan putus koneksi jarak jauh
         </p>
       </div>
 
@@ -351,8 +352,8 @@ export function SettingsDevicesPage() {
               Kode Aktivasi Perangkat Sekali Pakai
             </h2>
             <p className="text-xs text-[#526B65]">
-              Berlaku 10 menit agar Admin/Kasir dapat mengikat perangkat baru
-              tanpa email, password, dan MFA Owner.
+              Berlaku 10 menit untuk mendaftarkan perangkat baru
+              tanpa email, password, dan MFA
             </p>
           </div>
         </div>
@@ -496,19 +497,56 @@ export function SettingsDevicesPage() {
           />
         </div>
 
-        <DataTable
-          tableType="table-only"
-          data={filteredDevices}
-          columns={columns}
-          getRowKey={(d) => d.id}
-          emptyState={
-            <div className="py-10 text-center text-sm text-[#526B65]">
-              {isLoading
-                ? "Memuat daftar perangkat..."
-                : "Belum ada perangkat terikat pada filter ini."}
+        {isLoading ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-2xl border border-[#DFE5DC] bg-[#FCFBF8] overflow-hidden"
+          >
+            <span className="sr-only">Memuat daftar perangkat...</span>
+            <div className="hidden sm:grid grid-cols-12 gap-3 px-4 py-3 bg-[#F6F5F0] border-b border-[#DFE5DC]">
+              <SkeletonBlock className="h-3 col-span-4" />
+              <SkeletonBlock className="h-3 col-span-2" />
+              <SkeletonBlock className="h-3 col-span-2" />
+              <SkeletonBlock className="h-3 col-span-2" />
+              <SkeletonBlock className="h-3 col-span-2" />
             </div>
-          }
-        />
+            <div className="divide-y divide-[#E8ECE5]">
+              {[0, 1, 2, 3].map((idx) => (
+                <div
+                  key={idx}
+                  className="px-4 py-3.5 flex flex-wrap sm:grid sm:grid-cols-12 items-center gap-3"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1 sm:col-span-4">
+                    <SkeletonBlock className="w-8 h-8 rounded-lg shrink-0" />
+                    <div className="space-y-1.5 flex-1 min-w-0">
+                      <SkeletonBlock className="h-3.5 w-32 max-w-full" />
+                      <SkeletonBlock className="h-2.5 w-24 max-w-full" />
+                    </div>
+                  </div>
+                  <SkeletonBlock className="h-5 w-24 rounded-full sm:col-span-2" />
+                  <SkeletonBlock className="h-5 w-20 rounded-full sm:col-span-2" />
+                  <SkeletonBlock className="h-3.5 w-20 sm:col-span-2" />
+                  <div className="sm:col-span-2 flex justify-end">
+                    <SkeletonBlock className="h-8 w-24 rounded-lg" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <DataTable
+            tableType="table-only"
+            data={filteredDevices}
+            columns={columns}
+            getRowKey={(d) => d.id}
+            emptyState={
+              <div className="py-10 text-center text-sm text-[#526B65]">
+                Belum ada perangkat terikat pada filter ini.
+              </div>
+            }
+          />
+        )}
       </section>
     </div>
   );

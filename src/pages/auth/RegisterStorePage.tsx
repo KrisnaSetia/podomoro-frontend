@@ -2,7 +2,7 @@ import { resolveImage } from "@/src/services/uploadService";
 import { updateStoreProfileApi } from "@/src/services/settingsService";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { User } from "@supabase/supabase-js";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
@@ -14,6 +14,7 @@ import {
   Eye,
   EyeOff,
   ImagePlus,
+  Loader2,
   Plus,
   Store,
   Trash2,
@@ -55,7 +56,6 @@ const STEP_LABELS = [
 ] as const;
 
 export function RegisterStorePage() {
-  const [searchParams] = useSearchParams();
   const [isFinishing, setIsFinishing] = useState(false);
   const { bindDevice, login, setActivePosBranchId } = useSession();
   const { showToast } = useUiFeedback();
@@ -66,19 +66,21 @@ export function RegisterStorePage() {
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
 
   // Supabase Auth state
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [confirmationEmail, setConfirmationEmail] = useState("");
   const [isMfaDone, setIsMfaDone] = useState(false);
 
-  // Step 1: Akun Owner
-  const [username, setUsername] = useState("");
-  const [pin, setPin] = useState("");
+  // Step 1: Akun Owner (Supabase Auth)
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  // Step 2: Pemilik & Toko
+  // Step 2: Pemilik, Kredensial Operasional & Toko
+  const [username, setUsername] = useState("");
+  const [pin, setPin] = useState("");
+  const [showPin, setShowPin] = useState(false);
   const [ownerName, setOwnerName] = useState("");
   const [ownerEmail, setOwnerEmail] = useState("");
   const [ownerPhone, setOwnerPhone] = useState("");
@@ -99,8 +101,6 @@ export function RegisterStorePage() {
   const [registerDeviceType, setRegisterDeviceType] =
     useState<DeviceType>("owner_personal");
 
-  const isFromSso = searchParams.get("sso") === "1";
-
   const syncUser = (user: User | null) => {
     if (!user) {
       setAuthUser(null);
@@ -111,6 +111,7 @@ export function RegisterStorePage() {
     const primaryEmail = user.email?.trim().toLowerCase() ?? "";
 
     setAuthUser(user);
+    setConfirmationEmail("");
 
     if (primaryEmail) {
       setEmail((prev) => prev || primaryEmail);
@@ -130,13 +131,30 @@ export function RegisterStorePage() {
   };
 
   useEffect(() => {
+    let active = true;
+
+    void supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        syncUser(data.session?.user ?? null);
+      })
+      .finally(() => {
+        if (active) setIsCheckingSession(false);
+      });
+
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
       syncUser(session?.user ?? null);
+      setIsCheckingSession(false);
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const handleGoogleSignUp = async () => {
@@ -174,22 +192,8 @@ export function RegisterStorePage() {
   };
 
   const handleCreateSupabaseAccount = async () => {
-    const cleanUsername = username.trim().toLowerCase();
-    const cleanPin = pin.replace(/\D/g, "");
     const cleanEmail = email.trim().toLowerCase();
 
-    if (!cleanUsername || cleanUsername.length < 3) {
-      setErrorMessage("Username Owner wajib diisi minimal 3 karakter.");
-      return;
-    }
-    if (/\s/.test(cleanUsername)) {
-      setErrorMessage("Username tidak boleh mengandung spasi.");
-      return;
-    }
-    if (cleanPin.length < 4 || cleanPin.length > 6) {
-      setErrorMessage("PIN Owner wajib diisi 4 sampai 6 digit angka.");
-      return;
-    }
     if (!cleanEmail || !cleanEmail.includes("@")) {
       setErrorMessage("Email Owner wajib diisi dengan format yang valid.");
       return;
@@ -215,7 +219,6 @@ export function RegisterStorePage() {
         options: {
           emailRedirectTo: `${window.location.origin}/register?sso=1`,
           data: {
-            purnakas_username: cleanUsername,
             role: "owner",
           },
         },
@@ -230,7 +233,6 @@ export function RegisterStorePage() {
       setPassword("");
       setConfirmPassword("");
       if (!data.session) {
-        setPin("");
         setConfirmationEmail(cleanEmail);
         return;
       }
@@ -317,7 +319,8 @@ export function RegisterStorePage() {
       setErrorMessage("Nama pemilik toko wajib diisi.");
       return;
     }
-    if (!ownerEmail.trim() || !ownerEmail.includes("@")) {
+    const effectiveOwnerEmail = (ownerEmail || email).trim();
+    if (!effectiveOwnerEmail || !effectiveOwnerEmail.includes("@")) {
       setErrorMessage("Email pemilik wajib diisi dengan format valid.");
       return;
     }
@@ -435,8 +438,6 @@ export function RegisterStorePage() {
     }
   };
 
-  const showUsernamePinInStep2 = isFromSso || !username.trim() || !pin.trim();
-
   return (
     <main className="min-h-screen w-full bg-[#F6F5F0] flex items-center justify-center p-4 sm:p-6">
       <section
@@ -496,7 +497,24 @@ export function RegisterStorePage() {
         {/* STEP 1: Akun Owner + MFA QR Code */}
         {step === 1 && (
           <div className="space-y-4">
-            {confirmationEmail ? (
+            {isCheckingSession ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-2xl border border-[#DFE5DC] bg-[#F6F5F0] p-6 flex flex-col items-center text-center gap-2.5"
+              >
+                <Loader2
+                  className="w-6 h-6 text-[#506F57] animate-spin"
+                  aria-hidden="true"
+                />
+                <p className="text-sm font-bold text-[#1C342C]">
+                  Memeriksa sesi pendaftaran...
+                </p>
+                <p className="text-xs text-[#526B65]">
+                  Mohon tunggu sebentar, sedang mengecek status akun Anda.
+                </p>
+              </div>
+            ) : confirmationEmail ? (
               <div
                 role="status"
                 className="rounded-2xl border border-[#A9CD9E] bg-[#EAF3E7] p-4 text-sm text-[#1C342C] space-y-2"
@@ -508,11 +526,11 @@ export function RegisterStorePage() {
                   spam.
                 </p>
                 <p>
-                  Setelah email terkonfirmasi, kamu juga bisa melanjutkan lewat
-                  halaman masuk.
+                  Setelah email terkonfirmasi, silahkan refresh halaman ini atau
+                  bisa melanjutkan lewat halaman masuk.
                 </p>
                 <Link className="inline-flex font-bold underline" to="/login">
-                  Masuk sebagai Owner
+                  Menuju ke Halaman Login
                 </Link>
               </div>
             ) : !authUser ? (
@@ -525,52 +543,8 @@ export function RegisterStorePage() {
 
                 <div className="flex items-center gap-3 text-[11px] font-semibold text-[#6F866C]">
                   <span className="h-px flex-1 bg-[#DFE5DC]" />
-                  <span>atau daftar dengan Email Owner</span>
+                  <span>atau daftar dengan Email</span>
                   <span className="h-px flex-1 bg-[#DFE5DC]" />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label
-                      htmlFor="reg-username"
-                      className="block text-sm font-medium text-[#435B4D] mb-1.5"
-                    >
-                      Username Owner
-                    </label>
-                    <input
-                      id="reg-username"
-                      type="text"
-                      value={username}
-                      onChange={(e) => {
-                        setUsername(e.target.value);
-                        if (errorMessage) setErrorMessage("");
-                      }}
-                      placeholder="Contoh: owner_berkah"
-                      className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="reg-pin"
-                      className="block text-sm font-medium text-[#435B4D] mb-1.5"
-                    >
-                      PIN Kasir / Owner (4–6 Digit)
-                    </label>
-                    <input
-                      id="reg-pin"
-                      type="password"
-                      inputMode="numeric"
-                      maxLength={6}
-                      value={pin}
-                      onChange={(e) => {
-                        setPin(e.target.value.replace(/\D/g, "").slice(0, 6));
-                        if (errorMessage) setErrorMessage("");
-                      }}
-                      placeholder="Contoh: 123456"
-                      className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] font-mono tracking-widest text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
-                    />
-                  </div>
                 </div>
 
                 <div>
@@ -578,7 +552,10 @@ export function RegisterStorePage() {
                     htmlFor="reg-email"
                     className="block text-sm font-medium text-[#435B4D] mb-1.5"
                   >
-                    Email Owner
+                    Email{" "}
+                    <span className="text-red-500" aria-hidden="true">
+                      *
+                    </span>
                   </label>
                   <input
                     id="reg-email"
@@ -588,7 +565,7 @@ export function RegisterStorePage() {
                       setEmail(e.target.value);
                       if (errorMessage) setErrorMessage("");
                     }}
-                    placeholder="nama@tokoanda.id"
+                    placeholder="Masukkan email anda"
                     className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
                   />
                 </div>
@@ -599,7 +576,10 @@ export function RegisterStorePage() {
                       htmlFor="reg-password"
                       className="block text-sm font-medium text-[#435B4D] mb-1.5"
                     >
-                      Password (Min. 8 Karakter)
+                      Password{" "}
+                      <span className="text-red-500" aria-hidden="true">
+                        *
+                      </span>
                     </label>
                     <div className="relative">
                       <input
@@ -637,7 +617,10 @@ export function RegisterStorePage() {
                       htmlFor="reg-confirm-password"
                       className="block text-sm font-medium text-[#435B4D] mb-1.5"
                     >
-                      Konfirmasi Password
+                      Konfirmasi Password{" "}
+                      <span className="text-red-500" aria-hidden="true">
+                        *
+                      </span>
                     </label>
                     <input
                       id="reg-confirm-password"
@@ -659,9 +642,7 @@ export function RegisterStorePage() {
                   onClick={() => void handleCreateSupabaseAccount()}
                   className="w-full min-h-[46px] rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-sm font-bold disabled:opacity-50 cursor-pointer transition-colors"
                 >
-                  {isSubmittingAuth
-                    ? "Membuat Akun Owner..."
-                    : "Buat Akun Owner"}
+                  {isSubmittingAuth ? "Membuat Akun..." : "Buat Akun Owner"}
                 </button>
               </>
             ) : (
@@ -672,7 +653,9 @@ export function RegisterStorePage() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => void supabase.auth.signOut()}
+                    onClick={() =>
+                      void supabase.auth.signOut({ scope: "local" })
+                    }
                     className="font-bold text-[#435B4D] hover:text-red-700 shrink-0 cursor-pointer"
                   >
                     Ganti Akun
@@ -681,6 +664,7 @@ export function RegisterStorePage() {
 
                 <MfaSetupPanel
                   key={authUser.id}
+                  initialVerified={isMfaDone}
                   onVerified={() => {
                     setIsMfaDone(true);
                     setErrorMessage("");
@@ -740,37 +724,43 @@ export function RegisterStorePage() {
               </div>
 
               <div className="flex-1 w-full space-y-3.5">
-                {showUsernamePinInStep2 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label
-                        htmlFor="reg-step2-username"
-                        className="block text-sm font-medium text-[#435B4D] mb-1.5"
-                      >
-                        Username Owner
-                      </label>
-                      <input
-                        id="reg-step2-username"
-                        type="text"
-                        value={username}
-                        onChange={(e) => {
-                          setUsername(e.target.value);
-                          if (errorMessage) setErrorMessage("");
-                        }}
-                        placeholder="owner_toko"
-                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="reg-step2-pin"
-                        className="block text-sm font-medium text-[#435B4D] mb-1.5"
-                      >
-                        PIN Owner (4–6 Digit)
-                      </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="reg-step2-username"
+                      className="block text-sm font-medium text-[#435B4D] mb-1.5"
+                    >
+                      Username Owner{" "}
+                      <span className="text-red-500" aria-hidden="true">
+                        *
+                      </span>
+                    </label>
+                    <input
+                      id="reg-step2-username"
+                      type="text"
+                      value={username}
+                      onChange={(e) => {
+                        setUsername(e.target.value);
+                        if (errorMessage) setErrorMessage("");
+                      }}
+                      placeholder="Contoh: owner_berkah"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="reg-step2-pin"
+                      className="block text-sm font-medium text-[#435B4D] mb-1.5"
+                    >
+                      PIN Owner (4–6 Digit){" "}
+                      <span className="text-red-500" aria-hidden="true">
+                        *
+                      </span>
+                    </label>
+                    <div className="relative">
                       <input
                         id="reg-step2-pin"
-                        type="password"
+                        type={showPin ? "text" : "password"}
                         inputMode="numeric"
                         maxLength={6}
                         value={pin}
@@ -778,19 +768,34 @@ export function RegisterStorePage() {
                           setPin(e.target.value.replace(/\D/g, "").slice(0, 6));
                           if (errorMessage) setErrorMessage("");
                         }}
-                        placeholder="123456"
-                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] font-mono tracking-widest text-sm"
+                        placeholder="Contoh: 123456"
+                        className="w-full min-h-[44px] pl-3.5 pr-11 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] font-mono tracking-widest text-sm placeholder:tracking-normal placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
                       />
+                      <button
+                        type="button"
+                        onClick={() => setShowPin((prev) => !prev)}
+                        aria-label={showPin ? "Sembunyikan PIN" : "Lihat PIN"}
+                        className="absolute inset-y-0 right-0 w-10 flex items-center justify-center text-[#526B65] hover:text-[#1C342C] cursor-pointer"
+                      >
+                        {showPin ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
                     </div>
                   </div>
-                )}
+                </div>
 
                 <div>
                   <label
                     htmlFor="reg-store-name"
                     className="block text-sm font-medium text-[#435B4D] mb-1.5"
                   >
-                    Nama Toko
+                    Nama Toko{" "}
+                    <span className="text-red-500" aria-hidden="true">
+                      *
+                    </span>
                   </label>
                   <input
                     id="reg-store-name"
@@ -810,7 +815,10 @@ export function RegisterStorePage() {
                     htmlFor="reg-owner-name"
                     className="block text-sm font-medium text-[#435B4D] mb-1.5"
                   >
-                    Nama Pemilik
+                    Nama Pemilik{" "}
+                    <span className="text-red-500" aria-hidden="true">
+                      *
+                    </span>
                   </label>
                   <input
                     id="reg-owner-name"
@@ -836,13 +844,11 @@ export function RegisterStorePage() {
                     <input
                       id="reg-owner-email"
                       type="email"
-                      value={ownerEmail}
-                      onChange={(e) => {
-                        setOwnerEmail(e.target.value);
-                        if (errorMessage) setErrorMessage("");
-                      }}
+                      value={ownerEmail || email}
+                      readOnly
+                      aria-readonly="true"
                       placeholder="owner@toko.id"
-                      className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#DFE5DC] bg-[#F6F5F0] text-[#526B65] text-sm cursor-not-allowed focus:outline-none"
                     />
                   </div>
                   <div>
@@ -921,7 +927,10 @@ export function RegisterStorePage() {
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-semibold text-[#435B4D] mb-1">
-                        Nama Cabang
+                        Nama Toko{" "}
+                        <span className="text-red-500" aria-hidden="true">
+                          *
+                        </span>
                       </label>
                       <input
                         type="text"
@@ -960,7 +969,10 @@ export function RegisterStorePage() {
 
                   <div>
                     <label className="block text-xs font-semibold text-[#435B4D] mb-1">
-                      Alamat Cabang
+                      Alamat Toko{" "}
+                      <span className="text-red-500" aria-hidden="true">
+                        *
+                      </span>
                     </label>
                     <input
                       type="text"
@@ -1000,10 +1012,11 @@ export function RegisterStorePage() {
                   </span>
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-[#1C342C]">
-                      Perangkat Pribadi Owner (1/{OWNER_PERSONAL_DEVICE_LIMIT})
+                      Perangkat Pribadi Owner
                     </p>
                     <p className="text-[11px] text-[#526B65] mt-0.5">
-                      Khusus akun Owner di perangkat ini (HP/Laptop pribadi).
+                      Khusus akun Owner (HP/Laptop pribadi) | Maksimal{" "}
+                      {OWNER_PERSONAL_DEVICE_LIMIT} perangkat.
                     </p>
                   </div>
                 </button>
@@ -1022,7 +1035,7 @@ export function RegisterStorePage() {
                   </span>
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-[#1C342C]">
-                      Perangkat Cabang Utama (0/{OWNER_PERSONAL_DEVICE_LIMIT})
+                      Perangkat Cabang
                     </p>
                     <p className="text-[11px] text-[#526B65] mt-0.5">
                       Untuk PC/Tablet operasional toko (Owner, Admin, Kasir).
@@ -1071,7 +1084,7 @@ export function RegisterStorePage() {
             </button>
           )}
 
-          {step === 1 && !confirmationEmail && (
+          {step === 1 && !confirmationEmail && !isCheckingSession && (
             <button
               type="button"
               onClick={handleNextFromStep1}

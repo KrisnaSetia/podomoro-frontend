@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 
 export interface SelectDropdownOption<T extends string = string> {
@@ -113,7 +113,7 @@ export function SelectDropdown<T extends string = string>({
     setOpenUpward(shouldFlipUp);
 
     const minWidth = Math.max(rect.width, 160);
-    const maxWidth = Math.min(340, viewportW - 16);
+    const maxWidth = Math.min(Math.max(340, rect.width), viewportW - 16);
 
     const style: CSSProperties = {
       position: 'fixed',
@@ -237,8 +237,21 @@ export function SelectDropdown<T extends string = string>({
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
                           placeholder={searchPlaceholder}
-                          className="w-full h-8 pl-8 pr-2.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-medium text-[#1C342C] placeholder:text-[#6F866C]/70 focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
+                          className="w-full h-8 pl-8 pr-7 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-xs font-medium text-[#1C342C] placeholder:text-[#6F866C]/70 focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
                         />
+                        {searchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearchQuery('');
+                              searchInputRef.current?.focus();
+                            }}
+                            aria-label="Hapus pencarian"
+                            className="w-6 h-6 rounded-md text-[#526B65] hover:bg-[#EFEFE8] hover:text-[#1C342C] flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}

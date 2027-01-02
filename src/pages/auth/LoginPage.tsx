@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Loader2,
   Lock,
   Mail,
   MapPin,
@@ -30,10 +31,18 @@ import {
 } from "@/src/services/authService";
 import { supabase } from "@/src/services/supabaseClient";
 import type { BranchId, BranchInfo, DeviceType } from "@/src/types/auth";
-import { extractAuthErrorMessage } from "@/src/utils/authErrors";
+import {
+  extractAuthErrorMessage,
+  isStaleSessionError,
+} from "@/src/utils/authErrors";
 
 type LoginTab = "owner" | "activation";
-type OwnerPhase = "credentials" | "mfa_verify" | "mfa_setup" | "pick_branch";
+type OwnerPhase =
+  | "checking"
+  | "credentials"
+  | "mfa_verify"
+  | "mfa_setup"
+  | "pick_branch";
 
 interface ResolvedOwnerContext {
   storeId: string;
@@ -45,14 +54,13 @@ interface ResolvedOwnerContext {
 }
 
 export function LoginPage() {
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
   const { bindDevice } = useSession();
   const { showToast } = useUiFeedback();
 
   const [tab, setTab] = useState<LoginTab>("owner");
-  const [phase, setPhase] = useState<OwnerPhase>("credentials");
+  const [phase, setPhase] = useState<OwnerPhase>("checking");
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -118,6 +126,7 @@ export function LoginPage() {
           : "Gagal mengambil data toko Owner dari server.";
       setErrorMessage(msg);
       showToast("error", msg);
+      setPhase((prev) => (prev === "checking" ? "credentials" : prev));
     } finally {
       setIsSubmitting(false);
     }
@@ -125,10 +134,29 @@ export function LoginPage() {
 
   const evaluateMfaAndProceed = async (user: User) => {
     setAuthUser(user);
-    const [{ data: aalData }, { data: factorsData }] = await Promise.all([
+    setPhase("checking");
+    const [
+      { data: aalData, error: aalError },
+      { data: factorsData, error: factorsError },
+    ] = await Promise.all([
       supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
       supabase.auth.mfa.listFactors(),
     ]);
+
+    const mfaErr = aalError ?? factorsError;
+    if (mfaErr) {
+      if (isStaleSessionError(mfaErr)) {
+        await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+        setAuthUser(null);
+        setPhase("credentials");
+        return;
+      }
+      const msg = extractAuthErrorMessage(mfaErr);
+      setErrorMessage(msg);
+      showToast("error", msg);
+      setPhase("credentials");
+      return;
+    }
 
     if (aalData?.currentLevel === "aal2") {
       await resolveOwnerStoreAndProceed(user);
@@ -141,33 +169,35 @@ export function LoginPage() {
     if (verifiedTotp) {
       setMfaFactorId(verifiedTotp.id);
       setPhase("mfa_verify");
-      showToast(
-        "info",
-        "Masukkan 6 digit kode OTP dari aplikasi Authenticator Anda.",
-      );
       return;
     }
 
     setPhase("mfa_setup");
   };
 
-  // Tangani kembalinya Google OAuth (/login?sso=1)
+  // Cek sesi aktif saat halaman dibuka (Google OAuth, redirect, atau refresh di layar MFA)
   useEffect(() => {
-    if (searchParams.get("sso") !== "1") return;
-    if (phase !== "credentials") return;
-
     let cancelled = false;
-    void supabase.auth.getUser().then(({ data }) => {
-      if (!cancelled && data.user) {
-        void evaluateMfaAndProceed(data.user);
-      }
-    });
+
+    void supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (cancelled) return;
+        if (data.session?.user) {
+          void evaluateMfaAndProceed(data.session.user);
+        } else {
+          setPhase("credentials");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setPhase("credentials");
+      });
 
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+  }, []);
 
   const handleGoogleLogin = async () => {
     setErrorMessage("");
@@ -427,6 +457,26 @@ export function LoginPage() {
           </div>
         )}
 
+        {/* PHASE: MEMERIKSA SESI / STATUS MFA */}
+        {tab === "owner" && phase === "checking" && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-2xl border border-[#DFE5DC] bg-[#F6F5F0] p-6 flex flex-col items-center text-center gap-2.5"
+          >
+            <Loader2
+              className="w-6 h-6 text-[#506F57] animate-spin"
+              aria-hidden="true"
+            />
+            <p className="text-sm font-bold text-[#1C342C]">
+              Memeriksa sesi autentikasi...
+            </p>
+            <p className="text-xs text-[#526B65]">
+              Mohon tunggu sebentar, sedang mengecek status MFA akun Anda.
+            </p>
+          </div>
+        )}
+
         {/* TAB 1: LOGIN OWNER */}
         {tab === "owner" && phase === "credentials" && (
           <div className="space-y-4">
@@ -438,7 +488,7 @@ export function LoginPage() {
 
             <div className="flex items-center gap-3 text-[11px] font-semibold text-[#6F866C]">
               <span className="h-px flex-1 bg-[#DFE5DC]" />
-              <span>atau masuk dengan Email Owner</span>
+              <span>atau masuk dengan Email</span>
               <span className="h-px flex-1 bg-[#DFE5DC]" />
             </div>
 
@@ -452,7 +502,10 @@ export function LoginPage() {
                   htmlFor="owner-login-email"
                   className="block text-sm font-medium text-[#435B4D] mb-1.5"
                 >
-                  Email Owner
+                  Email{" "}
+                  <span className="text-red-500" aria-hidden="true">
+                    *
+                  </span>
                 </label>
                 <div className="relative">
                   <Mail
@@ -468,7 +521,7 @@ export function LoginPage() {
                       setEmail(e.target.value);
                       if (errorMessage) setErrorMessage("");
                     }}
-                    placeholder="owner@tokoanda.id"
+                    placeholder="Masukkan Email Owner"
                     className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
                   />
                 </div>
@@ -480,7 +533,10 @@ export function LoginPage() {
                     htmlFor="owner-login-password"
                     className="block text-sm font-medium text-[#435B4D]"
                   >
-                    Password Owner
+                    Password Owner{" "}
+                    <span className="text-red-500" aria-hidden="true">
+                      *
+                    </span>
                   </label>
                   <Link
                     to="/forgot-password"
@@ -567,7 +623,10 @@ export function LoginPage() {
                 htmlFor="login-mfa-otp"
                 className="block text-sm font-medium text-[#435B4D] mb-1.5"
               >
-                Kode OTP Authenticator (6 Digit)
+                Kode OTP Authenticator (6 Digit){" "}
+                <span className="text-red-500" aria-hidden="true">
+                  *
+                </span>
               </label>
               <div className="relative">
                 <KeyRound className="w-4 h-4 text-[#6F866C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -599,22 +658,11 @@ export function LoginPage() {
 
             <div className="flex gap-2.5">
               <button
-                type="button"
-                onClick={() => {
-                  setPhase("credentials");
-                  setOtpCode("");
-                  setErrorMessage("");
-                }}
-                className="min-h-[46px] px-4 rounded-xl border border-[#DFE5DC] bg-[#F6F5F0] text-[#435B4D] text-sm font-semibold cursor-pointer"
-              >
-                Kembali
-              </button>
-              <button
                 type="submit"
                 disabled={isSubmitting || otpCode.length < 6}
                 className="flex-1 min-h-[46px] rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] text-sm font-bold disabled:opacity-50 cursor-pointer"
               >
-                {isSubmitting ? "Memverifikasi..." : "Verifikasi & Lanjut"}
+                {isSubmitting ? "Memverifikasi..." : "Verifikasi Kode"}
               </button>
             </div>
           </form>
@@ -671,8 +719,7 @@ export function LoginPage() {
                       Ikat Perangkat ({ownerContext.storeName})
                     </p>
                     <p className="text-[11px] text-[#435B4D] mt-0.5">
-                      Pilih tipe pengikatan perangkat ini agar ke depannya cukup
-                      masuk menggunakan PIN.
+                      Pilih tipe pengikatan perangkat untuk login dengan PIN
                     </p>
                   </div>
                 </div>
@@ -728,7 +775,7 @@ export function LoginPage() {
                       <p className="text-[11px] text-[#526B65] mt-0.5">
                         {isOwnerPersonalFull
                           ? "Kuota perangkat pribadi Owner sudah penuh. Putus perangkat lama di Manajemen Perangkat terlebih dahulu."
-                          : "Khusus akun Owner (Admin & Kasir tidak tampil). Bebas pantau semua cabang & buka POS."}
+                          : "Khusus akun Owner. Bebas pantau semua manajemen cabang & buka POS."}
                       </p>
                     </div>
                   </button>
@@ -817,7 +864,7 @@ export function LoginPage() {
                   </div>
                 ) : (
                   <div className="rounded-xl border border-[#DFE5DC] bg-[#F6F5F0] px-3.5 py-2.5 text-[11px] text-[#526B65]">
-                    Cabang default awal:{" "}
+                    Cabang Default:{" "}
                     <strong className="text-[#1C342C]">
                       {mainBranch?.name ?? "Cabang Utama"}
                     </strong>
@@ -859,16 +906,22 @@ export function LoginPage() {
 
         {/* TAB 2: KODE AKTIVASI PERANGKAT */}
         {tab === "activation" && (
-          <form onSubmit={(e) => void handleRedeemActivation(e)}>
-            <div className="rounded-xl border border-[#DFE5DC] bg-[#F6F5F0] p-3.5 flex items-start gap-2.5">
-              <Smartphone className="w-5 h-5 text-[#506F57] shrink-0 mt-0.5" />
-              <div>
+          <form
+            onSubmit={(e) => void handleRedeemActivation(e)}
+            className="space-y-4"
+            noValidate
+          >
+            <div className="rounded-xl border border-[#DFE5DC] bg-[#F6F5F0] p-3.5 flex items-start gap-3">
+              <span className="w-9 h-9 rounded-xl bg-[#EAF3E7] border border-[#A9CD9E]/70 text-[#506F57] flex items-center justify-center shrink-0">
+                <Smartphone className="w-4 h-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
                 <p className="text-xs font-bold text-[#1C342C]">
                   Aktivasi Tanpa Login Owner
                 </p>
-                <p className="text-[11px] text-[#526B65] mt-0.5">
-                  Masukkan kode aktivasi sekali pakai (berlaku 10 menit) yang
-                  dibuat Owner di Pengaturan → Manajemen Perangkat.
+                <p className="text-[11px] text-[#526B65] mt-0.5 leading-relaxed">
+                  Masukkan kode aktivasi sekali pakai yang
+                  dibuat telah dibuat oleh Owner (hanya berlaku 10 menit)
                 </p>
               </div>
             </div>
@@ -878,19 +931,29 @@ export function LoginPage() {
                 htmlFor="activation-code-input"
                 className="block text-sm font-medium text-[#435B4D] mb-1.5"
               >
-                Kode Aktivasi
+                Kode Aktivasi{" "}
+                <span className="text-red-500" aria-hidden="true">
+                  *
+                </span>
               </label>
-              <input
-                id="activation-code-input"
-                type="text"
-                value={activationCode}
-                onChange={(e) => {
-                  setActivationCode(e.target.value.toUpperCase());
-                  if (errorMessage) setErrorMessage("");
-                }}
-                placeholder="Contoh: PK-A7K9M2"
-                className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] font-mono tracking-widest text-center text-base font-bold uppercase placeholder:tracking-normal placeholder:font-sans placeholder:font-normal placeholder:normal-case"
-              />
+              <div className="relative">
+                <KeyRound
+                  className="w-4 h-4 text-[#6F866C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="activation-code-input"
+                  type="text"
+                  autoComplete="off"
+                  value={activationCode}
+                  onChange={(e) => {
+                    setActivationCode(e.target.value.toUpperCase());
+                    if (errorMessage) setErrorMessage("");
+                  }}
+                  placeholder="Contoh: PK-A7K9M2"
+                  className="w-full min-h-[46px] pl-10 pr-10 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] font-mono tracking-[0.2em] text-center text-base font-bold uppercase placeholder:tracking-normal placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-sm placeholder:text-[#6F866C]/70 focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57] transition-colors"
+                />
+              </div>
             </div>
 
             <div>
@@ -900,14 +963,20 @@ export function LoginPage() {
               >
                 Nama Perangkat (Opsional)
               </label>
-              <input
-                id="activation-device-name"
-                type="text"
-                value={activationDeviceName}
-                onChange={(e) => setActivationDeviceName(e.target.value)}
-                placeholder="Contoh: Tablet Kasir Cabang 2"
-                className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm"
-              />
+              <div className="relative">
+                <Smartphone
+                  className="w-4 h-4 text-[#6F866C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="activation-device-name"
+                  type="text"
+                  value={activationDeviceName}
+                  onChange={(e) => setActivationDeviceName(e.target.value)}
+                  placeholder="Contoh: Tablet Kasir Cabang 2"
+                  className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm placeholder:text-[#6F866C]/70 focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57] transition-colors"
+                />
+              </div>
             </div>
 
             {errorMessage && (
@@ -923,7 +992,7 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full min-h-[46px] rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-bold text-sm disabled:opacity-50 cursor-pointer transition-colors"
+              className="w-full min-h-[46px] mt-1 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-[#FCFBF8] font-bold text-sm shadow-[0_6px_16px_-6px_rgba(28,52,44,0.35)] disabled:opacity-50 cursor-pointer transition-colors"
             >
               {isSubmitting ? "Mengaktifkan..." : "Aktifkan Perangkat"}
             </button>

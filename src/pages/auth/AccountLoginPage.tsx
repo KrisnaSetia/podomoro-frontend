@@ -14,6 +14,7 @@ import {
   QuickFillAccountList,
   type QuickFillAccountItem,
 } from "@/src/components/auth/QuickFillAccountList";
+import { SkeletonBlock } from "@/src/components/LoadingState";
 import { useSession } from "@/src/context/SessionContext";
 import { useUiFeedback } from "@/src/context/UiFeedbackContext";
 import { ApiClientError } from "@/src/services/apiClient";
@@ -206,7 +207,7 @@ export function AccountLoginPage() {
               htmlFor="account-login-username"
               className="block text-sm font-medium text-[#435B4D] mb-1.5"
             >
-              Username Akun
+              Username Akun <span className="text-red-500" aria-hidden="true">*</span>
             </label>
             <div className="relative">
               <User
@@ -233,7 +234,7 @@ export function AccountLoginPage() {
               htmlFor="account-login-pin"
               className="block text-sm font-medium text-[#435B4D] mb-1.5"
             >
-              PIN (4–6 Digit)
+              PIN Akun <span className="text-red-500" aria-hidden="true">*</span>
             </label>
             <div className="relative">
               <KeyRound
@@ -251,7 +252,7 @@ export function AccountLoginPage() {
                   setPin(e.target.value.replace(/\D/g, "").slice(0, 6));
                   if (errorMessage) setErrorMessage("");
                 }}
-                placeholder="Masukkan PIN Anda"
+                placeholder="Masukkan PIN"
                 className="w-full min-h-[44px] pl-10 pr-12 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] font-mono tracking-[0.2em] text-sm font-bold placeholder:tracking-normal placeholder:font-sans placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
               />
               <button
@@ -289,9 +290,25 @@ export function AccountLoginPage() {
         </form>
 
         {isLoadingAccounts ? (
-          <p className="mt-6 pt-5 border-t border-[#E8ECE5] text-center text-xs text-[#6F866C]">
-            Memuat daftar akun perangkat...
-          </p>
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-6 pt-5 border-t border-[#E8ECE5]"
+          >
+            <span className="sr-only">Memuat daftar akun perangkat...</span>
+            <SkeletonBlock className="h-3.5 w-44 mb-2.5" />
+            <div className="grid grid-cols-2 gap-2.5">
+              {[0, 1, 2, 3].map((idx) => (
+                <div
+                  key={idx}
+                  className="min-h-[48px] px-3 py-2 rounded-xl border border-[#DFE5DC] bg-[#F6F5F0] flex items-center justify-between gap-2"
+                >
+                  <SkeletonBlock className="h-3.5 w-16" />
+                  <SkeletonBlock className="h-4 w-11 rounded-full shrink-0" />
+                </div>
+              ))}
+            </div>
+          </div>
         ) : (
           <QuickFillAccountList
             accounts={eligibleAccounts}
