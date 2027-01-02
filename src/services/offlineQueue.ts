@@ -28,9 +28,9 @@ class DexieOfflineQueue extends Dexie {
 
   async flush(scope: string, signal: AbortSignal) {
     const pending = await this.list(scope);
-    for (let i = 0; i < pending.length; i += 100) {
+    for (let i = 0; i < pending.length; i += 25) {
       signal.throwIfAborted();
-      const batch = pending.slice(i, i + 100);
+      const batch = pending.slice(i, i + 25);
       const result = await apiRequest<SyncResult>(API_ENDPOINTS.pos.syncBatch, {
         method: 'POST',
         body: { transactions: batch.map((row) => row.payload) },

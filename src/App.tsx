@@ -1,3 +1,4 @@
+import { PwaUpdatePrompt } from '@/src/components/PwaUpdatePrompt';
 import { ToastContainer } from '@/src/components/ToastContainer';
 import { SessionProvider } from '@/src/context/SessionContext';
 import { UiFeedbackProvider } from '@/src/context/UiFeedbackContext';
@@ -11,6 +12,7 @@ export default function App() {
         <StoreProvider>
           <AppRouter />
         </StoreProvider>
+        <PwaUpdatePrompt />
         <ToastContainer />
       </SessionProvider>
     </UiFeedbackProvider>

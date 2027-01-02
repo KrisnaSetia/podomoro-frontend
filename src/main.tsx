@@ -9,8 +9,35 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>
 );
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  void navigator.serviceWorker.register('/pos-worker.js').catch(() => {
-    console.warn('Cache aplikasi offline tidak tersedia.');
-  });
+async function cleanupLegacyPosWorker(): Promise<void> {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(
+      registrations
+        .filter((reg) => {
+          const urls = [
+            reg.active?.scriptURL,
+            reg.waiting?.scriptURL,
+            reg.installing?.scriptURL,
+          ];
+          return urls.some((u) => Boolean(u && u.endsWith('/pos-worker.js')));
+        })
+        .map((reg) => reg.unregister())
+    );
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter((key) => key.startsWith('purnakas-shell-'))
+          .map((key) => caches.delete(key))
+      );
+    }
+  } catch {
+    // Abaikan jika browser membatasi akses Service Worker / Cache API
+  }
+}
+
+if (import.meta.env.PROD) {
+  void cleanupLegacyPosWorker();
 }
