@@ -4,39 +4,52 @@ import {
   CheckCircle2,
   Copy,
   KeyRound,
+  Loader2,
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { supabase } from '@/src/services/supabaseClient';
-import { extractAuthErrorMessage } from '@/src/utils/authErrors';
+import {
+  extractAuthErrorMessage,
+  isStaleSessionError,
+} from '@/src/utils/authErrors';
+
+type MfaPanelStatus = 'checking' | 'setup' | 'verify' | 'verified';
 
 interface MfaSetupPanelProps {
   onVerified: () => void;
   title?: string;
   subtitle?: string;
+  initialVerified?: boolean;
 }
 
 export function MfaSetupPanel({
   onVerified,
   title = 'Aktivasi Autentikator (MFA)',
   subtitle = 'Pindai QR Code menggunakan Google Authenticator atau Authy, lalu masukkan 6 digit kode OTP.',
+  initialVerified = false,
 }: MfaSetupPanelProps) {
   const { showToast } = useUiFeedback();
 
+  const [status, setStatus] = useState<MfaPanelStatus>(
+    initialVerified ? 'verified' : 'checking'
+  );
   const [factorId, setFactorId] = useState<string>('');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [secretKey, setSecretKey] = useState<string>('');
   const [otpCode, setOtpCode] = useState('');
   const [isLoadingQr, setIsLoadingQr] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
-  const [isVerifiedStep, setIsVerifiedStep] = useState(false);
-  const [hasAuthenticator, setHasAuthenticator] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const initTotp = async () => {
-    setIsLoadingQr(true);
+  const initTotp = async (isReload = false) => {
+    if (isReload) {
+      setIsLoadingQr(true);
+    } else {
+      setStatus('checking');
+    }
     setErrorMsg('');
     setOtpCode('');
     setFactorId('');
@@ -46,6 +59,12 @@ export function MfaSetupPanel({
       const { data: factorsData, error: listErr } =
         await supabase.auth.mfa.listFactors();
       if (listErr) {
+        if (isStaleSessionError(listErr)) {
+          showToast('warning', extractAuthErrorMessage(listErr));
+          await supabase.auth.signOut({ scope: 'local' });
+          return;
+        }
+        setStatus('setup');
         setErrorMsg(
           extractAuthErrorMessage(
             listErr,
@@ -63,14 +82,17 @@ export function MfaSetupPanel({
           await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
         if (error) throw error;
         if (level.currentLevel === 'aal2') {
-          setIsVerifiedStep(true);
+          setStatus('verified');
           onVerified();
         } else {
-          setHasAuthenticator(true);
           setFactorId(verifiedTotp.id);
+          setStatus('verify');
         }
         return;
       }
+
+      setStatus('setup');
+      setIsLoadingQr(true);
 
       // Bersihkan factor TOTP unverified yang tersisa agar tidak konflik saat enroll ulang
       const unverifiedTotps = (factorsData?.all ?? []).filter(
@@ -86,6 +108,11 @@ export function MfaSetupPanel({
         friendlyName: `PurnaKas-${Date.now()}`,
       });
       if (error || !data) {
+        if (isStaleSessionError(error)) {
+          showToast('warning', extractAuthErrorMessage(error));
+          await supabase.auth.signOut({ scope: 'local' });
+          return;
+        }
         setErrorMsg(
           extractAuthErrorMessage(
             error,
@@ -111,6 +138,12 @@ export function MfaSetupPanel({
         setQrDataUrl(data.totp.qr_code);
       }
     } catch (err) {
+      if (isStaleSessionError(err)) {
+        showToast('warning', extractAuthErrorMessage(err));
+        await supabase.auth.signOut({ scope: 'local' });
+        return;
+      }
+      setStatus((prev) => (prev === 'checking' ? 'setup' : prev));
       setErrorMsg(
         extractAuthErrorMessage(
           err,
@@ -123,6 +156,7 @@ export function MfaSetupPanel({
   };
 
   useEffect(() => {
+    if (initialVerified) return;
     const timer = window.setTimeout(() => void initTotp(), 0);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -152,12 +186,13 @@ export function MfaSetupPanel({
         return;
       }
 
-      setIsVerifiedStep(true);
+      const wasExistingAuth = status === 'verify';
+      setStatus('verified');
       setSecretKey('');
       setQrDataUrl('');
       showToast(
         'success',
-        hasAuthenticator
+        wasExistingAuth
           ? 'Kode berhasil diverifikasi.'
           : 'Autentikator MFA berhasil diaktifkan.'
       );
@@ -184,7 +219,26 @@ export function MfaSetupPanel({
     }
   };
 
-  if (isVerifiedStep) {
+  if (status === 'checking') {
+    return (
+      <div
+        role="status"
+        className="rounded-2xl border border-[#DFE5DC] bg-[#F6F5F0] p-4 sm:p-5 flex items-center gap-3"
+      >
+        <Loader2 className="w-5 h-5 text-[#506F57] animate-spin shrink-0" />
+        <div className="min-w-0">
+          <p className="text-sm font-bold text-[#1C342C]">
+            Memeriksa status autentikator MFA...
+          </p>
+          <p className="text-xs text-[#526B65]">
+            Mohon tunggu sebentar, sedang mengecek konfigurasi MFA akun Anda.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'verified') {
     return (
       <div className="rounded-2xl border border-[#A9CD9E] bg-[#EAF3E7] p-4 flex items-center gap-2.5">
         <CheckCircle2 className="w-5 h-5 text-[#506F57] shrink-0" />
@@ -193,12 +247,14 @@ export function MfaSetupPanel({
             Autentikator MFA Sudah Aktif
           </p>
           <p className="text-xs text-[#435B4D] truncate">
-            Akun Anda telah terlindungi dengan kode OTP Authenticator.
+            Akun Anda telah terkonfigurasi dengan Autentikator MFA.
           </p>
         </div>
       </div>
     );
   }
+
+  const isVerifyOnly = status === 'verify';
 
   return (
     <div className="rounded-2xl border border-[#DFE5DC] bg-[#F6F5F0] p-4 sm:p-5 space-y-4">
@@ -207,19 +263,19 @@ export function MfaSetupPanel({
           <ShieldCheck className="w-5 h-5 text-[#506F57] shrink-0 mt-0.5" />
           <div>
             <h2 className="text-sm font-bold text-[#1C342C]">
-              {hasAuthenticator ? 'Verifikasi autentikator' : title}
+              {isVerifyOnly ? 'Verifikasi Autentikator' : title}
             </h2>
             <p className="text-xs text-[#526B65] mt-0.5">
-              {hasAuthenticator
+              {isVerifyOnly
                 ? 'Masukkan 6 digit kode dari aplikasi autentikator yang sudah terhubung.'
                 : subtitle}
             </p>
           </div>
         </div>
-        {!hasAuthenticator && (
+        {!isVerifyOnly && (
           <button
             type="button"
-            onClick={() => void initTotp()}
+            onClick={() => void initTotp(true)}
             disabled={isLoadingQr || isVerifying}
             title="Muat ulang QR Code"
             className="min-h-[34px] px-2.5 rounded-lg border border-[#DFE5DC] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#435B4D] text-xs font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
@@ -233,7 +289,7 @@ export function MfaSetupPanel({
       </div>
 
       <div className="flex flex-col sm:flex-row items-center gap-4">
-        {!hasAuthenticator && (
+        {!isVerifyOnly && (
           <div className="w-[180px] h-[180px] rounded-2xl border border-[#DFE5DC] bg-[#FCFBF8] flex items-center justify-center p-2 shrink-0">
             {isLoadingQr ? (
               <span className="text-xs font-medium text-[#6F866C]">
@@ -280,7 +336,7 @@ export function MfaSetupPanel({
               htmlFor="mfa-setup-otp"
               className="block text-xs font-semibold text-[#435B4D] mb-1.5"
             >
-              Kode OTP 6 Digit dari Authenticator
+              Kode OTP 6 Digit dari Authenticator <span className="text-red-500" aria-hidden="true">*</span>
             </label>
             <div className="flex flex-wrap sm:flex-nowrap gap-2">
               <div className="relative flex-1 min-w-[140px]">

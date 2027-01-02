@@ -206,7 +206,7 @@ export function AccountLoginPage() {
               htmlFor="account-login-username"
               className="block text-sm font-medium text-[#435B4D] mb-1.5"
             >
-              Username Akun
+              Username Akun <span className="text-red-500" aria-hidden="true">*</span>
             </label>
             <div className="relative">
               <User
@@ -233,7 +233,7 @@ export function AccountLoginPage() {
               htmlFor="account-login-pin"
               className="block text-sm font-medium text-[#435B4D] mb-1.5"
             >
-              PIN (4–6 Digit)
+              PIN (4–6 Digit) <span className="text-red-500" aria-hidden="true">*</span>
             </label>
             <div className="relative">
               <KeyRound

@@ -168,7 +168,7 @@ export function ForgotPasswordPage() {
                 htmlFor="forgot-identifier"
                 className="block text-sm font-medium text-[#435B4D] mb-1.5"
               >
-                Email Owner Terdaftar
+                Email Terdaftar <span className="text-red-500" aria-hidden="true">*</span>
               </label>
               <div className="relative">
                 <Mail
@@ -183,7 +183,7 @@ export function ForgotPasswordPage() {
                     setEmail(e.target.value);
                     if (errorMessage) setErrorMessage('');
                   }}
-                  placeholder="owner@tokoanda.id"
+                  placeholder="Masukkan Email Owner"
                   className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] placeholder:text-[#6F866C]/70 text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
                 />
               </div>
@@ -255,7 +255,7 @@ export function ForgotPasswordPage() {
                 htmlFor="forgot-new-password"
                 className="block text-sm font-medium text-[#435B4D] mb-1.5"
               >
-                Password Baru (Min. 8 Karakter)
+                Password Baru (Min. 8 Karakter) <span className="text-red-500" aria-hidden="true">*</span>
               </label>
               <div className="relative">
                 <KeyRound
@@ -295,7 +295,7 @@ export function ForgotPasswordPage() {
                 htmlFor="forgot-confirm-password"
                 className="block text-sm font-medium text-[#435B4D] mb-1.5"
               >
-                Konfirmasi Password Baru
+                Konfirmasi Password Baru <span className="text-red-500" aria-hidden="true">*</span>
               </label>
               <input
                 id="forgot-confirm-password"

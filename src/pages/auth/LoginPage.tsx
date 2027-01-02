@@ -438,7 +438,7 @@ export function LoginPage() {
 
             <div className="flex items-center gap-3 text-[11px] font-semibold text-[#6F866C]">
               <span className="h-px flex-1 bg-[#DFE5DC]" />
-              <span>atau masuk dengan Email Owner</span>
+              <span>atau masuk dengan Email</span>
               <span className="h-px flex-1 bg-[#DFE5DC]" />
             </div>
 
@@ -452,7 +452,7 @@ export function LoginPage() {
                   htmlFor="owner-login-email"
                   className="block text-sm font-medium text-[#435B4D] mb-1.5"
                 >
-                  Email Owner
+                  Email <span className="text-red-500" aria-hidden="true">*</span>
                 </label>
                 <div className="relative">
                   <Mail
@@ -468,7 +468,7 @@ export function LoginPage() {
                       setEmail(e.target.value);
                       if (errorMessage) setErrorMessage("");
                     }}
-                    placeholder="owner@tokoanda.id"
+                    placeholder="Masukkan Email Owner"
                     className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-[#1C342C] text-sm focus:outline-none focus:ring-2 focus:ring-[#84AF78]/35 focus:border-[#506F57]"
                   />
                 </div>
@@ -480,7 +480,7 @@ export function LoginPage() {
                     htmlFor="owner-login-password"
                     className="block text-sm font-medium text-[#435B4D]"
                   >
-                    Password Owner
+                    Password Owner <span className="text-red-500" aria-hidden="true">*</span>
                   </label>
                   <Link
                     to="/forgot-password"
@@ -567,7 +567,7 @@ export function LoginPage() {
                 htmlFor="login-mfa-otp"
                 className="block text-sm font-medium text-[#435B4D] mb-1.5"
               >
-                Kode OTP Authenticator (6 Digit)
+                Kode OTP Authenticator (6 Digit) <span className="text-red-500" aria-hidden="true">*</span>
               </label>
               <div className="relative">
                 <KeyRound className="w-4 h-4 text-[#6F866C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -878,7 +878,7 @@ export function LoginPage() {
                 htmlFor="activation-code-input"
                 className="block text-sm font-medium text-[#435B4D] mb-1.5"
               >
-                Kode Aktivasi
+                Kode Aktivasi <span className="text-red-500" aria-hidden="true">*</span>
               </label>
               <input
                 id="activation-code-input"

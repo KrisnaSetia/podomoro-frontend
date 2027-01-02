@@ -1,3 +1,22 @@
+export function isStaleSessionError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const maybeErr = err as {
+    code?: string;
+    message?: string;
+    error_description?: string;
+  };
+  const code = (maybeErr.code ?? '').toLowerCase();
+  const rawMessage = (
+    maybeErr.message ??
+    maybeErr.error_description ??
+    ''
+  ).toLowerCase();
+  return (
+    code === 'user_not_found' ||
+    rawMessage.includes('user from sub claim in jwt does not exist')
+  );
+}
+
 export function extractAuthErrorMessage(
   err: unknown,
   fallback = 'Terjadi kesalahan autentikasi. Silakan coba lagi.'
@@ -56,6 +75,9 @@ export function extractAuthErrorMessage(
   }
   if (code === 'email_not_confirmed' || lower.includes('email not confirmed')) {
     return 'Email belum dikonfirmasi. Cek kotak masuk atau matikan Confirm email di Supabase Dashboard.';
+  }
+  if (isStaleSessionError(err)) {
+    return 'Sesi akun sudah tidak valid atau akun tidak ditemukan. Silakan masuk atau daftar kembali.';
   }
 
   return rawMessage || fallback;
