@@ -243,8 +243,8 @@ export function CartPanel({
       {/* Scrollable Cart Items */}
       <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2 bg-[#FCFBF8]">
         {items.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center px-6 py-10">
-            <div className="w-12 h-12 rounded-2xl bg-[#F6F5F0] border border-[#DFE5DC] text-[#6F866C] flex items-center justify-center mb-3">
+          <div className="min-h-full flex flex-col items-center justify-center text-center px-6 py-6">
+            <div className="w-12 h-12 shrink-0 rounded-2xl bg-[#F6F5F0] border border-[#DFE5DC] text-[#6F866C] flex items-center justify-center mb-3">
               <ShoppingBag className="w-6 h-6" aria-hidden="true" />
             </div>
             <p className="text-sm font-semibold text-[#526B65]">

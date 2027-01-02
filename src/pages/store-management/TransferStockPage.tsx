@@ -96,11 +96,10 @@ export function TransferStockPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-[#1C342C]">
-          Transfer Stok Antar-Cabang
+          Transfer Stok Antar Cabang
         </h1>
         <p className="text-sm text-[#526B65] mt-0.5">
-          Monitoring perpindahan stok otomatis antar-cabang yang dipicu dari
-          permintaan barang di Kasir / POS — klik baris untuk melihat rincian
+          Monitoring Perpindahan Stok Antar Cabang
         </p>
       </div>
 
@@ -115,7 +114,7 @@ export function TransferStockPage() {
             type="text"
             value={searchQuery}
             onChange={(e) => handleSearchChange(e.target.value)}
-            placeholder="Cari kode transfer (TRF-...), nama barang, nomor nota (TRX-...), kasir, atau cabang..."
+            placeholder="Cari kode transfer, nama barang, nomor nota, nama kasir, atau cabang..."
             className="w-full min-h-[46px] pl-11 pr-11 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] placeholder:text-[#6F866C]/80 focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57] transition-colors"
           />
           {searchQuery && (

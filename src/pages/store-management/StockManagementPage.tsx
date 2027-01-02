@@ -431,7 +431,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
             Stok &amp; Penerimaan Barang
           </h1>
           <p className="text-sm text-[#526B65] mt-0.5">
-            Pantau stok cabang, kartu mutasi stok, dan pencatatan penerimaan barang (HPP Moving Average)
+            Pantau Stok Cabang, Kartu Mutasi Stok, dan Update Harga Jual Otomatis
           </p>
         </div>
 

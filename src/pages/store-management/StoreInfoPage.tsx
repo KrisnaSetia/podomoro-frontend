@@ -217,7 +217,7 @@ export function StoreInfoPage() {
           Informasi Toko &amp; Pemilik
         </h1>
         <p className="text-xs sm:text-sm text-[#526B65] mt-0.5">
-          Kelola identitas toko (nama &amp; logo yang tampil di aplikasi dan struk), data pemilik, serta daftar cabang aktif.
+          Kelola Identitas Toko, Data Pemilik, serta Daftar Cabang.
         </p>
       </div>
 
@@ -236,7 +236,7 @@ export function StoreInfoPage() {
                 Profil Toko &amp; Pemilik
               </h2>
               <p className="text-xs text-[#526B65]">
-                Perubahan nama &amp; logo otomatis diterapkan pada top bar dan header struk thermal.
+                Perubahan nama &amp; logo otomatis diterapkan pada Top Bar Aplikasi dan Header Struk
               </p>
             </div>
           </div>
@@ -400,7 +400,7 @@ export function StoreInfoPage() {
                 Daftar Cabang Toko ({activeBranches.length})
               </h2>
               <p className="text-xs text-[#526B65]">
-                Tambah atau ubah cabang operasional yang muncul di POS dan laporan.
+                Tambah atau ubah cabang operasional yang muncul di POS dan laporan
               </p>
             </div>
           </div>

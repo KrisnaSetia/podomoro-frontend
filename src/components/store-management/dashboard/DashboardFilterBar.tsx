@@ -2,6 +2,7 @@ import {
   DateRangeFilterBar,
   type DatePresetId,
 } from "@/src/components/DateRangeFilterBar";
+import { BranchFilterDropdown } from "@/src/components/store-management/BranchFilterDropdown";
 import { useSettings } from "@/src/context/SettingsContext";
 import type { BranchId } from "@/src/types/auth";
 
@@ -31,21 +32,10 @@ export function DashboardFilterBar({
   const { activeBranches, storeProfile } = useSettings();
   const isSingleBranch = activeBranches.length <= 1;
 
-  const filterOptions: { id: DashboardBranchFilter; label: string }[] =
-    isSingleBranch
-      ? activeBranches.map((b) => ({ id: b.id, label: b.name }))
-      : [
-          { id: "ALL", label: "Semua Cabang" },
-          ...activeBranches.map((b) => ({
-            id: b.id,
-            label: b.name,
-          })),
-        ];
-
   return (
     <div className="space-y-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight text-[#1C342C]">
             {storeProfile.storeName
               ? `Dashboard Penjualan ${storeProfile.storeName}`
@@ -58,32 +48,11 @@ export function DashboardFilterBar({
           </p>
         </div>
 
-        {/* Branch Filter */}
-        {isSingleBranch ? (
-          activeBranches[0] && (
-            <span className="min-h-[38px] px-3.5 rounded-xl bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-xs font-bold inline-flex items-center">
-              {activeBranches[0].code} · {activeBranches[0].name}
-            </span>
-          )
-        ) : (
-          <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#FCFBF8] border border-[#DFE5DC]">
-            {filterOptions.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                aria-pressed={branchFilter === opt.id}
-                onClick={() => onBranchFilterChange(opt.id)}
-                className={`min-h-[38px] px-3.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                  branchFilter === opt.id
-                    ? "bg-[#1C342C] text-[#FCFBF8]"
-                    : "text-[#435B4D] hover:text-[#1C342C]"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        )}
+        {/* Branch Filter Combo Box */}
+        <BranchFilterDropdown
+          value={branchFilter}
+          onChange={onBranchFilterChange}
+        />
       </div>
 
       {/* Moka-Style Calendar Date Range Filter */}

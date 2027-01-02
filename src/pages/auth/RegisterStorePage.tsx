@@ -14,6 +14,7 @@ import {
   Eye,
   EyeOff,
   ImagePlus,
+  Loader2,
   Plus,
   Store,
   Trash2,
@@ -65,6 +66,7 @@ export function RegisterStorePage() {
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
 
   // Supabase Auth state
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [confirmationEmail, setConfirmationEmail] = useState("");
   const [isMfaDone, setIsMfaDone] = useState(false);
@@ -129,13 +131,30 @@ export function RegisterStorePage() {
   };
 
   useEffect(() => {
+    let active = true;
+
+    void supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        syncUser(data.session?.user ?? null);
+      })
+      .finally(() => {
+        if (active) setIsCheckingSession(false);
+      });
+
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
       syncUser(session?.user ?? null);
+      setIsCheckingSession(false);
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const handleGoogleSignUp = async () => {
@@ -478,7 +497,24 @@ export function RegisterStorePage() {
         {/* STEP 1: Akun Owner + MFA QR Code */}
         {step === 1 && (
           <div className="space-y-4">
-            {confirmationEmail ? (
+            {isCheckingSession ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-2xl border border-[#DFE5DC] bg-[#F6F5F0] p-6 flex flex-col items-center text-center gap-2.5"
+              >
+                <Loader2
+                  className="w-6 h-6 text-[#506F57] animate-spin"
+                  aria-hidden="true"
+                />
+                <p className="text-sm font-bold text-[#1C342C]">
+                  Memeriksa sesi pendaftaran...
+                </p>
+                <p className="text-xs text-[#526B65]">
+                  Mohon tunggu sebentar, sedang mengecek status akun Anda.
+                </p>
+              </div>
+            ) : confirmationEmail ? (
               <div
                 role="status"
                 className="rounded-2xl border border-[#A9CD9E] bg-[#EAF3E7] p-4 text-sm text-[#1C342C] space-y-2"
@@ -516,7 +552,10 @@ export function RegisterStorePage() {
                     htmlFor="reg-email"
                     className="block text-sm font-medium text-[#435B4D] mb-1.5"
                   >
-                    Email <span className="text-red-500" aria-hidden="true">*</span>
+                    Email{" "}
+                    <span className="text-red-500" aria-hidden="true">
+                      *
+                    </span>
                   </label>
                   <input
                     id="reg-email"
@@ -537,7 +576,10 @@ export function RegisterStorePage() {
                       htmlFor="reg-password"
                       className="block text-sm font-medium text-[#435B4D] mb-1.5"
                     >
-                      Password <span className="text-red-500" aria-hidden="true">*</span>
+                      Password{" "}
+                      <span className="text-red-500" aria-hidden="true">
+                        *
+                      </span>
                     </label>
                     <div className="relative">
                       <input
@@ -575,7 +617,10 @@ export function RegisterStorePage() {
                       htmlFor="reg-confirm-password"
                       className="block text-sm font-medium text-[#435B4D] mb-1.5"
                     >
-                      Konfirmasi Password <span className="text-red-500" aria-hidden="true">*</span>
+                      Konfirmasi Password{" "}
+                      <span className="text-red-500" aria-hidden="true">
+                        *
+                      </span>
                     </label>
                     <input
                       id="reg-confirm-password"
@@ -608,7 +653,9 @@ export function RegisterStorePage() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => void supabase.auth.signOut()}
+                    onClick={() =>
+                      void supabase.auth.signOut({ scope: "local" })
+                    }
                     className="font-bold text-[#435B4D] hover:text-red-700 shrink-0 cursor-pointer"
                   >
                     Ganti Akun
@@ -683,7 +730,10 @@ export function RegisterStorePage() {
                       htmlFor="reg-step2-username"
                       className="block text-sm font-medium text-[#435B4D] mb-1.5"
                     >
-                      Username Owner <span className="text-red-500" aria-hidden="true">*</span>
+                      Username Owner{" "}
+                      <span className="text-red-500" aria-hidden="true">
+                        *
+                      </span>
                     </label>
                     <input
                       id="reg-step2-username"
@@ -702,7 +752,10 @@ export function RegisterStorePage() {
                       htmlFor="reg-step2-pin"
                       className="block text-sm font-medium text-[#435B4D] mb-1.5"
                     >
-                      PIN Owner (4–6 Digit) <span className="text-red-500" aria-hidden="true">*</span>
+                      PIN Owner (4–6 Digit){" "}
+                      <span className="text-red-500" aria-hidden="true">
+                        *
+                      </span>
                     </label>
                     <div className="relative">
                       <input
@@ -739,7 +792,10 @@ export function RegisterStorePage() {
                     htmlFor="reg-store-name"
                     className="block text-sm font-medium text-[#435B4D] mb-1.5"
                   >
-                    Nama Toko <span className="text-red-500" aria-hidden="true">*</span>
+                    Nama Toko{" "}
+                    <span className="text-red-500" aria-hidden="true">
+                      *
+                    </span>
                   </label>
                   <input
                     id="reg-store-name"
@@ -759,7 +815,10 @@ export function RegisterStorePage() {
                     htmlFor="reg-owner-name"
                     className="block text-sm font-medium text-[#435B4D] mb-1.5"
                   >
-                    Nama Pemilik <span className="text-red-500" aria-hidden="true">*</span>
+                    Nama Pemilik{" "}
+                    <span className="text-red-500" aria-hidden="true">
+                      *
+                    </span>
                   </label>
                   <input
                     id="reg-owner-name"
@@ -868,7 +927,10 @@ export function RegisterStorePage() {
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-semibold text-[#435B4D] mb-1">
-                        Nama Toko <span className="text-red-500" aria-hidden="true">*</span>
+                        Nama Toko{" "}
+                        <span className="text-red-500" aria-hidden="true">
+                          *
+                        </span>
                       </label>
                       <input
                         type="text"
@@ -907,7 +969,10 @@ export function RegisterStorePage() {
 
                   <div>
                     <label className="block text-xs font-semibold text-[#435B4D] mb-1">
-                      Alamat Toko <span className="text-red-500" aria-hidden="true">*</span>
+                      Alamat Toko{" "}
+                      <span className="text-red-500" aria-hidden="true">
+                        *
+                      </span>
                     </label>
                     <input
                       type="text"
@@ -950,7 +1015,7 @@ export function RegisterStorePage() {
                       Perangkat Pribadi Owner
                     </p>
                     <p className="text-[11px] text-[#526B65] mt-0.5">
-                      Khusus akun Owner (HP/Laptop pribadi) | Maksimal {" "}
+                      Khusus akun Owner (HP/Laptop pribadi) | Maksimal{" "}
                       {OWNER_PERSONAL_DEVICE_LIMIT} perangkat.
                     </p>
                   </div>
@@ -1019,7 +1084,7 @@ export function RegisterStorePage() {
             </button>
           )}
 
-          {step === 1 && !confirmationEmail && (
+          {step === 1 && !confirmationEmail && !isCheckingSession && (
             <button
               type="button"
               onClick={handleNextFromStep1}

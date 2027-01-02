@@ -483,7 +483,7 @@ export const ProductUnitTierEditor = memo(function ProductUnitTierEditor({
           <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <span>
-              Harga modal masih kosong — barang akan disimpan dengan status{' '}
+              Harga modal masih kosong, barang akan disimpan dengan status{' '}
               <strong>Modal Belum Diatur</strong> dan otomatis terisi saat Penerimaan Barang pertama.
             </span>
           </div>

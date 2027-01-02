@@ -8,6 +8,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { BranchSelectorModal } from "@/src/components/modal/home/BranchSelectorModal";
+import { FullScreenLoader } from "@/src/components/LoadingState";
 import { TopBar } from "@/src/components/top-bar/TopBar";
 import { useSession } from "@/src/context/SessionContext";
 import { useSettings } from "@/src/context/SettingsContext";
@@ -203,7 +204,16 @@ function PosRoute() {
     };
   }, [releasePosLock]);
 
-  if (!currentUser || !deviceBinding || lockedBranch !== effectiveBranchId) return null;
+  if (!currentUser || !deviceBinding) return null;
+
+  if (lockedBranch !== effectiveBranchId) {
+    return (
+      <FullScreenLoader
+        title="Menyiapkan sesi Kasir..."
+        subtitle="Memeriksa kunci cabang dan membuka terminal POS."
+      />
+    );
+  }
 
   const activeView: "cashier" | "history" =
     location.pathname === "/pos/history" ? "history" : "cashier";

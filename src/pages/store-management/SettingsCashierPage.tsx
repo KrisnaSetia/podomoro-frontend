@@ -223,7 +223,7 @@ export function SettingsCashierPage() {
                 Batas Harga Item Custom
               </h2>
               <p className="text-xs text-[#526B65]">
-                Nominal maksimal per item custom yang boleh diinput kasir saat mode online.
+                Nominal maksimal per item custom yang boleh diinput kasir
               </p>
             </div>
           </div>
@@ -295,7 +295,7 @@ export function SettingsCashierPage() {
                 Preset Diskon
               </h2>
               <p className="text-xs text-[#526B65]">
-                Pilihan diskon cepat yang dapat dipilih kasir pada layar pembayaran POS.
+                Atur diskon yang dapat dipilih kasir pada layar pembayaran POS
               </p>
             </div>
           </div>

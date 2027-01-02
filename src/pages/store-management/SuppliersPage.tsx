@@ -115,8 +115,7 @@ export function SuppliersPage() {
             Supplier &amp; Tim Sales
           </h1>
           <p className="text-sm text-[#526B65] mt-0.5">
-            Daftar distributor grosir &amp; kontak sales — klik baris untuk
-            melihat jadwal kunjungan, barang pasokan, dan ubah data
+            Daftar Nama Perusahaan dan Informasi Kontak Sales
           </p>
         </div>
 

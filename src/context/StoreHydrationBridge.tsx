@@ -7,6 +7,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { Loader2 } from 'lucide-react';
+import { FullScreenLoader } from '@/src/components/LoadingState';
 import { useSession } from '@/src/context/SessionContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { ApiClientError } from '@/src/services/apiClient';
@@ -341,26 +343,50 @@ export function useWorkspace() {
 export function StoreHydrationBridge({ children, scope }: { children: ReactNode; scope: string }) {
   const state = useWorkspaceState(scope);
   const { isOnline, logoutAccount } = useSession();
-  if (!state.ready)
+  if (!state.ready) {
+    const isBlocked = Boolean(state.error) || !isOnline;
     return (
-      <main className="min-h-dvh grid place-content-center gap-4 p-5 text-center text-[#1C342C]">
-        <p>
-          {state.error ||
-            (isOnline ? 'Memuat data toko…' : 'Data toko belum tersedia di perangkat ini.')}
-        </p>
-        {(state.error || !isOnline) && (
-          <div className="flex gap-4 justify-center">
-            <button
-              className="rounded-full bg-[#1C342C] px-4 py-2 text-[#FCFBF8] disabled:opacity-50"
-              disabled={state.loading}
-              onClick={() => void state.refresh()}
-            >
-              {state.loading ? 'Memuat...' : 'Coba lagi'}
-            </button>
-            <button onClick={logoutAccount}>Keluar</button>
-          </div>
-        )}
-      </main>
+      <FullScreenLoader
+        isError={isBlocked}
+        title={
+          state.error
+            ? 'Gagal memuat data toko'
+            : isOnline
+              ? 'Menyiapkan ruang kerja toko...'
+              : 'Data toko belum tersedia'
+        }
+        subtitle={
+          state.error ||
+          (isOnline
+            ? 'Mengambil data cabang, katalog produk, dan transaksi terbaru.'
+            : 'Perangkat sedang offline dan belum menyimpan salinan data toko.')
+        }
+        actions={
+          isBlocked ? (
+            <>
+              <button
+                type="button"
+                className="min-h-[40px] rounded-xl bg-[#1C342C] hover:bg-[#27443A] px-4 py-2 text-xs font-bold text-[#FCFBF8] inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer transition-colors"
+                disabled={state.loading}
+                onClick={() => void state.refresh()}
+              >
+                {state.loading && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                )}
+                <span>{state.loading ? 'Memuat...' : 'Coba lagi'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={logoutAccount}
+                className="min-h-[40px] rounded-xl border border-[#DFE5DC] bg-[#F6F5F0] hover:bg-[#EFEFE8] px-4 py-2 text-xs font-semibold text-[#435B4D] cursor-pointer transition-colors"
+              >
+                Keluar
+              </button>
+            </>
+          ) : undefined
+        }
+      />
     );
+  }
   return <WorkspaceContext.Provider value={state}>{children}</WorkspaceContext.Provider>;
 }

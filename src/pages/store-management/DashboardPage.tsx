@@ -13,6 +13,7 @@ import {
   type DashboardBranchFilter,
 } from '@/src/components/store-management/dashboard/DashboardFilterBar';
 import { DashboardKpiCards } from '@/src/components/store-management/dashboard/DashboardKpiCards';
+import { DashboardSkeleton } from '@/src/components/store-management/dashboard/DashboardSkeleton';
 import { TopProductsCard } from '@/src/components/store-management/dashboard/TopProductsCard';
 import { useCatalog } from '@/src/context/CatalogContext';
 import { useSales } from '@/src/context/SalesContext';
@@ -94,7 +95,6 @@ export function DashboardPage() {
       dateRange.startDate,
       dateRange.endDate,
       effectiveBranchFilter,
-      topMetric,
       controller.signal
     )
       .then((result) => {
@@ -111,7 +111,6 @@ export function DashboardPage() {
     dateRange.startDate,
     dateRange.endDate,
     effectiveBranchFilter,
-    topMetric,
     transactions,
     retry,
     showToast,
@@ -245,17 +244,23 @@ export function DashboardPage() {
     };
   }, [report, activeBranches, effectiveBranchFilter, dateRange, branchChartMetric]);
 
-  const topProducts = (report?.topProducts ?? []).slice(0, 5).map((row) => {
-    const product = products.find((p) => p.id === row.productId);
-    const scale = product?.isBulk ? 1000 : product?.units[0]?.conversion || 1;
-    return {
-      name: product?.name ?? row.itemName,
-      category: product?.category ?? '-',
-      qtyBase: row.qtyBase / scale,
-      qtyLabel: product?.isBulk ? 'kg' : (product?.units[0]?.shortLabel ?? 'pcs'),
-      omzet: row.totalRevenue,
-    };
-  });
+  const topProducts = useMemo(() => {
+    const source =
+      topMetric === 'qty'
+        ? (report?.topProductsByQty ?? report?.topProducts ?? [])
+        : (report?.topProductsByRevenue ?? report?.topProducts ?? []);
+    return source.slice(0, 5).map((row) => {
+      const product = products.find((p) => p.id === row.productId);
+      const scale = product?.isBulk ? 1000 : product?.units[0]?.conversion || 1;
+      return {
+        name: product?.name ?? row.itemName,
+        category: product?.category ?? '-',
+        qtyBase: row.qtyBase / scale,
+        qtyLabel: product?.isBulk ? 'kg' : (product?.units[0]?.shortLabel ?? 'pcs'),
+        omzet: row.totalRevenue,
+      };
+    });
+  }, [report, topMetric, products]);
 
   return (
     <div className="space-y-6">
@@ -297,11 +302,23 @@ export function DashboardPage() {
           </div>
         </>
       ) : failed ? (
-        <button onClick={() => setRetry((n) => n + 1)} className="font-semibold text-[#506F57]">
-          Muat ulang laporan
-        </button>
+        <div
+          role="alert"
+          className="rounded-2xl border border-[#DFE5DC] bg-[#FCFBF8] p-6 text-center space-y-3"
+        >
+          <p className="text-sm font-semibold text-[#1C342C]">
+            Gagal memuat laporan penjualan.
+          </p>
+          <button
+            type="button"
+            onClick={() => setRetry((n) => n + 1)}
+            className="min-h-[40px] px-4 rounded-xl bg-[#1C342C] hover:bg-[#27443A] text-xs font-bold text-[#FCFBF8] cursor-pointer transition-colors"
+          >
+            Muat ulang laporan
+          </button>
+        </div>
       ) : (
-        <p role="status">Memuat laporan…</p>
+        <DashboardSkeleton />
       )}
       <OperationalSettings />
     </div>
