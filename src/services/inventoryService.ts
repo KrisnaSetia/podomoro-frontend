@@ -53,34 +53,102 @@ export async function listStocksApi(
   return res.stocks ?? [];
 }
 
+export interface PaginatedMovementsResponse {
+  movements: StockMovement[];
+  page: number;
+  pageSize: number;
+  total: number;
+  hasMore: boolean;
+}
+
+export interface PaginatedTransfersResponse {
+  transfers: StockTransfer[];
+  page: number;
+  pageSize: number;
+  total: number;
+  hasMore: boolean;
+  counts?: {
+    all: number;
+    berhasil: number;
+    refund: number;
+  };
+}
+
+export async function listStockMovementsPagedApi(
+  params?: {
+    branchId?: BranchId;
+    productId?: string;
+    from?: string;
+    to?: string;
+    page?: number;
+    pageSize?: number;
+  },
+  signal?: AbortSignal,
+): Promise<PaginatedMovementsResponse> {
+  const res = await apiRequest<Partial<PaginatedMovementsResponse>>(
+    API_ENDPOINTS.inventory.movements,
+    { method: "GET", authMode: "app", query: params, signal },
+  );
+  const movements = res.movements ?? [];
+  return {
+    movements,
+    page: res.page ?? params?.page ?? 1,
+    pageSize: res.pageSize ?? params?.pageSize ?? 25,
+    total: res.total ?? movements.length,
+    hasMore: res.hasMore ?? false,
+  };
+}
+
 export async function listStockMovementsApi(
   params?: {
     branchId?: BranchId;
     productId?: string;
     from?: string;
     to?: string;
+    page?: number;
+    pageSize?: number;
   },
   signal?: AbortSignal,
 ): Promise<StockMovement[]> {
-  const res = await apiRequest<{ movements: StockMovement[] }>(
-    API_ENDPOINTS.inventory.movements,
+  const res = await listStockMovementsPagedApi(params, signal);
+  return res.movements;
+}
+
+export async function listStockTransfersPagedApi(
+  params?: {
+    status?: "BERHASIL" | "REFUND";
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  },
+  signal?: AbortSignal,
+): Promise<PaginatedTransfersResponse> {
+  const res = await apiRequest<Partial<PaginatedTransfersResponse>>(
+    API_ENDPOINTS.inventory.transfers,
     { method: "GET", authMode: "app", query: params, signal },
   );
-  return res.movements ?? [];
+  const transfers = res.transfers ?? [];
+  return {
+    transfers,
+    page: res.page ?? params?.page ?? 1,
+    pageSize: res.pageSize ?? params?.pageSize ?? 25,
+    total: res.total ?? transfers.length,
+    hasMore: res.hasMore ?? false,
+    counts: res.counts,
+  };
 }
 
 export async function listStockTransfersApi(
   params?: {
     status?: "BERHASIL" | "REFUND";
     search?: string;
+    page?: number;
+    pageSize?: number;
   },
   signal?: AbortSignal,
 ): Promise<StockTransfer[]> {
-  const res = await apiRequest<{ transfers: StockTransfer[] }>(
-    API_ENDPOINTS.inventory.transfers,
-    { method: "GET", authMode: "app", query: params, signal },
-  );
-  return res.transfers ?? [];
+  const res = await listStockTransfersPagedApi(params, signal);
+  return res.transfers;
 }
 
 export async function receiveGoodsApi(

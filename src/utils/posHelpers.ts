@@ -81,13 +81,21 @@ export function formatStockBaseWithUnits(
     if (stockBase <= 0) return 'Stok habis';
 
     const parentCfg = product.parentUnitConfig;
-    if (parentCfg && parentCfg.conversionToBase >= 1000) {
+    const majUnit = isVol ? 'L' : 'kg';
+    const pLabel = parentCfg?.parentUnitName.trim().toLowerCase() ?? '';
+    const isDistinctLargerParent =
+      Boolean(parentCfg) &&
+      parentCfg!.conversionToBase > 1000 &&
+      pLabel !== '' &&
+      pLabel !== majUnit.toLowerCase() &&
+      pLabel !== 'kilogram' &&
+      pLabel !== 'liter';
+
+    if (parentCfg && isDistinctLargerParent) {
       const parentKg = parentCfg.conversionToBase / 1000;
       if (totalMajor >= parentKg) {
         const parentCount = Math.floor(totalMajor / parentKg);
-        const remMajor = Number((totalMajor - parentCount * parentKg).toFixed(2));
-        const pLabel = parentCfg.parentUnitName.toLowerCase();
-        const majUnit = isVol ? 'L' : 'kg';
+        const remMajor = Number((totalMajor - parentCount * parentKg).toFixed(3));
         return remMajor > 0
           ? `${parentCount} ${pLabel} ${remMajor.toString().replace('.', ',')} ${majUnit}`
           : `${parentCount} ${pLabel}`;
@@ -106,7 +114,7 @@ export function formatStockBaseWithUnits(
       return `${Number(stockBase.toFixed(1)).toString().replace('.', ',')} ${isVol ? 'ml' : 'gram'}`;
     }
 
-    return `${Number(totalMajor.toFixed(2)).toString().replace('.', ',')} ${isVol ? 'L' : 'kg'}`;
+    return `${Number(totalMajor.toFixed(3)).toString().replace('.', ',')} ${isVol ? 'L' : 'kg'}`;
   }
 
   if (stockBase <= 0) return 'Stok habis';
@@ -183,26 +191,53 @@ export function formatUnitConversionDetail(item: CartItem): string | null {
   return null;
 }
 
+export function formatCartItemQtyLabel(
+  item: Pick<CartItem, 'qty' | 'unitLabel' | 'isBulk'>
+): string {
+  if (item.isBulk) {
+    return formatWeightKg(item.qty);
+  }
+  const label = item.unitLabel.trim();
+  if (/^\d/.test(label)) {
+    return `${item.qty} × ${label}`;
+  }
+  return `${item.qty} ${label}`;
+}
+
+export function isNominalBulkItem(
+  item: Pick<CartItem, 'isBulk' | 'isNegotiated' | 'nominalAmount'>
+): boolean {
+  return Boolean(
+    item.isBulk && !item.isNegotiated && item.nominalAmount && item.nominalAmount > 0
+  );
+}
+
 export function formatCartItemRateLabel(
   item: Pick<
     CartItem,
     | 'unitPrice'
     | 'unitLabel'
     | 'isBulk'
+    | 'nominalAmount'
     | 'isNegotiated'
     | 'negotiatedPackQty'
     | 'negotiatedPackPrice'
   >
 ): string {
+  if (isNominalBulkItem(item) && item.nominalAmount) {
+    return `Nominal ${formatRupiah(item.nominalAmount)}`;
+  }
   if (
     item.isNegotiated &&
     item.negotiatedPackQty &&
     item.negotiatedPackPrice &&
     (item.isBulk || item.negotiatedPackQty > 1)
   ) {
-    const packLabel = item.isBulk
-      ? formatWeightKg(item.negotiatedPackQty)
-      : `${item.negotiatedPackQty} ${item.unitLabel}`;
+    const packLabel = formatCartItemQtyLabel({
+      qty: item.negotiatedPackQty,
+      unitLabel: item.unitLabel,
+      isBulk: item.isBulk,
+    });
     return `${formatRupiah(item.negotiatedPackPrice)} / ${packLabel}`;
   }
   return `${formatRupiah(item.unitPrice)} / ${item.unitLabel}`;

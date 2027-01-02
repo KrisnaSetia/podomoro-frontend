@@ -2,9 +2,10 @@ import { PlusCircle, Printer, RotateCcw } from 'lucide-react';
 import { useSettings } from '@/src/context/SettingsContext';
 import type { Transaction } from '@/src/types/pos';
 import {
+  formatCartItemQtyLabel,
   formatCartItemRateLabel,
   formatRupiah,
-  formatWeightKg,
+  isNominalBulkItem,
 } from '@/src/utils/posHelpers';
 
 interface TransactionDetailPanelProps {
@@ -129,7 +130,10 @@ export function TransactionDetailPanel({
               <div className="divide-y divide-[#ECEFE9] border border-[#DFE5DC] rounded-xl overflow-hidden bg-[#FCFBF8]">
                 {transaction.items.map((item) => {
                   const isReturned = Boolean(item.returnedQty);
-                  const lineSubtotal = Math.round(item.qty * item.unitPrice);
+                  const isNominal = isNominalBulkItem(item);
+                  const lineSubtotal = isNominal && item.nominalAmount
+                    ? Math.round(item.nominalAmount)
+                    : Math.round(item.qty * item.unitPrice);
 
                   const hasNegotiatedPack = Boolean(
                     item.isNegotiated &&
@@ -137,9 +141,7 @@ export function TransactionDetailPanel({
                       item.negotiatedPackPrice &&
                       (item.isBulk || item.negotiatedPackQty > 1)
                   );
-                  const qtyLabel = item.isBulk
-                    ? formatWeightKg(item.qty)
-                    : `${item.qty} ${item.unitLabel}`;
+                  const qtyLabel = formatCartItemQtyLabel(item);
 
                   return (
                     <div
@@ -170,7 +172,9 @@ export function TransactionDetailPanel({
                           )}
                         </div>
                         <p className="text-xs text-[#526B65] tabular-nums mt-0.5">
-                          {hasNegotiatedPack
+                          {isNominal
+                            ? qtyLabel
+                            : hasNegotiatedPack
                             ? `${qtyLabel} (${formatCartItemRateLabel(item)})`
                             : `${qtyLabel} × ${formatRupiah(item.unitPrice)}`}
                         </p>

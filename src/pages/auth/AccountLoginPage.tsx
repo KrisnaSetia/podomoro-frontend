@@ -33,6 +33,11 @@ export function AccountLoginPage() {
 
   const [storeProfile, setStoreProfile] = useState<StoreProfile | null>(null);
   const [boundBranch, setBoundBranch] = useState<BranchInfo | null>(null);
+  const [deviceDisplayName, setDeviceDisplayName] = useState<string>(
+    deviceBinding?.deviceName ?? "",
+  );
+  const [isLogoLoaded, setIsLogoLoaded] = useState(false);
+  const [isLogoError, setIsLogoError] = useState(false);
   const [eligibleAccounts, setEligibleAccounts] = useState<
     QuickFillAccountItem[]
   >([]);
@@ -49,12 +54,15 @@ export function AccountLoginPage() {
     if (!deviceBinding) return;
     let active = true;
     setIsLoadingAccounts(true);
+    setIsLogoLoaded(false);
+    setIsLogoError(false);
 
     void getDeviceAccountsApi()
       .then((res) => {
         if (!active) return;
         setStoreProfile(mapApiStoreToStoreProfile(res.store));
         setBoundBranch(res.branch);
+        setDeviceDisplayName(res.device.name || deviceBinding.deviceName);
         setEligibleAccounts(res.accounts);
       })
       .catch((err: unknown) => {
@@ -165,36 +173,61 @@ export function AccountLoginPage() {
         className="w-full max-w-[440px] bg-[#FCFBF8] rounded-2xl border border-[#DFE5DC] shadow-[0_14px_34px_-14px_rgba(28,52,44,0.12)] p-6 sm:p-8"
       >
         <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-14 h-14 rounded-2xl bg-[#1C342C] text-[#FCFBF8] flex items-center justify-center overflow-hidden border border-[#DFE5DC] mb-3 shadow-sm">
-            {storeProfile?.logoUrl ? (
-              <img
-                src={storeProfile.logoUrl}
-                alt={storeProfile.storeName}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <Store className="w-7 h-7" aria-hidden="true" />
-            )}
-          </div>
-          <h1 className="text-xl font-bold tracking-tight text-[#1C342C]">
-            {storeProfile?.storeName ?? "Toko PurnaKas"}
-          </h1>
-          <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-1.5">
-            {isOwnerPersonalDevice ? (
-              <span className="px-2.5 py-1 rounded-full bg-[#1C342C] text-[#FCFBF8] text-xs font-bold inline-flex items-center gap-1.5">
-                <Crown className="w-3.5 h-3.5 text-[#A9CD9E]" />
-                <span>Perangkat Pribadi Owner</span>
-              </span>
-            ) : (
-              <span className="px-2.5 py-1 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-xs font-bold inline-flex items-center gap-1">
-                <Building2 className="w-3.5 h-3.5 text-[#506F57]" />
-                <span>{branchDisplayName}</span>
-              </span>
-            )}
-          </div>
-          <p className="mt-1.5 text-[11px] text-[#6F866C]">
-            Perangkat: {deviceBinding.deviceName}
-          </p>
+          {isLoadingAccounts ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex flex-col items-center w-full"
+            >
+              <span className="sr-only">Memuat informasi toko dan perangkat...</span>
+              <SkeletonBlock className="w-14 h-14 rounded-2xl mb-3" />
+              <SkeletonBlock className="h-6 w-44 rounded-lg" />
+              <SkeletonBlock className="mt-2.5 h-6 w-36 rounded-full" />
+              <SkeletonBlock className="mt-2 h-3.5 w-32 rounded-md" />
+            </div>
+          ) : (
+            <>
+              <div className="relative w-14 h-14 rounded-2xl bg-[#1C342C] text-[#FCFBF8] flex items-center justify-center overflow-hidden border border-[#DFE5DC] mb-3 shadow-sm">
+                {storeProfile?.logoUrl && !isLogoError ? (
+                  <>
+                    {!isLogoLoaded && (
+                      <SkeletonBlock className="absolute inset-0 rounded-none" />
+                    )}
+                    <img
+                      src={storeProfile.logoUrl}
+                      alt={storeProfile.storeName}
+                      onLoad={() => setIsLogoLoaded(true)}
+                      onError={() => setIsLogoError(true)}
+                      className={`w-full h-full object-cover transition-opacity duration-150 ${
+                        isLogoLoaded ? "opacity-100" : "opacity-0"
+                      }`}
+                    />
+                  </>
+                ) : (
+                  <Store className="w-7 h-7" aria-hidden="true" />
+                )}
+              </div>
+              <h1 className="text-xl font-bold tracking-tight text-[#1C342C]">
+                {storeProfile?.storeName ?? "Toko PurnaKas"}
+              </h1>
+              <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-1.5">
+                {isOwnerPersonalDevice ? (
+                  <span className="px-2.5 py-1 rounded-full bg-[#1C342C] text-[#FCFBF8] text-xs font-bold inline-flex items-center gap-1.5">
+                    <Crown className="w-3.5 h-3.5 text-[#A9CD9E]" />
+                    <span>Perangkat Pribadi Owner</span>
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-full bg-[#EAF3E7] border border-[#A9CD9E] text-[#1C342C] text-xs font-bold inline-flex items-center gap-1">
+                    <Building2 className="w-3.5 h-3.5 text-[#506F57]" />
+                    <span>{branchDisplayName}</span>
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 text-[11px] text-[#6F866C]">
+                Perangkat: {deviceDisplayName || deviceBinding.deviceName}
+              </p>
+            </>
+          )}
         </div>
 
         <form

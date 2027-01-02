@@ -1,8 +1,9 @@
 import type { Transaction } from '@/src/types/pos';
 import {
+  formatCartItemQtyLabel,
   formatCartItemRateLabel,
   formatRupiah,
-  formatWeightKg,
+  isNominalBulkItem,
 } from '@/src/utils/posHelpers';
 
 interface StoreTransactionDetailCardProps {
@@ -20,21 +21,24 @@ export function StoreTransactionDetailCard({
         </p>
         <div className="divide-y divide-[#ECEFE9] rounded-xl border border-[#DFE5DC] bg-[#FCFBF8]">
           {transaction.items.map((item) => {
-            const lineSubtotal = Math.round(item.qty * item.unitPrice);
+            const isNominal = isNominalBulkItem(item);
+            const lineSubtotal = isNominal && item.nominalAmount
+              ? Math.round(item.nominalAmount)
+              : Math.round(item.qty * item.unitPrice);
             const hasNegotiatedPack = Boolean(
               item.isNegotiated &&
                 item.negotiatedPackQty &&
                 item.negotiatedPackPrice &&
                 (item.isBulk || item.negotiatedPackQty > 1)
             );
-            const qtyLabel = item.isBulk
-              ? formatWeightKg(item.qty)
-              : `${item.qty} ${item.unitLabel}`;
+            const qtyLabel = formatCartItemQtyLabel(item);
             const packLabel =
               hasNegotiatedPack && item.negotiatedPackQty
-                ? item.isBulk
-                  ? formatWeightKg(item.negotiatedPackQty)
-                  : `${item.negotiatedPackQty} ${item.unitLabel}`
+                ? formatCartItemQtyLabel({
+                    qty: item.negotiatedPackQty,
+                    unitLabel: item.unitLabel,
+                    isBulk: item.isBulk,
+                  })
                 : null;
 
             return (
@@ -45,7 +49,9 @@ export function StoreTransactionDetailCard({
                       {item.name}
                     </p>
                     <p className="text-xs text-[#526B65] tabular-nums">
-                      {hasNegotiatedPack
+                      {isNominal
+                        ? qtyLabel
+                        : hasNegotiatedPack
                         ? `${qtyLabel} (${formatCartItemRateLabel(item)})`
                         : `${qtyLabel} × ${formatRupiah(item.unitPrice)}`}
                     </p>

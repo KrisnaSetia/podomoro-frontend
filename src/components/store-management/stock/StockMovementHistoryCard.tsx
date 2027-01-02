@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ChevronDown, Tags } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Tags } from 'lucide-react';
+import { SkeletonBlock } from '@/src/components/LoadingState';
 import { useSettings } from '@/src/context/SettingsContext';
 import type { Product, StockMovement } from '@/src/types/pos';
 import {
@@ -11,9 +12,19 @@ import {
   getVariantStockAtBranch,
 } from '@/src/utils/posHelpers';
 
+export interface StockMovementPagination {
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  hasNextPage: boolean;
+  onPageChange: (nextPage: number) => void;
+}
+
 interface StockMovementHistoryCardProps {
   selectedProduct: Product;
   movements: StockMovement[];
+  isLoading?: boolean;
+  pagination?: StockMovementPagination;
 }
 
 function getMovementBadge(type: string) {
@@ -84,6 +95,8 @@ function MovementRow({
 export function StockMovementHistoryCard({
   selectedProduct,
   movements,
+  isLoading = false,
+  pagination,
 }: StockMovementHistoryCardProps) {
   const { activeBranches } = useSettings();
   const [openVariantName, setOpenVariantName] = useState<string | null>(null);
@@ -128,7 +141,30 @@ export function StockMovementHistoryCard({
         })}
       </div>
 
-      {uniqueVariantNames.length > 0 ? (
+      {isLoading ? (
+        <div role="status" aria-live="polite" className="space-y-2.5">
+          <span className="sr-only">Memuat riwayat mutasi stok...</span>
+          {[0, 1, 2, 3].map((idx) => (
+            <div
+              key={idx}
+              className="p-3 rounded-xl bg-[#F6F5F0] border border-[#E8ECE5] space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <SkeletonBlock className="h-4 w-10 rounded" />
+                  <SkeletonBlock className="h-4 w-20 rounded-full" />
+                </div>
+                <SkeletonBlock className="h-4 w-16" />
+              </div>
+              <SkeletonBlock className="h-3.5 w-3/4" />
+              <div className="flex items-center justify-between gap-2">
+                <SkeletonBlock className="h-3 w-36" />
+                <SkeletonBlock className="h-3 w-20" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : uniqueVariantNames.length > 0 ? (
         <div className="space-y-2.5">
           <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#435B4D] inline-flex items-center gap-1.5">
             <Tags className="w-3.5 h-3.5 text-[#506F57]" />
@@ -279,6 +315,55 @@ export function StockMovementHistoryCard({
           ))}
         </div>
       )}
+
+      {pagination && (pagination.totalItems > pagination.pageSize || pagination.page > 1) && (() => {
+        const totalPages = Math.max(
+          1,
+          Math.ceil(pagination.totalItems / pagination.pageSize)
+        );
+        const startItem =
+          pagination.totalItems === 0 || movements.length === 0
+            ? 0
+            : (pagination.page - 1) * pagination.pageSize + 1;
+        const endItem = Math.min(
+          pagination.page * pagination.pageSize,
+          pagination.totalItems
+        );
+        return (
+          <div className="pt-3 border-t border-[#ECEFE9] flex flex-wrap items-center justify-between gap-2 text-xs text-[#526B65]">
+            <span className="tabular-nums">
+              {startItem}–{endItem} dari{' '}
+              <strong className="text-[#1C342C]">{pagination.totalItems}</strong>{' '}
+              mutasi
+            </span>
+            <div className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={pagination.page <= 1 || isLoading}
+                onClick={() =>
+                  pagination.onPageChange(Math.max(1, pagination.page - 1))
+                }
+                className="min-h-[32px] px-2.5 rounded-lg border border-[#DFE5DC] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#1C342C] font-semibold inline-flex items-center gap-1 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Prev</span>
+              </button>
+              <span className="px-2 py-1 rounded-lg bg-[#F6F5F0] border border-[#DFE5DC] text-[#1C342C] font-bold tabular-nums">
+                {pagination.page} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={!pagination.hasNextPage || isLoading}
+                onClick={() => pagination.onPageChange(pagination.page + 1)}
+                className="min-h-[32px] px-2.5 rounded-lg border border-[#DFE5DC] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#1C342C] font-semibold inline-flex items-center gap-1 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

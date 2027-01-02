@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ArrowDownToLine, Bell, Package } from 'lucide-react';
 import {
   LowStockAlarmModal,
@@ -11,11 +11,13 @@ import { useInventory } from '@/src/context/InventoryContext';
 import { usePartners } from '@/src/context/PartnerContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import { useUiFeedback } from '@/src/context/UiFeedbackContext';
+import { listStockMovementsPagedApi } from '@/src/services/inventoryService';
 import type { BranchId, UserAccount } from '@/src/types/auth';
-import type { MarginWarningItem } from '@/src/types/pos';
+import type { MarginWarningItem, StockMovement } from '@/src/types/pos';
 import {
   calculateMovingAverageCost,
   evaluateVariantMarginWarnings,
+  formatCurrentTimestamp,
   formatMultiUnitStock,
   formatStockBaseWithUnits,
   getBaseCostPerStandardUnit,
@@ -37,7 +39,7 @@ interface StockManagementPageProps {
 export function StockManagementPage({ user }: StockManagementPageProps) {
   const { products, updateProductUnitPrices } = useCatalog();
   const { suppliers, supplierCompanies } = usePartners();
-  const { stockMovements, receiveGoods } = useInventory();
+  const { receiveGoods } = useInventory();
   const { activeBranches, getBranchInfo } = useSettings();
   const { openConfirmDialog, showToast } = useUiFeedback();
 
@@ -50,6 +52,13 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
   const [ledgerBranchFilter, setLedgerBranchFilter] = useState<
     'ALL' | BranchId
   >('ALL');
+  const [movementPage, setMovementPage] = useState(1);
+  const [movementsReloadKey, setMovementsReloadKey] = useState(0);
+  const movementPageSize = 20;
+  const [rawMovements, setRawMovements] = useState<StockMovement[]>([]);
+  const [movementsTotal, setMovementsTotal] = useState(0);
+  const [movementsHasMore, setMovementsHasMore] = useState(false);
+  const [isMovementsLoading, setIsMovementsLoading] = useState(false);
 
   // Penerimaan Barang state — dimulai kosong/netral dengan placeholder agar aman di toko baru
   const [rcvBranchId, setRcvBranchId] = useState<BranchId>('');
@@ -158,16 +167,68 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
     [products, selectedProductId]
   );
 
-  const productMovements = useMemo(() => {
-    if (!selectedProduct) return [];
-    return stockMovements.filter((m) => {
-      if (m.productId !== selectedProduct.id) return false;
-      if (ledgerBranchFilter !== 'ALL' && m.branchId !== ledgerBranchFilter) {
-        return false;
-      }
-      return true;
-    });
-  }, [stockMovements, selectedProduct, ledgerBranchFilter]);
+  useEffect(() => {
+    if (!selectedProductId) {
+      setRawMovements([]);
+      setMovementsTotal(0);
+      setMovementsHasMore(false);
+      setIsMovementsLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setIsMovementsLoading(true);
+
+    void listStockMovementsPagedApi(
+      {
+        productId: selectedProductId,
+        branchId:
+          ledgerBranchFilter === 'ALL' ? undefined : ledgerBranchFilter,
+        page: movementPage,
+        pageSize: movementPageSize,
+      },
+      controller.signal
+    )
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setRawMovements(res.movements);
+        setMovementsTotal(res.total);
+        setMovementsHasMore(res.hasMore);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        showToast(
+          'error',
+          err instanceof Error
+            ? err.message
+            : 'Gagal memuat riwayat mutasi stok.'
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsMovementsLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [
+    selectedProductId,
+    ledgerBranchFilter,
+    movementPage,
+    movementPageSize,
+    movementsReloadKey,
+    showToast,
+  ]);
+
+  const productMovements = useMemo(
+    () =>
+      rawMovements.map((m) => ({
+        ...m,
+        createdAt: formatCurrentTimestamp(new Date(m.createdAt)),
+        deltaBase: Number(m.deltaBase),
+        balanceAfterBase: Number(m.balanceAfterBase),
+        productName: selectedProduct?.name ?? 'Barang',
+      })),
+    [rawMovements, selectedProduct?.name]
+  );
 
   // Penerimaan Barang Moving Average Preview (supports variant-level selection)
   const { rcvProductId, rcvVariantName } = useMemo(() => {
@@ -361,6 +422,7 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
           note: rcvNote.trim() || undefined,
         });
         if(!res)return;
+        setMovementsReloadKey((k) => k + 1);
 
         if (res && res.marginWarnings.length > 0) {
           const drafts: Record<string, string> = {};
@@ -486,14 +548,29 @@ export function StockManagementPage({ user }: StockManagementPageProps) {
           selectedProductId={selectedProductId}
           selectedProduct={selectedProduct}
           movements={productMovements}
+          isMovementsLoading={isMovementsLoading}
+          movementsPagination={{
+            page: movementPage,
+            pageSize: movementPageSize,
+            totalItems: movementsTotal,
+            hasNextPage: movementsHasMore,
+            onPageChange: setMovementPage,
+          }}
           ledgerBranchFilter={ledgerBranchFilter}
           searchQuery={overviewSearch}
           onSearchChange={(q) => {
             setOverviewSearch(q);
             setSelectedProductId(null);
+            setMovementPage(1);
           }}
-          onSelectProduct={setSelectedProductId}
-          onChangeBranchFilter={setLedgerBranchFilter}
+          onSelectProduct={(nextId) => {
+            setSelectedProductId(nextId);
+            setMovementPage(1);
+          }}
+          onChangeBranchFilter={(nextBranch) => {
+            setLedgerBranchFilter(nextBranch);
+            setMovementPage(1);
+          }}
         />
       )}
 

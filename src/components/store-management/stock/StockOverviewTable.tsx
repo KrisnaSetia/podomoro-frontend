@@ -6,7 +6,10 @@ import {
 } from '@/src/components/DataTable';
 import { ProductThumbnail } from '@/src/components/ProductThumbnail';
 import { SelectDropdown } from '@/src/components/SelectDropdown';
-import { StockMovementHistoryCard } from '@/src/components/store-management/stock/StockMovementHistoryCard';
+import {
+  StockMovementHistoryCard,
+  type StockMovementPagination,
+} from '@/src/components/store-management/stock/StockMovementHistoryCard';
 import { useSettings } from '@/src/context/SettingsContext';
 import type { BranchId } from '@/src/types/auth';
 import type { Product, StockMovement } from '@/src/types/pos';
@@ -21,6 +24,8 @@ interface StockOverviewTableProps {
   selectedProductId: string | null;
   selectedProduct: Product | null;
   movements: StockMovement[];
+  isMovementsLoading?: boolean;
+  movementsPagination?: StockMovementPagination;
   ledgerBranchFilter: 'ALL' | BranchId;
   searchQuery: string;
   onSearchChange: (query: string) => void;
@@ -33,6 +38,8 @@ export const StockOverviewTable = memo(function StockOverviewTable({
   selectedProductId,
   selectedProduct,
   movements,
+  isMovementsLoading = false,
+  movementsPagination,
   ledgerBranchFilter,
   searchQuery,
   onSearchChange,
@@ -179,6 +186,8 @@ export const StockOverviewTable = memo(function StockOverviewTable({
           <StockMovementHistoryCard
             selectedProduct={prod}
             movements={movements}
+            isLoading={isMovementsLoading}
+            pagination={movementsPagination}
           />
         ),
       }}

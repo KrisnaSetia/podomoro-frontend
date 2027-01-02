@@ -8,6 +8,7 @@ import {
   formatRupiah,
   formatWeightKg,
   getSellableUnits,
+  isNominalBulkItem,
 } from '@/src/utils/posHelpers';
 
 interface CartItemRowProps {
@@ -32,7 +33,10 @@ export function CartItemRow({
   onRemoveItem,
 }: CartItemRowProps) {
   const { getBranchInfo } = useSettings();
-  const lineSubtotal = Math.round(item.qty * item.unitPrice);
+  const isNominalBulk = isNominalBulkItem(item);
+  const lineSubtotal = isNominalBulk && item.nominalAmount
+    ? Math.round(item.nominalAmount)
+    : Math.round(item.qty * item.unitPrice);
   const sellableUnits = product ? getSellableUnits(product) : [];
   const canEditInModal = !item.locked && !item.isCustom && Boolean(product);
   const canChangeUnit =
@@ -101,7 +105,7 @@ export function CartItemRow({
               </span>
               {item.isNegotiated && (
                 <span className="text-[#435B4D] font-semibold">
-                  · Nego
+                  · Seadanya
                 </span>
               )}
               {item.isBundle && item.bundleLabel && (
@@ -135,7 +139,7 @@ export function CartItemRow({
           <p className="text-[13.5px] font-extrabold text-[#1C342C] tabular-nums">
             {formatRupiah(lineSubtotal)}
           </p>
-          {item.standardUnitPrice > item.unitPrice && (
+          {!isNominalBulk && item.standardUnitPrice > item.unitPrice && (
             <p className="text-[10.5px] text-[#6F866C] line-through tabular-nums">
               {formatRupiah(Math.round(item.qty * item.standardUnitPrice))}
             </p>
@@ -178,41 +182,45 @@ export function CartItemRow({
 
         {!item.locked && (
           <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateQty(
-                  item.id,
-                  item.isBulk
-                    ? Number(Math.max(qtyStep, item.qty - qtyStep).toFixed(3))
-                    : Math.max(qtyStep, item.qty - qtyStep)
-                )
-              }
-              aria-label="Kurangi jumlah"
-              className="w-8 h-8 rounded-full border border-[#D4DDD1] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#1C342C] flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <Minus className="w-3.5 h-3.5" />
-            </button>
+            {!isNominalBulk && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateQty(
+                      item.id,
+                      item.isBulk
+                        ? Number(Math.max(qtyStep, item.qty - qtyStep).toFixed(3))
+                        : Math.max(qtyStep, item.qty - qtyStep)
+                    )
+                  }
+                  aria-label="Kurangi jumlah"
+                  className="w-8 h-8 rounded-full border border-[#D4DDD1] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#1C342C] flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
 
-            <span className="min-w-[36px] text-center text-xs font-bold text-[#1C342C] tabular-nums">
-              {item.isBulk ? item.qty.toString().replace('.', ',') : item.qty}
-            </span>
+                <span className="min-w-[36px] text-center text-xs font-bold text-[#1C342C] tabular-nums">
+                  {item.isBulk ? item.qty.toString().replace('.', ',') : item.qty}
+                </span>
 
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateQty(
-                  item.id,
-                  item.isBulk
-                    ? Number((item.qty + qtyStep).toFixed(3))
-                    : item.qty + qtyStep
-                )
-              }
-              aria-label="Tambah jumlah"
-              className="w-8 h-8 rounded-full border border-[#D4DDD1] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#1C342C] flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateQty(
+                      item.id,
+                      item.isBulk
+                        ? Number((item.qty + qtyStep).toFixed(3))
+                        : item.qty + qtyStep
+                    )
+                  }
+                  aria-label="Tambah jumlah"
+                  className="w-8 h-8 rounded-full border border-[#D4DDD1] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#1C342C] flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
 
             <button
               type="button"

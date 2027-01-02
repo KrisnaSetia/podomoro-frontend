@@ -5,6 +5,7 @@ export interface TopProductItem {
   category: string;
   qtyBase: number;
   qtyLabel: string;
+  qtyDisplay?: string;
   omzet: number;
 }
 
@@ -77,15 +78,16 @@ export function TopProductsCard({
                   </p>
                   <p className="text-[11px] text-[#6F866C]">
                     {item.category} ·{' '}
-                    {Number(item.qtyBase.toFixed(2)).toLocaleString('id-ID')}{' '}
-                    {item.qtyLabel}
+                    {item.qtyDisplay ??
+                      `${Number(item.qtyBase.toFixed(2)).toLocaleString('id-ID')} ${item.qtyLabel}`}
                   </p>
                 </div>
               </div>
               <span className="text-sm font-extrabold text-[#506F57] tabular-nums shrink-0">
                 {topMetric === 'omzet'
                   ? formatRupiah(item.omzet)
-                  : `${Number(item.qtyBase.toFixed(2)).toLocaleString('id-ID')} ${item.qtyLabel}`}
+                  : (item.qtyDisplay ??
+                    `${Number(item.qtyBase.toFixed(2)).toLocaleString('id-ID')} ${item.qtyLabel}`)}
               </span>
             </div>
           ))}
