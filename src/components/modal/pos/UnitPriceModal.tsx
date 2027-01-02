@@ -99,16 +99,23 @@ export function UnitPriceModal({
       ? editingItem.unitId
       : findFirstUnitIdForVariant(initialVariantName);
   const [selectedUnitId, setSelectedUnitId] = useState<string>(initialUnitId);
-  const [qty, setQty] = useState<number>(
-    editingItem && !editingItem.isBulk ? Math.max(1, Math.round(editingItem.qty)) : 1
+  const [qtyInput, setQtyInput] = useState<string>(
+    String(
+      editingItem && !editingItem.isBulk
+        ? Math.max(1, Math.round(editingItem.qty))
+        : 1
+    )
   );
+  const qty = Math.max(0, Number(qtyInput) || 0);
 
   // Bulk weighable state: supports 'unit' (satuan jadi dari Section 3), 'weight', and 'rupiah'
   const [bulkMode, setBulkMode] = useState<'unit' | 'weight' | 'rupiah'>(
     product.isBulk
       ? editingItem
         ? editingItem.isBulk
-          ? 'weight'
+          ? editingItem.nominalAmount
+            ? 'rupiah'
+            : 'weight'
           : 'unit'
         : sellableUnits.length > 0
         ? 'unit'
@@ -118,7 +125,11 @@ export function UnitPriceModal({
   const [weightKgStr, setWeightKgStr] = useState<string>(
     editingItem?.isBulk ? String(editingItem.qty) : '1'
   );
-  const [perRpStr, setPerRpStr] = useState<string>('10000');
+  const [perRpStr, setPerRpStr] = useState<string>(
+    editingItem?.nominalAmount
+      ? String(Math.round(editingItem.nominalAmount))
+      : '10000'
+  );
 
   // Negotiated / SEADANYA price input (always total Rp for selected qty / weight)
   const [seadanyaInput, setSeadanyaInput] = useState<string>(
@@ -293,6 +304,11 @@ export function UnitPriceModal({
           ? effectiveTotal / parsedWeightKg
           : bulkPricePerKg;
 
+      const isNominalMode = bulkMode === 'rupiah' && !isNegotiated;
+      const nominalAmount = isNominalMode
+        ? Math.round(Number(perRpStr) || 0)
+        : undefined;
+
       onConfirmAdd({
         productId: product.id,
         name: itemDisplayName,
@@ -302,10 +318,13 @@ export function UnitPriceModal({
         variantName: selectedVariantName || undefined,
         qty: parsedWeightKg,
         unitPrice: effectiveUnitPricePerKg,
-        standardUnitPrice: bulkPricePerKg,
+        standardUnitPrice: isNominalMode
+          ? effectiveUnitPricePerKg
+          : bulkPricePerKg,
         internalUnitCost: bulkCostPerKg,
         baseUnitsPerQty: 1000,
         isBulk: true,
+        nominalAmount,
         isPendingCost,
         isNegotiated,
         negotiatedPackQty: isNegotiated ? parsedWeightKg : undefined,
@@ -449,13 +468,13 @@ export function UnitPriceModal({
       {/* Quantity Selector */}
       <div className="flex items-center justify-between bg-[#F6F5F0] border border-[#DFE5DC] rounded-xl px-4 py-2.5">
         <span className="text-sm font-semibold text-[#1C342C]">
-          Jumlah ({selectedUnit.shortLabel})
+          Jumlah
         </span>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => {
-              setQty((prev) => Math.max(1, prev - 1));
+              setQtyInput(String(Math.max(1, qty - 1)));
               setSeadanyaInput('');
             }}
             className="w-11 h-11 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#1C342C] flex items-center justify-center cursor-pointer"
@@ -463,19 +482,29 @@ export function UnitPriceModal({
             <Minus className="w-4 h-4" />
           </button>
           <input
-            type="number"
-            min="1"
-            value={qty}
+            type="text"
+            inputMode="numeric"
+            aria-label="Jumlah barang"
+            value={qtyInput}
+            onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => {
-              setQty(Math.max(1, Number(e.target.value) || 1));
+              const cleaned = e.target.value.replace(/[^\d]/g, '');
+              setQtyInput(cleaned);
               setSeadanyaInput('');
+            }}
+            onBlur={() => {
+              if (!qtyInput || Number(qtyInput) < 1) {
+                setQtyInput('1');
+              } else {
+                setQtyInput(String(Number(qtyInput)));
+              }
             }}
             className="w-16 h-11 text-center rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-base font-bold text-[#1C342C] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#506F57]"
           />
           <button
             type="button"
             onClick={() => {
-              setQty((prev) => prev + 1);
+              setQtyInput(String(Math.max(1, qty + 1)));
               setSeadanyaInput('');
             }}
             className="w-11 h-11 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] hover:bg-[#EAF3E7] text-[#1C342C] flex items-center justify-center cursor-pointer"
@@ -633,49 +662,18 @@ export function UnitPriceModal({
           renderUnitGrid()
         ) : bulkMode === 'weight' ? (
           <div className="space-y-3">
-            <div className="grid grid-cols-3 gap-2.5">
-              {[
-                { label: '¼ kg', value: '0.25' },
-                { label: '½ kg', value: '0.5' },
-                { label: '1 kg', value: '1' },
-              ].map((preset) => {
-                const presetPrice = calculateBulkWeightPrice(
-                  Number(preset.value),
-                  bulkPricePerKg
-                );
-                return (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => {
-                      setWeightKgStr(preset.value);
-                      setSeadanyaInput('');
-                    }}
-                    className={`min-h-[52px] rounded-xl border font-bold text-sm transition-colors cursor-pointer ${
-                      weightKgStr === preset.value
-                        ? 'bg-[#EAF3E7] border-[#506F57] text-[#1C342C]'
-                        : 'bg-[#F6F5F0] border-[#DFE5DC] text-[#435B4D] hover:bg-[#EAF3E7]'
-                    }`}
-                  >
-                    <span className="block">{preset.label}</span>
-                    <span className="block text-[11px] font-medium text-[#506F57] tabular-nums">
-                      {formatRupiah(presetPrice)}
-                    </span>
-                  </button>
-                );
-              })}
+            <div className="rounded-xl bg-[#F6F5F0] border border-[#DFE5DC] px-3.5 py-2.5 text-xs text-[#435B4D] space-y-0.5">
+              <p className="font-semibold text-[#1C342C] tabular-nums">
+                Harga patokan mengikuti harga 1 kg ({formatRupiah(bulkPricePerKg)}/kg).
+              </p>
             </div>
-            <p className="text-[11px] text-[#6F866C]">
-              Harga paket ¼ kg dan ½ kg otomatis dibulatkan ke atas ke kelipatan Rp 50.
-            </p>
 
             <div>
               <label
                 htmlFor="bulk-weight-input"
                 className="block text-xs font-semibold text-[#435B4D] mb-1.5"
               >
-                Input Berat Desimal (kg) · Patokan{' '}
-                {formatRupiah(bulkPricePerKg)}/kg
+                Input Berat Desimal (kg)
               </label>
               <input
                 id="bulk-weight-input"
@@ -694,6 +692,15 @@ export function UnitPriceModal({
           </div>
         ) : (
           <div className="space-y-3">
+            <div className="rounded-xl bg-[#F6F5F0] border border-[#DFE5DC] px-3.5 py-2.5 text-xs text-[#435B4D] space-y-0.5">
+              <p className="font-semibold text-[#1C342C] tabular-nums">
+                Berat dihitung dari patokan harga 1 kg ({formatRupiah(bulkPricePerKg)}/kg).
+              </p>
+              <p className="text-[11px] text-[#526B65]">
+                Total di struk mengikuti nominal yang diinput tanpa selisih pembulatan
+              </p>
+            </div>
+
             <div className="grid grid-cols-2 min-[380px]:grid-cols-4 gap-2">
               {[5000, 10000, 20000, 50000].map((rp) => (
                 <button

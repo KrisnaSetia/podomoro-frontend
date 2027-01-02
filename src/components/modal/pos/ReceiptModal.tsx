@@ -8,9 +8,10 @@ import {
 } from '@/src/services/posHardwareService';
 import type { CartItem, Transaction } from '@/src/types/pos';
 import {
+  formatCartItemQtyLabel,
   formatCartItemRateLabel,
   formatRupiah,
-  formatWeightKg,
+  isNominalBulkItem,
 } from '@/src/utils/posHelpers';
 
 function getBaseBrandName(item: CartItem): string {
@@ -240,14 +241,12 @@ export function ReceiptModal({
                       (it) => it.unitLabel === group.items[0].unitLabel
                     );
                   const totalQtySummary = allSameUnit
-                    ? `${group.items.reduce((s, it) => s + it.qty, 0)} ${group.items[0].unitLabel}`
-                    : group.items
-                        .map((it) =>
-                          it.isBulk
-                            ? formatWeightKg(it.qty)
-                            : `${it.qty} ${it.unitLabel}`
-                        )
-                        .join(', ');
+                    ? formatCartItemQtyLabel({
+                        qty: group.items.reduce((s, it) => s + it.qty, 0),
+                        unitLabel: group.items[0].unitLabel,
+                        isBulk: false,
+                      })
+                    : group.items.map((it) => formatCartItemQtyLabel(it)).join(', ');
 
                   return (
                     <div key={group.key} className="space-y-0.5">
@@ -262,9 +261,11 @@ export function ReceiptModal({
                       </div>
                       <div className="pl-2 space-y-0.5 pt-0.5">
                         {group.items.map((vItem) => {
-                          const qtyLabel = vItem.isBulk
-                            ? formatWeightKg(vItem.qty)
-                            : `${vItem.qty} ${vItem.unitLabel}`;
+                          const qtyLabel = formatCartItemQtyLabel(vItem);
+                          const isNominal = isNominalBulkItem(vItem);
+                          const vLineTotal = isNominal && vItem.nominalAmount
+                            ? Math.round(vItem.nominalAmount)
+                            : Math.round(vItem.qty * vItem.unitPrice);
                           const hasNegotiatedPack = Boolean(
                             vItem.isNegotiated &&
                               vItem.negotiatedPackQty &&
@@ -277,7 +278,9 @@ export function ReceiptModal({
                               <div className="flex justify-between text-[10.5px] text-[#435B4D] tabular-nums">
                                 <span>- {vItem.variantName}</span>
                                 <span className="text-[#526B65]">
-                                  {hasNegotiatedPack
+                                  {isNominal
+                                    ? `${qtyLabel} (${formatRupiah(vLineTotal)})`
+                                    : hasNegotiatedPack
                                     ? `${qtyLabel} (${formatCartItemRateLabel(vItem)})`
                                     : `${qtyLabel} x ${Math.round(vItem.unitPrice).toLocaleString('id-ID')}`}
                                 </span>
@@ -296,10 +299,11 @@ export function ReceiptModal({
                 }
 
                 const item = group.item;
-                const lineTotal = Math.round(item.qty * item.unitPrice);
-                const qtyLabel = item.isBulk
-                  ? formatWeightKg(item.qty)
-                  : `${item.qty} ${item.unitLabel}`;
+                const isNominal = isNominalBulkItem(item);
+                const lineTotal = isNominal && item.nominalAmount
+                  ? Math.round(item.nominalAmount)
+                  : Math.round(item.qty * item.unitPrice);
+                const qtyLabel = formatCartItemQtyLabel(item);
 
                 const hasNegotiatedPack = Boolean(
                   item.isNegotiated &&
@@ -315,7 +319,9 @@ export function ReceiptModal({
                     </p>
                     <div className="flex justify-between text-[11px] text-[#435B4D] tabular-nums">
                       <span>
-                        {hasNegotiatedPack
+                        {isNominal
+                          ? qtyLabel
+                          : hasNegotiatedPack
                           ? `${qtyLabel} (${formatCartItemRateLabel(item)})`
                           : `${qtyLabel} x ${Math.round(item.unitPrice).toLocaleString('id-ID')}`}
                       </span>

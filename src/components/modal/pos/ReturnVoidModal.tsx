@@ -6,7 +6,7 @@ import { useUiFeedback } from '@/src/context/UiFeedbackContext';
 import { RETURN_REASONS } from '@/src/data/uiConstants';
 import type { BranchId } from '@/src/types/auth';
 import type { Transaction } from '@/src/types/pos';
-import { formatRupiah, formatWeightKg } from '@/src/utils/posHelpers';
+import { formatCartItemQtyLabel, formatRupiah } from '@/src/utils/posHelpers';
 
 interface ReturnVoidModalProps {
   activeBranchId: BranchId;
@@ -143,7 +143,7 @@ export function ReturnVoidModal({
                         {item.name}
                       </span>
                       <span className="block text-xs text-[#526B65] tabular-nums">
-                        {item.isBulk ? formatWeightKg(item.qty) : `${item.qty} ${item.unitLabel}`}
+                        {formatCartItemQtyLabel(item)}
                       </span>
                     </span>
                   </span>

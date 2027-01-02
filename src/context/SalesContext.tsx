@@ -43,9 +43,15 @@ function preview(sale: OfflineSaleDto, products: Product[], customers: Customer[
       name: item.itemName,
       unitLabel: item.weighed ? 'KG' : (bundle?.label ?? unit?.label ?? 'Custom'),
       isBulk: item.weighed,
+      nominalAmount:
+        item.weighed && !item.isNegotiated && item.nominalAmount
+          ? item.nominalAmount
+          : undefined,
       variantName: variant?.variantName,
       standardUnitPrice:
-        item.weighed && unit?.conversion
+        item.weighed && !item.isNegotiated && item.nominalAmount
+          ? item.unitPrice
+          : item.weighed && unit?.conversion
           ? Math.round((standardPrice * 1000) / unit.conversion)
           : standardPrice,
       internalUnitCost: 0,

@@ -16,7 +16,8 @@ function mapItem(i: CartItem): CheckoutItemDto {
     unitId: i.unitId,
     variantId: i.variantId,
     bundleId: i.bundleId,
-    weighed: i.isBulk && i.unitLabel === 'KG',
+    weighed: Boolean(i.isBulk && i.unitLabel === 'KG'),
+    nominalAmount: !i.isNegotiated && i.nominalAmount ? i.nominalAmount : undefined,
     itemName: i.name,
     qty: i.qty,
     unitPrice: i.unitPrice,
@@ -61,26 +62,37 @@ export function normalizeTransaction(raw: TransactionDto, customers: Customer[])
     total: Number(raw.total),
     amountPaid: Number(raw.amountPaid),
     changeAmount: Number(raw.changeAmount),
-    items: raw.items.map((i) => ({
-      ...i,
-      name: i.itemName,
-      qty: Number(i.qty),
-      baseUnitsPerQty: Number(i.baseUnitsPerQty),
-      unitPrice: Number(i.unitPrice),
-      standardUnitPrice: Number(i.standardUnitPrice),
-      internalUnitCost: Number(i.internalUnitCost ?? 0),
-      returnedQty: Number(i.returnedQty ?? 0),
-      negotiatedPackQty: Number(i.negotiatedPackQty) || undefined,
-      negotiatedPackPrice: Number(i.negotiatedPackPrice) || undefined,
-      transferRequest: i.transferFromBranchId
-        ? {
-            fromBranchId: i.transferFromBranchId,
-            requestedQty: Number(i.qty),
-            requestedBaseUnits: Number(i.transferRequestedBaseUnits),
-            unitLabel: i.unitLabel,
-          }
-        : undefined,
-    })),
+    items: raw.items.map((i) => {
+      const isWeighedBulk = Boolean(
+        i.isBulk &&
+          i.unitLabel?.toUpperCase() === 'KG' &&
+          Number(i.baseUnitsPerQty) === 1000
+      );
+      const packPrice = Number(i.negotiatedPackPrice) || undefined;
+      return {
+        ...i,
+        name: i.itemName,
+        qty: Number(i.qty),
+        baseUnitsPerQty: Number(i.baseUnitsPerQty),
+        isBulk: isWeighedBulk,
+        nominalAmount:
+          isWeighedBulk && !i.isNegotiated && packPrice ? packPrice : undefined,
+        unitPrice: Number(i.unitPrice),
+        standardUnitPrice: Number(i.standardUnitPrice),
+        internalUnitCost: Number(i.internalUnitCost ?? 0),
+        returnedQty: Number(i.returnedQty ?? 0),
+        negotiatedPackQty: Number(i.negotiatedPackQty) || undefined,
+        negotiatedPackPrice: i.isNegotiated ? packPrice : undefined,
+        transferRequest: i.transferFromBranchId
+          ? {
+              fromBranchId: i.transferFromBranchId,
+              requestedQty: Number(i.qty),
+              requestedBaseUnits: Number(i.transferRequestedBaseUnits),
+              unitLabel: i.unitLabel,
+            }
+          : undefined,
+      };
+    }),
     returns: raw.returns?.map((r) => ({
       ...r,
       refundAmount: Number(r.refundAmount),
@@ -89,14 +101,33 @@ export function normalizeTransaction(raw: TransactionDto, customers: Customer[])
   };
 }
 
+export type ListTransactionsQuery = {
+  beforeId?: string;
+  page?: number;
+  pageSize?: number;
+  from?: string;
+  to?: string;
+  branchId?: string;
+  search?: string;
+};
+
+export interface ListTransactionsResponse {
+  transactions: TransactionDto[];
+  nextCursor: string | null;
+  page?: number;
+  pageSize?: number;
+  total?: number;
+  hasMore?: boolean;
+}
+
 export function listTransactionsApi(
-  query?: { beforeId: string; from?: string; to?: string; branchId?: string },
+  query?: ListTransactionsQuery,
   signal?: AbortSignal
 ) {
-  return apiRequest<{ transactions: TransactionDto[]; nextCursor: string | null }>(
-    API_ENDPOINTS.pos.history,
-    { query, signal }
-  );
+  return apiRequest<ListTransactionsResponse>(API_ENDPOINTS.pos.history, {
+    query,
+    signal,
+  });
 }
 
 export async function submitSaleApi(sale: SaleDto, previous: Transaction | null) {

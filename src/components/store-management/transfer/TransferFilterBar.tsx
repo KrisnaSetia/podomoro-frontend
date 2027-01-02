@@ -3,7 +3,7 @@ export type TransferFilter = 'ALL' | 'BERHASIL' | 'REFUND';
 export interface TransferFilterTab {
   id: TransferFilter;
   label: string;
-  count: number;
+  count?: number;
   tone?: 'danger';
 }
 
@@ -32,23 +32,25 @@ export function TransferFilterBar({
                 ? tab.tone === 'danger'
                   ? 'bg-amber-800 border-amber-800 text-[#FCFBF8] shadow-sm'
                   : 'bg-[#1C342C] border-[#1C342C] text-[#FCFBF8] shadow-sm'
-                : tab.tone === 'danger' && tab.count > 0
+                : tab.tone === 'danger' && (tab.count ?? 0) > 0
                 ? 'bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100'
                 : 'bg-[#FCFBF8] border-[#DFE5DC] text-[#435B4D] hover:bg-[#EAF3E7] hover:border-[#A9CD9E]'
             }`}
           >
             <span>{tab.label}</span>
-            <span
-              className={`min-w-[22px] h-5 px-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums ${
-                isActive
-                  ? 'bg-[#FCFBF8]/20 text-[#FCFBF8]'
-                  : tab.tone === 'danger' && tab.count > 0
-                  ? 'bg-amber-700 text-[#FCFBF8]'
-                  : 'bg-[#EFEFE8] text-[#1C342C]'
-              }`}
-            >
-              {tab.count}
-            </span>
+            {tab.count !== undefined && (
+              <span
+                className={`min-w-[22px] h-5 px-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums ${
+                  isActive
+                    ? 'bg-[#FCFBF8]/20 text-[#FCFBF8]'
+                    : tab.tone === 'danger' && tab.count > 0
+                    ? 'bg-amber-700 text-[#FCFBF8]'
+                    : 'bg-[#EFEFE8] text-[#1C342C]'
+                }`}
+              >
+                {tab.count}
+              </span>
+            )}
           </button>
         );
       })}

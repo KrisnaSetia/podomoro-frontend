@@ -352,7 +352,7 @@ export function StoreHydrationBridge({ children, scope }: { children: ReactNode;
           state.error
             ? 'Gagal memuat data toko'
             : isOnline
-              ? 'Menyiapkan ruang kerja toko...'
+              ? 'Menyiapkan Halaman...'
               : 'Data toko belum tersedia'
         }
         subtitle={

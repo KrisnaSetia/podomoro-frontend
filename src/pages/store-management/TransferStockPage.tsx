@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import {
   TransferFilterBar,
@@ -6,70 +6,107 @@ import {
   type TransferFilterTab,
 } from '@/src/components/store-management/transfer/TransferFilterBar';
 import { TransferTable } from '@/src/components/store-management/transfer/TransferTable';
-import { useInventory } from '@/src/context/InventoryContext';
+import { useCatalog } from '@/src/context/CatalogContext';
 import { useSettings } from '@/src/context/SettingsContext';
+import { useUiFeedback } from '@/src/context/UiFeedbackContext';
+import { listStockTransfersPagedApi } from '@/src/services/inventoryService';
+import type { StockTransfer } from '@/src/types/pos';
+import { formatCurrentTimestamp } from '@/src/utils/posHelpers';
 
 export function TransferStockPage() {
-  const { stockTransfers } = useInventory();
+  const { products } = useCatalog();
   const { getBranchInfo } = useSettings();
+  const { showToast } = useUiFeedback();
+
   const [statusFilter, setStatusFilter] = useState<TransferFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearch = useDeferredValue(searchQuery);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [rawTransfers, setRawTransfers] = useState<StockTransfer[]>([]);
+  const [totalItems, setTotalItems] = useState(0);
+  const [counts, setCounts] = useState({ all: 0, berhasil: 0, refund: 0 });
+  const [hasMore, setHasMore] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [selectedTransferId, setSelectedTransferId] = useState<string | null>(
     null
+  );
+
+  const productNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of products) {
+      map.set(p.id, p.name);
+    }
+    return map;
+  }, [products]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setIsLoading(true);
+
+    void listStockTransfersPagedApi(
+      {
+        status: statusFilter === 'ALL' ? undefined : statusFilter,
+        search: deferredSearch.trim() || undefined,
+        page,
+        pageSize,
+      },
+      controller.signal
+    )
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setRawTransfers(res.transfers);
+        setTotalItems(res.total);
+        if (res.counts) {
+          setCounts(res.counts);
+        } else {
+          setCounts((prev) => ({
+            ...prev,
+            ...(statusFilter === 'ALL' ? { all: res.total } : {}),
+            ...(statusFilter === 'BERHASIL' ? { berhasil: res.total } : {}),
+            ...(statusFilter === 'REFUND' ? { refund: res.total } : {}),
+          }));
+        }
+        setHasMore(res.hasMore);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        showToast(
+          'error',
+          err instanceof Error
+            ? err.message
+            : 'Gagal memuat riwayat transfer stok.'
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [statusFilter, deferredSearch, page, pageSize, showToast]);
+
+  const rows = useMemo(
+    () =>
+      rawTransfers.map((t) => ({
+        ...t,
+        createdAt: formatCurrentTimestamp(new Date(t.createdAt)),
+        qty: Number(t.qty),
+        totalBaseUnits: Number(t.totalBaseUnits),
+        unitConversion: Number(t.unitConversion),
+        productName: productNameMap.get(t.productId) ?? t.productName ?? 'Barang',
+        fromBranchName: getBranchInfo(t.fromBranchId).name,
+        toBranchName: getBranchInfo(t.toBranchId).name,
+      })),
+    [rawTransfers, productNameMap, getBranchInfo]
   );
 
   const selectedTransfer = useMemo(
     () =>
       selectedTransferId
-        ? stockTransfers.find((t) => t.id === selectedTransferId) ?? null
+        ? rows.find((t) => t.id === selectedTransferId) ?? null
         : null,
-    [stockTransfers, selectedTransferId]
+    [rows, selectedTransferId]
   );
-
-  const searchFilteredTransfers = useMemo(() => {
-    const q = deferredSearch.trim().toLowerCase();
-    if (!q) return stockTransfers;
-
-    return stockTransfers.filter((trf) => {
-      const fromName = getBranchInfo(trf.fromBranchId).name.toLowerCase();
-      const toName = getBranchInfo(trf.toBranchId).name.toLowerCase();
-      return (
-        trf.transferCode.toLowerCase().includes(q) ||
-        trf.productName.toLowerCase().includes(q) ||
-        (trf.variantName?.toLowerCase().includes(q) ?? false) ||
-        trf.receiptNumber.toLowerCase().includes(q) ||
-        trf.requestedBy.toLowerCase().includes(q) ||
-        (trf.loggedInSenderName?.toLowerCase().includes(q) ?? false) ||
-        trf.fromBranchId.toLowerCase().includes(q) ||
-        trf.toBranchId.toLowerCase().includes(q) ||
-        fromName.includes(q) ||
-        toName.includes(q)
-      );
-    });
-  }, [stockTransfers, deferredSearch, getBranchInfo]);
-
-  const counts = useMemo(() => {
-    let berhasil = 0;
-    let refund = 0;
-    for (const trf of searchFilteredTransfers) {
-      if (trf.status === 'BERHASIL') berhasil += 1;
-      if (trf.status === 'REFUND') refund += 1;
-    }
-    return {
-      all: searchFilteredTransfers.length,
-      berhasil,
-      refund,
-    };
-  }, [searchFilteredTransfers]);
-
-  const filteredTransfers = useMemo(() => {
-    return searchFilteredTransfers.filter((trf) => {
-      if (statusFilter === 'BERHASIL') return trf.status === 'BERHASIL';
-      if (statusFilter === 'REFUND') return trf.status === 'REFUND';
-      return true;
-    });
-  }, [searchFilteredTransfers, statusFilter]);
 
   const filterTabs: TransferFilterTab[] = [
     { id: 'ALL', label: 'Semua', count: counts.all },
@@ -84,11 +121,24 @@ export function TransferStockPage() {
 
   const handleSearchChange = useCallback((next: string) => {
     setSearchQuery(next);
+    setPage(1);
     setSelectedTransferId(null);
   }, []);
 
   const handleSelectFilter = useCallback((next: TransferFilter) => {
     setStatusFilter(next);
+    setPage(1);
+    setSelectedTransferId(null);
+  }, []);
+
+  const handlePageChange = useCallback((nextPage: number) => {
+    setPage(nextPage);
+    setSelectedTransferId(null);
+  }, []);
+
+  const handlePageSizeChange = useCallback((nextPageSize: number) => {
+    setPageSize(nextPageSize);
+    setPage(1);
     setSelectedTransferId(null);
   }, []);
 
@@ -114,7 +164,7 @@ export function TransferStockPage() {
             type="text"
             value={searchQuery}
             onChange={(e) => handleSearchChange(e.target.value)}
-            placeholder="Cari kode transfer, nama barang, nomor nota, nama kasir, atau cabang..."
+            placeholder="Cari kode transfer atau nomor nota..."
             className="w-full min-h-[46px] pl-11 pr-11 rounded-xl border border-[#D4DDD1] bg-[#FCFBF8] text-sm text-[#1C342C] placeholder:text-[#6F866C]/80 focus:outline-none focus:ring-2 focus:ring-[#84AF78]/40 focus:border-[#506F57] transition-colors"
           />
           {searchQuery && (
@@ -137,11 +187,21 @@ export function TransferStockPage() {
       </div>
 
       <TransferTable
-        transfers={filteredTransfers}
+        transfers={rows}
         selectedTransferId={selectedTransferId}
         selectedTransfer={selectedTransfer}
         searchQuery={searchQuery}
         onSelectTransfer={setSelectedTransferId}
+        isLoading={isLoading}
+        pagination={{
+          page,
+          pageSize,
+          totalItems,
+          hasNextPage: hasMore,
+          onPageChange: handlePageChange,
+          onPageSizeChange: handlePageSizeChange,
+          isLoading,
+        }}
       />
     </div>
   );

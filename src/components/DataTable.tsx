@@ -7,8 +7,10 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { DetailSlidePanel } from '@/src/components/DetailSlidePanel';
+import { SkeletonBlock } from '@/src/components/LoadingState';
+import { SelectDropdown } from '@/src/components/SelectDropdown';
 
 export interface DataTableColumn<T> {
   id: string;
@@ -35,6 +37,17 @@ export interface DataTableDetailConfig<T> {
   renderFooter?: (item: T, controls: { close: () => void }) => ReactNode;
 }
 
+export interface DataTablePaginationConfig {
+  page: number;
+  pageSize: number;
+  totalItems?: number;
+  hasNextPage?: boolean;
+  onPageChange: (nextPage: number) => void;
+  onPageSizeChange?: (nextPageSize: number) => void;
+  pageSizeOptions?: number[];
+  isLoading?: boolean;
+}
+
 interface DataTableBaseProps<T> {
   data: T[];
   columns: DataTableColumn<T>[];
@@ -45,6 +58,11 @@ interface DataTableBaseProps<T> {
   tableClassName?: string;
   headerRowClassName?: string;
   bodyClassName?: string;
+  isLoading?: boolean;
+  loadingRowCount?: number;
+  pagination?: DataTablePaginationConfig;
+  defaultPageSize?: number;
+  disableClientPagination?: boolean;
 }
 
 export type DataTableProps<T> =
@@ -162,7 +180,56 @@ export function DataTable<T>(props: DataTableProps<T>) {
     tableClassName,
     headerRowClassName,
     bodyClassName,
+    isLoading = false,
+    loadingRowCount = 5,
+    pagination,
+    defaultPageSize = 20,
+    disableClientPagination = false,
   } = props;
+
+  const useClientPagination = !pagination && !disableClientPagination;
+  const [clientPage, setClientPage] = useState(1);
+  const [clientPageSize, setClientPageSize] = useState(defaultPageSize);
+  const clientTotalPages = Math.max(1, Math.ceil(data.length / clientPageSize));
+  const safeClientPage = Math.min(clientPage, clientTotalPages);
+
+  useEffect(() => {
+    if (useClientPagination && clientPage > clientTotalPages) {
+      setClientPage(clientTotalPages);
+    }
+  }, [useClientPagination, clientPage, clientTotalPages]);
+
+  const visibleData = useMemo(() => {
+    if (!useClientPagination) return data;
+    const start = (safeClientPage - 1) * clientPageSize;
+    return data.slice(start, start + clientPageSize);
+  }, [useClientPagination, data, safeClientPage, clientPageSize]);
+
+  const effectivePagination: DataTablePaginationConfig | undefined = useMemo(() => {
+    if (pagination) return pagination;
+    if (!useClientPagination) return undefined;
+    return {
+      page: safeClientPage,
+      pageSize: clientPageSize,
+      totalItems: data.length,
+      hasNextPage: safeClientPage < clientTotalPages,
+      pageSizeOptions: [10, 20, 50],
+      onPageChange: (nextPage) => setClientPage(nextPage),
+      onPageSizeChange: (nextSize) => {
+        setClientPageSize(nextSize);
+        setClientPage(1);
+      },
+      isLoading,
+    };
+  }, [
+    pagination,
+    useClientPagination,
+    data.length,
+    clientTotalPages,
+    safeClientPage,
+    clientPageSize,
+    isLoading,
+  ]);
 
   const isWithDetail = tableType === 'with-detail';
   const detailConfig = isWithDetail ? props.detail : undefined;
@@ -264,21 +331,23 @@ export function DataTable<T>(props: DataTableProps<T>) {
         return;
       }
 
-      if (data.length === 0) return;
+      if (visibleData.length === 0) return;
 
       event.preventDefault();
-      const currentIdx = data.findIndex((item) => getRowKey(item) === activeKey);
+      const currentIdx = visibleData.findIndex(
+        (item) => getRowKey(item) === activeKey
+      );
       let nextIdx = 0;
 
       if (currentIdx === -1) {
-        nextIdx = event.key === 'ArrowDown' ? 0 : data.length - 1;
+        nextIdx = event.key === 'ArrowDown' ? 0 : visibleData.length - 1;
       } else if (event.key === 'ArrowDown') {
-        nextIdx = Math.min(data.length - 1, currentIdx + 1);
+        nextIdx = Math.min(visibleData.length - 1, currentIdx + 1);
       } else {
         nextIdx = Math.max(0, currentIdx - 1);
       }
 
-      const nextKey = getRowKey(data[nextIdx]);
+      const nextKey = getRowKey(visibleData[nextIdx]);
       if (nextKey !== activeKey) {
         setSelectedKey(nextKey);
       }
@@ -291,7 +360,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isWithDetail, activeKey, data, getRowKey, closePanel, setSelectedKey]);
+  }, [isWithDetail, activeKey, visibleData, getRowKey, closePanel, setSelectedKey]);
 
   const showChevron = isWithDetail
     ? detailConfig?.showChevron !== false
@@ -333,7 +402,37 @@ export function DataTable<T>(props: DataTableProps<T>) {
               bodyClassName ?? ''
             }`}
           >
-            {data.length === 0 ? (
+            {isLoading ? (
+              Array.from({ length: loadingRowCount }).map((_, rowIdx) => (
+                <tr key={`skeleton-${rowIdx}`} aria-hidden="true">
+                  {columns.map((col, colIdx) => (
+                    <td
+                      key={col.id}
+                      className={`py-3.5 px-4 ${getAlignClass(col.align)} ${
+                        col.cellClassName ?? ''
+                      }`}
+                    >
+                      <SkeletonBlock
+                        className={`h-4 ${
+                          colIdx === 0
+                            ? 'w-32'
+                            : col.align === 'right'
+                              ? 'w-20 ml-auto'
+                              : col.align === 'center'
+                                ? 'w-16 mx-auto'
+                                : 'w-24'
+                        }`}
+                      />
+                    </td>
+                  ))}
+                  {showChevron && (
+                    <td className="py-3.5 pr-3.5 pl-1 w-8">
+                      <SkeletonBlock className="w-4 h-4 rounded-full ml-auto" />
+                    </td>
+                  )}
+                </tr>
+              ))
+            ) : visibleData.length === 0 ? (
               <tr>
                 <td
                   colSpan={colSpanCount}
@@ -343,7 +442,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                 </td>
               </tr>
             ) : (
-              data.map((item) => {
+              visibleData.map((item) => {
                 const rowKey = getRowKey(item);
                 const isSelected = isWithDetail && activeKey === rowKey;
                 const customCls = getRowClassName
@@ -368,6 +467,111 @@ export function DataTable<T>(props: DataTableProps<T>) {
           </tbody>
         </table>
       </div>
+      {effectivePagination && (() => {
+        const {
+          page,
+          pageSize,
+          totalItems,
+          hasNextPage,
+          onPageChange,
+          onPageSizeChange,
+          pageSizeOptions = [15, 25, 50],
+          isLoading: isPaging = isLoading,
+        } = effectivePagination;
+        const totalPages =
+          totalItems !== undefined
+            ? Math.max(1, Math.ceil(totalItems / pageSize))
+            : undefined;
+        const canPrev = page > 1 && !isPaging;
+        const canNext =
+          !isPaging &&
+          (hasNextPage !== undefined
+            ? hasNextPage
+            : totalPages !== undefined
+              ? page < totalPages
+              : false);
+        const startItem =
+          totalItems === 0 || visibleData.length === 0
+            ? 0
+            : (page - 1) * pageSize + 1;
+        const endItem =
+          totalItems !== undefined
+            ? Math.min(page * pageSize, totalItems)
+            : (page - 1) * pageSize + visibleData.length;
+
+        return (
+          <div className="px-4 py-3 border-t border-[#ECEFE9] bg-[#F6F5F0]/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs text-[#526B65]">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="font-medium tabular-nums">
+                {totalItems !== undefined ? (
+                  totalItems === 0 ? (
+                    '0 data'
+                  ) : (
+                    <>
+                      Hasil{' '}
+                      <strong className="text-[#1C342C]">
+                        {startItem}–{endItem}
+                      </strong>{' '}
+                      dari{' '}
+                      <strong className="text-[#1C342C]">{totalItems}</strong>{' '}
+                      data
+                    </>
+                  )
+                ) : (
+                  <>
+                    Halaman <strong className="text-[#1C342C]">{page}</strong>
+                  </>
+                )}
+              </span>
+
+              {onPageSizeChange && (
+                <div className="inline-flex items-center gap-1.5">
+                  <span className="text-[#6F866C]">Menampilkan:</span>
+                  <SelectDropdown<string>
+                    value={String(pageSize)}
+                    onChange={(val) => onPageSizeChange(Number(val))}
+                    disabled={isPaging}
+                    variant="surface"
+                    size="sm"
+                    ariaLabel="Jumlah baris per halaman"
+                    options={pageSizeOptions.map((n) => ({
+                      value: String(n),
+                      label: `${n} baris`,
+                    }))}
+                    className="w-[96px]"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="inline-flex items-center justify-between sm:justify-end gap-1.5">
+              <button
+                type="button"
+                disabled={!canPrev}
+                onClick={() => onPageChange(Math.max(1, page - 1))}
+                className="min-h-[34px] px-2.5 rounded-lg border border-[#DFE5DC] bg-[#FCFBF8] hover:bg-[#EAF3E7] hover:border-[#A9CD9E] text-[#1C342C] font-semibold inline-flex items-center gap-1 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-colors"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Sebelumnya</span>
+              </button>
+
+              <span className="px-2.5 py-1 rounded-lg bg-[#FCFBF8] border border-[#DFE5DC] text-[#1C342C] font-bold tabular-nums whitespace-nowrap">
+                {totalPages ? `${page} / ${totalPages}` : `Hal. ${page}`}
+              </span>
+
+              <button
+                type="button"
+                disabled={!canNext}
+                onClick={() => onPageChange(page + 1)}
+                className="min-h-[34px] px-2.5 rounded-lg border border-[#DFE5DC] bg-[#FCFBF8] hover:bg-[#EAF3E7] hover:border-[#A9CD9E] text-[#1C342C] font-semibold inline-flex items-center gap-1 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-colors"
+              >
+                <span>Berikutnya</span>
+                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 

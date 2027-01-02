@@ -1,7 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import type { BranchInfo } from '@/src/types/auth';
 import type { ReceiptPaperSize, Transaction } from '@/src/types/pos';
-import { formatRupiah, formatWeightKg } from '@/src/utils/posHelpers';
+import {
+  formatCartItemQtyLabel,
+  formatRupiah,
+  isNominalBulkItem,
+} from '@/src/utils/posHelpers';
 
 interface SerialPortLike {
   readable: ReadableStream<Uint8Array> | null;
@@ -367,14 +371,16 @@ export async function printTransactionReceipt(params: {
   b.divider(width);
 
   for (const item of transaction.items) {
-    const qtyLabel = item.isBulk
-      ? formatWeightKg(item.qty)
-      : `${item.qty} ${item.unitLabel}`;
-    const lineTotal = Math.round(item.qty * item.unitPrice);
+    const qtyLabel = formatCartItemQtyLabel(item);
+    const isNominal = isNominalBulkItem(item);
+    const lineTotal =
+      isNominal && item.nominalAmount
+        ? Math.round(item.nominalAmount)
+        : Math.round(item.qty * item.unitPrice);
     b.bold(true).line(item.name).bold(false);
     b.line(
       formatLineColumns(
-        `${qtyLabel} x ${formatRupiah(item.unitPrice)}`,
+        isNominal ? qtyLabel : `${qtyLabel} x ${formatRupiah(item.unitPrice)}`,
         formatRupiah(lineTotal),
         width
       )

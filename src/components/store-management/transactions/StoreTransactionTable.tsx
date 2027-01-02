@@ -3,6 +3,7 @@ import { Printer } from 'lucide-react';
 import {
   DataTable,
   type DataTableColumn,
+  type DataTablePaginationConfig,
 } from '@/src/components/DataTable';
 import { StoreTransactionDetailCard } from '@/src/components/store-management/transactions/StoreTransactionDetailCard';
 import { useSettings } from '@/src/context/SettingsContext';
@@ -16,6 +17,8 @@ interface StoreTransactionTableProps {
   getStatusBadge: (trx: Transaction) => { label: string; cls: string };
   onSelectTransaction: (transactionId: string | null) => void;
   onReprintReceipt: (trx: Transaction) => void;
+  isLoading?: boolean;
+  pagination?: DataTablePaginationConfig;
 }
 
 export const StoreTransactionTable = memo(function StoreTransactionTable({
@@ -25,6 +28,8 @@ export const StoreTransactionTable = memo(function StoreTransactionTable({
   getStatusBadge,
   onSelectTransaction,
   onReprintReceipt,
+  isLoading = false,
+  pagination,
 }: StoreTransactionTableProps) {
   const { getBranchInfo } = useSettings();
 
@@ -99,6 +104,8 @@ export const StoreTransactionTable = memo(function StoreTransactionTable({
       data={transactions}
       columns={columns}
       getRowKey={(trx) => trx.id}
+      isLoading={isLoading}
+      pagination={pagination}
       emptyState="Tidak ada transaksi ditemukan."
       detail={{
         selectedRowKey: selectedTransactionId,

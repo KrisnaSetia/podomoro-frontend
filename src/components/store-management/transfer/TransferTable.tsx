@@ -9,6 +9,7 @@ import {
 import {
   DataTable,
   type DataTableColumn,
+  type DataTablePaginationConfig,
 } from '@/src/components/DataTable';
 import { TransferDetailPanelContent } from '@/src/components/store-management/transfer/TransferDetailPanelContent';
 import type { StockTransfer } from '@/src/types/pos';
@@ -19,6 +20,8 @@ interface TransferTableProps {
   selectedTransfer: StockTransfer | null;
   searchQuery: string;
   onSelectTransfer: (transferId: string | null) => void;
+  isLoading?: boolean;
+  pagination?: DataTablePaginationConfig;
 }
 
 export const TransferTable = memo(function TransferTable({
@@ -27,6 +30,8 @@ export const TransferTable = memo(function TransferTable({
   selectedTransfer,
   searchQuery,
   onSelectTransfer,
+  isLoading = false,
+  pagination,
 }: TransferTableProps) {
   const { getBranchInfo } = useSettings();
   const columns = useMemo<DataTableColumn<StockTransfer>[]>(
@@ -111,6 +116,8 @@ export const TransferTable = memo(function TransferTable({
       data={transfers}
       columns={columns}
       getRowKey={(trf) => trf.id}
+      isLoading={isLoading}
+      pagination={pagination}
       emptyState={
         searchQuery.trim()
           ? `Tidak ada data transfer yang cocok dengan "${searchQuery.trim()}".`

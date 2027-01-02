@@ -139,6 +139,7 @@ export interface CartItem {
   isPendingCost?: boolean;
   isCustom?: boolean;
   isBulk?: boolean;
+  nominalAmount?: number; // exact Rupiah nominal for bulk purchase by nominal (Rp)
   isBundle?: boolean;
   bundleLabel?: string;
   bundleId?: string;

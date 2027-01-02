@@ -28,6 +28,7 @@ export interface CheckoutItemDto {
   qty: number;
   unitPrice: number;
   weighed?: boolean;
+  nominalAmount?: number;
   isCustom?: boolean;
   isBundle?: boolean;
   isNegotiated?: boolean;

@@ -508,7 +508,7 @@ export function RegisterStorePage() {
                   aria-hidden="true"
                 />
                 <p className="text-sm font-bold text-[#1C342C]">
-                  Memeriksa sesi pendaftaran...
+                  Memeriksa Sesi Pendaftaran...
                 </p>
                 <p className="text-xs text-[#526B65]">
                   Mohon tunggu sebentar, sedang mengecek status akun Anda.

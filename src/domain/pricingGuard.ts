@@ -11,14 +11,7 @@ export function calculateBulkWeightPrice(
   pricePerKg: number
 ): number {
   if (weightKg <= 0 || pricePerKg <= 0) return 0;
-  const raw = weightKg * pricePerKg;
-  if (
-    Math.abs(weightKg - 0.5) < 1e-6 ||
-    Math.abs(weightKg - 0.25) < 1e-6
-  ) {
-    return roundUpToNearest50(raw);
-  }
-  return Math.round(raw);
+  return Math.round(weightKg * pricePerKg);
 }
 
 export type NegotiatedStatus = 'idle' | 'safe_high' | 'safe_warn' | 'blocked';

@@ -209,8 +209,8 @@ function PosRoute() {
   if (lockedBranch !== effectiveBranchId) {
     return (
       <FullScreenLoader
-        title="Menyiapkan sesi Kasir..."
-        subtitle="Memeriksa kunci cabang dan membuka terminal POS."
+        title="Menyiapkan Halaman..."
+        subtitle="Validasi akun untuk akses POS. Mohon tunggu sebentar"
       />
     );
   }

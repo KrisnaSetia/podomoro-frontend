@@ -7,7 +7,7 @@ export const PLATFORM_INFO = {
 export const PACKAGING_PRESETS: PackagingPreset[] = [
   {
     id: 'preset-bal-25kg',
-    label: 'Bal 25 kg (Curah/Rempah)',
+    label: 'Bal 25 kg',
     parentUnitName: 'Bal',
     containedQtyPerParent: 25,
     containedUnitLabel: 'kg',
@@ -17,7 +17,7 @@ export const PACKAGING_PRESETS: PackagingPreset[] = [
   },
   {
     id: 'preset-karung-50kg',
-    label: 'Karung 50 kg (Beras/Gula)',
+    label: 'Karung 50 kg',
     parentUnitName: 'Karung',
     containedQtyPerParent: 50,
     containedUnitLabel: 'kg',
@@ -27,7 +27,7 @@ export const PACKAGING_PRESETS: PackagingPreset[] = [
   },
   {
     id: 'preset-bal-5kg',
-    label: 'Bal 5 kg (Bawang/Kerupuk)',
+    label: 'Bal 5 kg',
     parentUnitName: 'Bal',
     containedQtyPerParent: 5,
     containedUnitLabel: 'kg',
@@ -59,7 +59,7 @@ export const PACKAGING_PRESETS: PackagingPreset[] = [
   },
   {
     id: 'preset-dus-40pcs',
-    label: 'Dus 40 Pcs (Mie Instan)',
+    label: 'Dus 40 Pcs',
     parentUnitName: 'Dus',
     containedQtyPerParent: 40,
     containedUnitLabel: 'pcs',
@@ -70,7 +70,7 @@ export const PACKAGING_PRESETS: PackagingPreset[] = [
   },
   {
     id: 'preset-dus-6pouch',
-    label: 'Dus 6 Pouch (Minyak 2L)',
+    label: 'Dus 6 Pouch',
     parentUnitName: 'Dus',
     containedQtyPerParent: 6,
     containedUnitLabel: 'pouch',
@@ -80,7 +80,7 @@ export const PACKAGING_PRESETS: PackagingPreset[] = [
   },
   {
     id: 'preset-bal-20slop',
-    label: 'Bal 20 Slop (200 Bks Rokok)',
+    label: 'Bal 20 Slop (200 Bks)',
     parentUnitName: 'Bal',
     containedQtyPerParent: 200,
     containedUnitLabel: 'bks',

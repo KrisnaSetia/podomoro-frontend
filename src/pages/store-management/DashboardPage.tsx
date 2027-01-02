@@ -16,10 +16,13 @@ import { DashboardKpiCards } from '@/src/components/store-management/dashboard/D
 import { DashboardSkeleton } from '@/src/components/store-management/dashboard/DashboardSkeleton';
 import { TopProductsCard } from '@/src/components/store-management/dashboard/TopProductsCard';
 import { useCatalog } from '@/src/context/CatalogContext';
-import { useSales } from '@/src/context/SalesContext';
 import { useSettings } from '@/src/context/SettingsContext';
 import type { BranchId } from '@/src/types/auth';
-import { getMonthStartIsoDate, getTodayIsoDate } from '@/src/utils/posHelpers';
+import {
+  formatStockBaseWithUnits,
+  getMonthStartIsoDate,
+  getTodayIsoDate,
+} from '@/src/utils/posHelpers';
 
 const SHORT_MONTHS_ID = [
   'Jan',
@@ -63,7 +66,6 @@ function formatFullDateLabel(iso: string): string {
 
 export function DashboardPage() {
   const { products } = useCatalog();
-  const { transactions } = useSales();
   const { activeBranches } = useSettings();
   const [branchFilter, setBranchFilter] = useState<DashboardBranchFilter>('ALL');
   const [dateRange, setDateRange] = useState<{
@@ -111,7 +113,6 @@ export function DashboardPage() {
     dateRange.startDate,
     dateRange.endDate,
     effectiveBranchFilter,
-    transactions,
     retry,
     showToast,
   ]);
@@ -252,11 +253,19 @@ export function DashboardPage() {
     return source.slice(0, 5).map((row) => {
       const product = products.find((p) => p.id === row.productId);
       const scale = product?.isBulk ? 1000 : product?.units[0]?.conversion || 1;
+      const qtyScaled = row.qtyBase / scale;
+      const qtyLabel = product?.isBulk ? 'kg' : (product?.units[0]?.shortLabel ?? 'pcs');
+      const qtyDisplay = product?.isBulk
+        ? row.qtyBase > 0
+          ? formatStockBaseWithUnits(row.qtyBase, product)
+          : '0 gram'
+        : `${Number(qtyScaled.toFixed(2)).toLocaleString('id-ID')} ${qtyLabel}`;
       return {
         name: product?.name ?? row.itemName,
         category: product?.category ?? '-',
-        qtyBase: row.qtyBase / scale,
-        qtyLabel: product?.isBulk ? 'kg' : (product?.units[0]?.shortLabel ?? 'pcs'),
+        qtyBase: qtyScaled,
+        qtyLabel,
+        qtyDisplay,
         omzet: row.totalRevenue,
       };
     });
